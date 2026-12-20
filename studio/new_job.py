@@ -183,7 +183,9 @@ class Advanced(Dialog):
         self.layout_box.addWidget(label("未选中的页面保留原文。", "sub", True))
         self.layout_box.addLayout(field("扫描页处理", self.ocr))
         self.layout_box.addWidget(
-            label("自动模式只在文字层缺失或异常的页面尝试离线 OCR。复杂扫描页请核对识别区域。", "sub", True)
+            label(
+                "自动模式会在缺字、乱码或含隐藏文字层的扫描页上运行本机 OCR。复杂图表建议核对。", "sub", True
+            )
         )
         self.layout_box.addStretch()
         self.actions("应用")
@@ -458,7 +460,7 @@ class Home(QWidget):
         if files:
             self.add(files)
 
-    def add(self, paths):
+    def add(self, paths, *, rescan=False, original_name=""):
         known = {r["path"] for r in self.records}
         new = [
             str(Path(p).resolve())
@@ -478,6 +480,10 @@ class Home(QWidget):
             if response["ok"]:
                 for rec in response["data"]:
                     if not any(known["path"] == rec["path"] for known in self.records):
+                        if original_name:
+                            rec["original_name"] = original_name
+                        if rescan:
+                            rec["rescan"] = True
                         self.records.append(rec)
             else:
                 self.host.toast(response["message"], True)
@@ -497,11 +503,13 @@ class Home(QWidget):
         self.files.blockSignals(True)
         self.files.clear()
         for r in self.records:
-            name = Path(r["path"]).name
+            name = r.get("original_name") or Path(r["path"]).name
             status = (
                 r.get("error")
                 or f"{r['pages']} 页    ·    {r['scans']} 页扫描    ·    {r['language']}    ·    {r['genre']}"
             )
+            if r.get("rescan"):
+                status += "   ·   重新识别扫描页"
             if r["path"] in self.overrides:
                 status += "   ·   独立设置"
             item = QListWidgetItem(name + "\n" + status)
@@ -589,6 +597,8 @@ class Home(QWidget):
                     data = dict(settings.snapshot(prefs), pages=override["pages"])
                 else:
                     data = self.fields.data()
+                if rec.get("rescan"):
+                    data["ocr"] = "always"
                 data.update(
                     skip_review=self.skip.isChecked(),
                     use_candidates=self.skip.isChecked() and self.candidates.isChecked(),

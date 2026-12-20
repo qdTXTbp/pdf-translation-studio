@@ -339,7 +339,8 @@ class Window(QMainWindow):
             path = Path(reply["data"]["saved_to"])
             self.prefs["output"] = str(path.parent)
             self.persist()
-            self.toast("已保存未校对的单语和双语 PDF 至 " + str(path))
+            warning = reply["data"].get("coverage_warning", "")
+            self.toast(warning + "已保存未校对的单语和双语 PDF 至 " + str(path), bool(warning))
         elif data["op"] == "export" and reply.get("data", {}).get("save_error"):
             self.toast(reply["data"]["save_error"], True)
         elif data.get("job"):
@@ -527,6 +528,8 @@ def run(args):
             window.activate(files + primary.queue)
         elif interrupted:
             window.show_task(interrupted)
+        elif "--history" in args:
+            window.go("history")
         return app.exec()
     finally:
         primary.close()

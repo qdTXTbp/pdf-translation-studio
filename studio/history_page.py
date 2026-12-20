@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from datetime import datetime
 
@@ -78,12 +79,14 @@ class History(QWidget):
         full, body = frame("panel", pad=16, gap=12)
         self.stack.addWidget(full)
         self.query = entry("按文件名或路径搜索")
-        self.filter = Combo(["全部任务", "运行中", "待校对", "已完成", "可继续", "历史成品"], name="筛选任务")
+        self.filter = Combo(
+            ["全部任务", "运行中", "待校对", "疑似漏译", "已完成", "可继续", "历史成品"], name="筛选任务"
+        )
         self.filter.setMaximumWidth(158)
         self.query.textChanged.connect(self.refresh)
         self.filter.currentIndexChanged.connect(self.refresh)
         body.addLayout(row((self.query, 1), self.filter, ib("retry", "刷新", self.refresh)))
-        self.list = table(["文件名", "状态", "段落进度", "修订", "更新时间"])
+        self.list = table(["文件名", "状态", "可见 / 应译", "修订", "更新时间"])
         self.list.setAccessibleName("已导入的文档及任务状态")
         for i, w in ((1, 108), (2, 110), (3, 76), (4, 140)):
             self.list.horizontalHeader().setSectionResizeMode(i, QHeaderView.ResizeMode.Fixed)
@@ -100,7 +103,8 @@ class History(QWidget):
         self.alert = label("", "warning", True)
         body.addWidget(self.path)
         body.addWidget(self.detail)
-        body.addWidget(self.alert)
+        self.rescan = button("重新识别原件", self.rescan_job, "flat", "retry")
+        body.addLayout(row((self.alert, 1), self.rescan))
         self.more = ib("more", "其他任务操作", self.actions)
         self.remove_btn = button("删除任务", self.remove_task, "flat", "trash")
         self.remove_btn.setMinimumWidth(44)
@@ -193,6 +197,12 @@ class History(QWidget):
 
     def refresh(self, *_):
         values = store.all_jobs(self.in_trash)
+        for job in values:
+            job["display_state"] = job["state"]
+            if self.in_trash or job["readonly"] or job["state"] not in ("已完成", "待校对", "已修订"):
+                continue
+            if "页面可见译文" not in job["message"] and store.legacy_scan(job["id"], job["revision"]):
+                job["display_state"] = "疑似漏译"
         old = self.current()
         count = len(values) if self.in_trash else recycle.count()
         self.heading.setText("回收站" if self.in_trash else "任务与历史")
@@ -209,7 +219,7 @@ class History(QWidget):
             f"{count} 条已删除任务   ·   可还原或永久删除"
             if self.in_trash
             else f"{len(values)} 份文档   ·   "
-            + str(sum(v["state"] in ("已修订", "待校对") for v in values))
+            + str(sum(v["display_state"] in ("已修订", "待校对", "疑似漏译") for v in values))
             + " 份待校对"
         )
         running = self.host.queue.active
@@ -224,12 +234,13 @@ class History(QWidget):
         filters = {
             "运行中": store.BUSY | {"排队"},
             "可继续": {"已暂停", "失败", "已中断"},
-            "待校对": {"待校对", "已修订"},
+            "待校对": {"待校对", "已修订", "疑似漏译"},
         }
         self.jobs = [
             v
             for v in values
-            if query in v["source"].casefold() and (f == "全部任务" or v["state"] in filters.get(f, {f}))
+            if (query in v["source"].casefold() or query in v["name"].casefold())
+            and (f == "全部任务" or v["display_state"] in filters.get(f, {f}))
         ]
         self.list.blockSignals(True)
         self.list.setRowCount(len(self.jobs))
@@ -237,18 +248,23 @@ class History(QWidget):
         for i, v in enumerate(self.jobs):
             if old and old["id"] == v["id"]:
                 selected = i
+            numbers = re.match(r"页面可见译文 (\d+)/(\d+) 段", v["message"])
+            progress = f"{numbers[1]} / {numbers[2]}" if numbers else "未检查" if v["latest"] else "—"
             cells(
                 self.list,
                 i,
                 [
                     v["name"],
-                    v["state"],
-                    f"{v['done']} / {v['total']}" if v["total"] else "—",
+                    v["display_state"],
+                    progress,
                     v["revision"] or "—",
                     datetime.fromtimestamp(v.get("removed", v["updated"])).strftime("%m-%d %H:%M"),
                 ],
             )
             self.list.item(i, 0).setToolTip(v["source"] + "\n" + v["id"][:10])
+            self.list.item(i, 2).setToolTip(
+                f"单语版页面可见译文 / 应译片段。已处理 {v['done']}/{v['total']} 个内容块，含原样保留的图表和数字。"
+            )
         if self.jobs:
             self.list.selectRow(selected)
         self.list.blockSignals(False)
@@ -257,6 +273,7 @@ class History(QWidget):
     def inspect(self):
         j = self.current()
         self.alert.hide()
+        self.rescan.hide()
         self.adjust_actions()
         self.skip_btn.hide()
         self.remove_btn.setEnabled(bool(j))
@@ -298,6 +315,14 @@ class History(QWidget):
         if interrupted:
             self.alert.setText(j["message"])
             self.alert.show()
+        elif not busy and j["display_state"] == "疑似漏译":
+            self.alert.setText("旧版可能将扫描正文误判为插图。重新识别会新建任务，原记录保留。")
+            self.alert.show()
+            self.rescan.show()
+        elif not busy and any(word in j["message"] for word in ("未见有效译文", "部分正文未显示译文")):
+            self.alert.setText("请在校对中检查保留原文的段落和批注。若漏识别扫描正文，可重新识别原件。")
+            self.alert.show()
+            self.rescan.setVisible(bool(j["sha"]) and not j["readonly"])
         self.resume.setVisible(
             busy or j["state"] in ("已暂停", "已中断", "失败") or bool(j["total"] and j["done"] < j["total"])
         )
@@ -404,6 +429,7 @@ class History(QWidget):
             [
                 ("查看任务原件", self.original, bool(j["sha"])),
                 ("用新设置重新导入", self.reuse, bool(j["sha"])),
+                ("重新识别原件…", self.rescan_job, bool(j["sha"]) and not self.host.queue.busy(j["id"])),
                 ("定位本地目录", lambda: self.host.open_dir(taskdir(j["id"]))),
                 ("复制任务编号", lambda: self.host.copy_text(j["id"])),
                 None,
@@ -416,8 +442,15 @@ class History(QWidget):
         j = self.current()
         if not j:
             return
-        self.host.go("home")
-        self.host.home.add([str(store.original(j["id"]))])
+        if self.host.go("home"):
+            self.host.home.add([str(store.original(j["id"]))], original_name=j["name"])
+
+    def rescan_job(self):
+        j = self.current()
+        if not j or self.in_trash or not j["sha"] or self.host.queue.busy(j["id"]):
+            return
+        if self.host.go("home"):
+            self.host.home.add([str(store.original(j["id"]))], rescan=True, original_name=j["name"])
 
     def delete_blocker(self, job):
         queue = self.host.queue

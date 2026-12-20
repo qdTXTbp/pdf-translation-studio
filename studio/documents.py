@@ -225,6 +225,7 @@ def _text_lines(page, cells):
                         rect=box,
                         size=round(main["size"], 2),
                         color=main["color"],
+                        hidden=all(s.get("alpha", 255) == 0 for _, s in chars),
                         bold=bool(main["flags"] & 16),
                         group=group.get("number", -1),
                         rot=abs(line["dir"][1]) > 0.1 or line["dir"][0] < 0,
@@ -236,18 +237,22 @@ def _text_lines(page, cells):
 
 def extract(page, ocr_mode="auto"):
     """Return normalized blocks in unrotated PDF coordinates and page metadata."""
+    from . import scans
+
     w, h = page.cropbox.width, page.cropbox.height
     image_rects = [list(x["bbox"]) for x in page.get_image_info() if x.get("bbox")]
     scanned = any(area(r) > 0.64 * w * h for r in image_rects)
     cells = _grid(page)
     lines = _text_lines(page, cells)
+    layered = scans.hidden_layer(lines, image_rects)
+    scanned = scanned or layered
     data = "".join(x["src"] for x in lines)
     unreadable = data.count("\ufffd") > max(1, len(data) * 0.12)
     need = not data or unreadable or scanned and len(data) < 25
     ocr = (
         ocr_mode == "always"
         or ocr_mode != "off"
-        and need
+        and (need or layered)
         and (bool(image_rects) or unreadable or bool(page.get_drawings()))
     )
     warns = []
@@ -282,7 +287,7 @@ def extract(page, ocr_mode="auto"):
         try:
             detected = _ocr(page)
             if detected:
-                lines = detected
+                lines = scans.combine_layers(lines, detected) if layered and not unreadable else detected
             else:
                 warns.append("OCR 未识别出可编辑文字")
         except Exception as e:
@@ -292,14 +297,29 @@ def extract(page, ocr_mode="auto"):
     from . import tables
 
     drawings = []
-    if (ocr or partial) and lines:
+    backdrop = bool(scanned and (layered or ocr) and lines)
+    if backdrop:
+        image_rects = scans.background_images(image_rects, lines, w, h)
+    if (ocr or partial or layered) and lines:
         try:
             detected, drawings = tables.scanned(page, lines)
             if detected and not cells:
                 cells = detected
         except (ValueError, RuntimeError, ImportError):
             warns.append("扫描表格结构需要核查")
-    cells.extend(tables.unruled(page, lines, cells))
+    if backdrop:
+        lines, graphics = scans.prepare(page, lines, cells)
+        drawings.extend(graphics)
+        # OCR engines often interleave the two columns line by line. Establish
+        # reading order before joining prose; a row spanning the gutter resets it.
+        if all(
+            sum(scans.prose(row["src"]) and side(row["rect"]) for row in lines) >= 3
+            for side in (lambda r: r[2] < 0.52 * w, lambda r: r[0] > 0.48 * w)
+        ):
+            lines = _arrange(lines, w, h)
+        for v in lines:
+            v["art"] = any(coverage(v["rect"], g) > 0.65 for g in graphics)
+    cells.extend(tables.unruled(page, [v for v in lines if not v.get("art")], cells))
     if not scanned:
         try:
             for rect in page.cluster_drawings():
@@ -346,10 +366,13 @@ def extract(page, ocr_mode="auto"):
                 and abs(pr.x0 - r.x0) < max(18, 1.6 * line["size"])
                 and abs(line["size"] - prev["size"]) <= max(2, 0.18 * line["size"])
             )
+            if backdrop:
+                same = True
+                close = scans.continues(prev, line)
             if (
                 same
                 and close
-                and line.get("bold") == prev.get("bold")
+                and (backdrop or line.get("bold") == prev.get("bold"))
                 and not line.get("cell")
                 and not prev.get("cell")
                 and not keep(prev["src"])
@@ -366,8 +389,10 @@ def extract(page, ocr_mode="auto"):
         if not src:
             continue
         formula = any(v.get("rich") for v in rows)
-        in_figure = not a.get("inset") and any(
-            area(k) < 0.63 * w * h and coverage(rect, k) > 0.62 for k in image_rects + drawings
+        in_figure = (
+            not a.get("inset")
+            and (not backdrop or not scans.prose(src))
+            and any(area(k) < 0.63 * w * h and coverage(rect, k) > 0.62 for k in image_rects + drawings)
         )
         kind = (
             "cell"
@@ -375,10 +400,15 @@ def extract(page, ocr_mode="auto"):
             else "figure"
             if in_figure or a.get("rot")
             else "title"
-            if a["size"] > 15 or a.get("bold") and len(src) < 80
+            if a["size"] > 15
+            or a.get("bold")
+            and len(src) < 80
+            or backdrop
+            and src.isupper()
+            and len(src) <= 128
             else "text"
         )
-        if re.match(r"^(Fig(?:ure)?\.?|Table|图|表)\s*\d", src, re.I):
+        if scans.CAPTION.match(src):
             kind = "caption"
         preserve = keep(src) or kind == "figure" or bool(a.get("rot"))
         risk = next((x["risk"] for x in rows if x.get("risk")), "")
@@ -399,6 +429,7 @@ def extract(page, ocr_mode="auto"):
             size=a["size"],
             kind=kind,
             ocr=bool(a.get("ocr")),
+            backdrop=backdrop,
             color=a.get("color", 0),
             rich=formula,
             risk=risk,
@@ -418,6 +449,8 @@ def extract(page, ocr_mode="auto"):
         rot=page.rotation,
         images=[boxlist(x) for x in image_rects if area(x) < 0.64 * w * h] + drawings,
         scan=scanned,
+        layered=layered,
+        backdrop=backdrop,
         ocr=ocr or partial,
         partial_ocr=partial,
         warnings=warns,

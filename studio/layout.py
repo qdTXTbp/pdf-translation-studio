@@ -16,6 +16,7 @@ from .flow import paginate, transfer_toc
 from .paths import digest, save
 from .quality import needs_review
 from .typesetting import place_copy, replace
+from .visibility import measure
 
 LAYOUTS = {"smart": "智能保真", "strict": "严格原版复刻", "reading": "阅读体验优先"}
 DUALS = {"repeat": "原页配续页", "paragraph": "逐段双语对照", "fixed": "固定智能保真双语"}
@@ -82,6 +83,17 @@ def _check(path, origins, mapping, blocks, stop, emit):
             emit(i, len(pdf), "回读检查")
             page.get_pixmap(matrix=fitz.Matrix(0.14, 0.14), annots=False)
             tp = page.get_textpage()
+            # Text extraction also returns invisible OCR. Check paint opacity on
+            # pages that carry such a layer so it cannot stand in for a translation.
+            spans = [
+                span
+                for group in tp.extractDICT()["blocks"]
+                for row in group.get("lines", [])
+                for span in row["spans"]
+            ]
+            visible = None
+            if any(span.get("alpha", 255) == 0 for span in spans):
+                visible = [fitz.Rect(span["bbox"]) for span in spans if span.get("alpha", 255) > 0]
             notes = [_normal(a.info.get("content", "")) for a in page.annots(types=[fitz.PDF_ANNOT_TEXT])]
             for key, span in pages[i]:
                 b = blocks[key]
@@ -97,6 +109,8 @@ def _check(path, origins, mapping, blocks, stop, emit):
                     and b["text"]
                 ):
                     area = rect + (-1, -3, 1, 4)
+                    if visible is not None and not any(rect.intersects(box) for box in visible):
+                        problems.append([key, "输出区域仅有不可见文字层"])
                     extracted[key].append(_normal(tp.extractTextbox(area)))
         for key, pieces in extracted.items():
             text = _normal(blocks[key]["text"])
@@ -235,8 +249,23 @@ def render(
             issues = _check(path, seq, lookup, index, stop, emit)
             for key, msg in issues:
                 warnings.append(dict(page=index[key]["page"], block=key, reason=msg, output=name))
-            result["outputs"][name] = dict(file=path.name, sha256=digest(path), origins=seq, locations=lookup)
-        result["draft"] = bool(missing or (not skipped and (incomplete or warnings)))
+            check = measure(record["pages"], index, lookup, issues, record.get("target"))
+            for key, reason in (
+                ("gaps", "未见有效译文，请检查 OCR 或被保留的原文"),
+                ("low", "部分正文未显示译文"),
+            ):
+                for number in check[key]:
+                    warnings.append(dict(page=number - 1, reason=reason, output=name))
+            result["outputs"][name] = dict(
+                file=path.name, sha256=digest(path), origins=seq, locations=lookup, coverage=check
+            )
+        result["coverage"] = result["outputs"]["mono"]["coverage"]
+        result["coverage_alert"] = any(
+            item["coverage"]["gaps"] or item["coverage"]["low"] for item in result["outputs"].values()
+        )
+        result["draft"] = bool(
+            missing or result["coverage_alert"] or (not skipped and (incomplete or warnings))
+        )
         if stop():
             raise InterruptedError()
         save(tmp / "manifest.json", result)

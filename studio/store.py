@@ -8,10 +8,12 @@ import sqlite3
 import time
 import uuid
 from contextlib import contextmanager
+from functools import lru_cache
 from pathlib import Path
 
 from .paths import HOME, digest, init_dirs, read, save, taskdir
 from .quality import accept, diagnose, needs_review, review_result
+from .visibility import summary
 
 DB = HOME / "library.sqlite3"
 BUSY = {"准备", "分析", "翻译", "重译", "试排", "导出", "正在停止"}
@@ -144,6 +146,32 @@ def _safe(settings):
     return {k: v for k, v in settings.items() if k in keys}
 
 
+@lru_cache(2048)
+def legacy_scan(key, revision):
+    """Flag earlier scan jobs without changing their records, files or billed work."""
+    if not revision:
+        return False
+    try:
+        meta = read(taskdir(key) / "document.json", {})
+    except (OSError, ValueError):
+        return False
+    if not isinstance(meta, dict) or not any(
+        p.get("scan") and "backdrop" not in p for p in meta.get("pages", [])
+    ):
+        return False
+    from .scans import prose
+
+    with db() as c:
+        rows = c.execute(
+            """SELECT json_extract(data,'$.src') FROM blocks
+               WHERE job=? AND json_extract(data,'$.kind')='figure'
+               AND json_extract(data,'$.preserve')=1 AND length(json_extract(data,'$.src'))>=35
+               LIMIT 30""",
+            (key,),
+        )
+        return sum(prose(row[0]) for row in rows) >= 3
+
+
 def create(source, settings, readonly=False):
     src = Path(source).resolve()
     if not src.is_file() or src.suffix.lower() != ".pdf":
@@ -153,9 +181,14 @@ def create(source, settings, readonly=False):
     folder = taskdir(uid)
     folder.mkdir(parents=True)
     with db(True) as c:
+        name = src.name
+        if name == "original.pdf" and src.parent.parent == HOME / "jobs":
+            prior = c.execute("SELECT name FROM jobs WHERE id=?", (src.parent.name,)).fetchone()
+            if prior and Path(prior[0]).name == prior[0]:
+                name = prior[0]
         c.execute(
             "INSERT INTO jobs(id,name,source,settings,state,created,updated,readonly) VALUES(?,?,?,?,?,?,?,?)",
-            (uid, src.name, str(src), encode(_safe(settings)), "排队", now, now, int(readonly)),
+            (uid, name, str(src), encode(_safe(settings)), "排队", now, now, int(readonly)),
         )
     return uid
 
@@ -346,11 +379,17 @@ def edit(key, bid, action, text="", *, expected=None, calls=0, tokens=0, attempt
             auto = b.get("auto", [])
             if not auto:
                 raise ValueError("没有自动修复记录。")
-            b["text"] = auto.pop()[0]
+            original, _, reason = auto.pop()
             b.pop("confirmed", None)
-            b["issues"] = diagnose(b, value["settings"]["target"])
+            if reason == "本机保留数值与术语重译":
+                b["text"] = ""
+                review_result(b, original, value["settings"]["target"], auto_fix=False)
+            else:
+                b["text"] = original
+                b["issues"] = diagnose(b, value["settings"]["target"])
         elif action == "保留原文":
             accept(b, b["src"])
+            b["preserve"] = True
         elif action == "拒绝候选":
             b.pop("pending", None)
             b.pop("reason", None)
@@ -407,6 +446,10 @@ def publish(key, folder, manifest, attempt):
         msg = f"已跳过人工校对 · {count} 段待核查 · {warnings} 项版面提示"
     elif manifest.get("missing"):
         msg = f"{len(manifest['missing'])} 段翻译未完成，点击「继续」重试"
+    if check := manifest.get("coverage"):
+        msg = summary(check) + " · " + msg
+        if manifest.get("coverage_alert") and not (check["gaps"] or check["low"]):
+            msg += " · 请检查双语版译文"
     with db(True) as c:
         check_attempt(c, key, attempt)
         if version != c.execute("SELECT revision FROM jobs WHERE id=?", (key,)).fetchone()[0]:

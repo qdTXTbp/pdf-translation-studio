@@ -1,4 +1,4 @@
-# PDF 翻译工作台 v2.0.2 的第三方组件
+# PDF 翻译工作台 v2.0.3 的第三方组件
 
 程序源代码和构建步骤见 [项目仓库](https://github.com/qdTXTbp/pdf-translation-studio)。同一目录中提供构建环境锁文件、组件来源和随发行文件提供的声明。dependencies.json 列出开发和打包工具，实际安装文件以目录内容为准。
 

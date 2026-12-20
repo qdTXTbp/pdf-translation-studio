@@ -88,7 +88,7 @@ def test_merge_and_undo():
 
 def test_modes_and_conflicts():
     libs = v.builtins()
-    assert len(libs) == 38 and sum(len(v["terms"]) for v in libs.values()) == 2050
+    assert len(libs) == 38 and sum(len(v["terms"]) for v in libs.values()) == 2075
     matcher = v.Matcher(libs, "zh")
     data = [
         dict(src=t)

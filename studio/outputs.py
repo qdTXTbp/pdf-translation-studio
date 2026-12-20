@@ -12,6 +12,7 @@ from .delivery import copy_set
 from .layout import DUALS, LAYOUTS
 from .ui import Combo, Dialog, Elided, ask, button, entry, field, ib, label, line, role, row, warn
 from .viewer import Reader
+from .visibility import summary
 
 
 class DirectExport(Dialog):
@@ -157,6 +158,12 @@ class Editions(Dialog):
                 )
             elif m["draft"]:
                 msg += f"  ·  {len(m['unresolved'])} 段待核查，{len(m['warnings'])} 项版面提示"
+            if om.get("coverage"):
+                msg += "\n" + summary(om["coverage"])
+                if od.get("coverage") != om["coverage"]:
+                    msg += "\n双语版 · " + summary(od["coverage"])
+            else:
+                msg += "\n此版本未检查译文是否在页面上可见。可重新试排检查。"
             if not self.newest:
                 msg += f"\n当前已到修订 {self.value['revision']}。此版本不包含后续修改。"
             self.info.setText(msg)

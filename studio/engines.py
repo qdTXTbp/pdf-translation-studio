@@ -20,7 +20,7 @@ PROVIDERS = {
     "ollama": ("Ollama", "http://127.0.0.1:11434/v1", ""),
     "lmstudio": ("LM Studio", "http://127.0.0.1:1234/v1", ""),
 }
-TEMPLATE_VERSION = 2
+TEMPLATE_VERSION = 3
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
 
@@ -115,6 +115,8 @@ def _prompt(src, lang, terms, is_hy, genre, retry, context=""):
             ]
         if retry:
             prefix += "请完整翻译，保留原文中的数字、公式与单位。\n"
+            if "[T1]" in src:
+                prefix += "所有形如 [T1] 的标记必须按原顺序逐个原样保留，不得增删。\n"
         return [
             {
                 "role": "user",

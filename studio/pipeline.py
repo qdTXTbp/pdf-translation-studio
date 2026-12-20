@@ -8,6 +8,7 @@ from . import store
 from .documents import parse
 from .engines import TEMPLATE_VERSION, Engine
 from .layout import render
+from .local_guard import repair
 from .paths import fingerprint, taskdir
 from .quality import CJK, changes, diagnose, norm, review_result
 from .resources import CATALOG
@@ -93,6 +94,7 @@ def context_for_tables(record):
 
 
 def configure(record, settings):
+    record["target"] = settings["target"]
     pages = page_range(settings.get("pages", ""), len(record["pages"]))
     if settings.get("genre", "自动识别") == "自动识别":
         settings["genre"] = detect_genre("\n".join(b["src"] for b in record["blocks"][:120]))
@@ -167,7 +169,10 @@ def _translate(b, settings, engine):
     b["initial"] = raw
     b.pop("error", None)
     review_result(b, raw, lang, auto_fix=settings.get("auto_fix", True))
-    if not settings.get("auto_fix", True) or b.get("pending"):
+    if not settings.get("auto_fix", True):
+        return
+    repair(b, engine, lang)
+    if b.get("pending"):
         return
     retry = ("原样返回", "缺少中文", "疑似漏译", "异常文本")
     if not any(x in b["issues"] for x in retry):
@@ -303,6 +308,7 @@ class JobRun:
         if meta["readonly"]:
             raise ValueError("旧版成品只读。")
         record = store.record(self.key)
+        record["target"] = self.settings["target"]
         mode = mode or self.settings.get("mode", "smart")
         dual = dual or self.settings.get("dual", "repeat")
         self.phase("导出", "准备单语和双语 PDF")

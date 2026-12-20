@@ -21,6 +21,7 @@ def request_path(ticket, suffix):
 def inspect_files(paths, target="zh", emit=lambda *a: None, stop=lambda: False):
     import pymupdf as fitz
 
+    from .scans import invisible_text
     from .vocabulary import Matcher, detect_genre, libraries
 
     matcher = Matcher(libraries(), target)
@@ -42,7 +43,11 @@ def inspect_files(paths, target="zh", emit=lambda *a: None, stop=lambda: False):
                         raise InterruptedError()
                     emit(i, len(pdf), f"文档 {idx + 1}/{len(paths)} · 检查扫描页")
                     raw = page.get_text("text")
-                    if len(raw.strip()) < 22 and (page.get_images() or page.get_drawings()):
+                    if (
+                        len(raw.strip()) < 22
+                        and (page.get_images() or page.get_drawings())
+                        or (page.get_images() and invisible_text(page))
+                    ):
                         scan += 1
                     if i in points:
                         sample.append(raw[:2000])
@@ -143,7 +148,10 @@ def execute(data, emit, stop):
                     path = copy_set(store.job(data["job"]), folder, manifest, data["save_to"])
                 except (ValueError, OSError):
                     return {"save_error": "排版已完成，另存失败。请在「预览与导出」中选择可写目录重试。"}
-                return {"saved_to": str(path)}
+                result = {"saved_to": str(path)}
+                if manifest.get("coverage_alert"):
+                    result["coverage_warning"] = "部分页面缺少可见译文，请检查校对清单。"
+                return result
         else:
             t.translate_one(data["bid"], data["rev"])
         return {}

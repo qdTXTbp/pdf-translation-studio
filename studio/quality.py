@@ -8,7 +8,7 @@ from collections import Counter
 
 NUM = re.compile(r"(?:[+\-−±]?\s*)(?:\d+(?:[.．,]\d+)*|\.\d+)(?:[eE][+\-]?\d+)?")
 UNITS = re.compile(
-    r"(?<![A-Za-z])(?:[nμµumckMG]?m(?:ol)?|[mμµnk]?g|[mkMG]?Hz|[kMGh]?Pa|°[CF]|[mk]?V|m?L|[km]?s|mol|K|k?J|dB|rpm|wt\.?%|vol\.?%|at\.?%|%|℃|℉|Ω|[μµ]A|mAh)(?![A-Za-z])"
+    r"(?<![A-Za-z'’])(?:[nμµumckMG]?m(?:ol)?|[mμµnk]?g|[mkMG]?Hz|[kMGh]?Pa|°[CF]|[mk]?V|m?L|[km]?s|mol|K|k?J|dB|rpm|wt\.?%|vol\.?%|at\.?%|%|℃|℉|Ω|[μµ]A|mAh)(?![A-Za-z])"
 )
 # Require actual element symbols. This keeps title words and CamelCase identifiers
 # translatable while retaining grouped chemical formulas, charges and hydrates.
@@ -21,7 +21,7 @@ ELEMENTS = set(
 ATOM = r"[A-Z][a-z]?[0-9₀-₉]*"
 CHEM = rf"(?<![A-Za-z])(?:{ATOM}|\((?:{ATOM})+\)[0-9₀-₉]*)+(?:·[0-9₀-₉]*(?:{ATOM})+)*(?:[⁰¹²³⁴⁵⁶⁷⁸⁹]*[⁺⁻])?(?![A-Za-z])"
 FORMULA = re.compile(
-    rf"{CHEM}|[⁰¹²³⁴⁵⁶⁷⁸⁹₀-₉₊₋⁺⁻α-ωΑ-Ω∫∑√∞≠≤≥±×÷≈]|[A-Za-z]\s*[\^_=]\s*[a-zA-Zα-ωΑ-Ω0-9+\-]+"
+    rf"{CHEM}|[⁰¹²³⁴⁵⁶⁷⁸⁹₀-₉₊₋⁺⁻α-ωΑ-Ω∫∑√∞≠≤≥±×÷≈]|(?<![A-Za-z])[A-Za-z]\s*[\^_=]\s*[a-zA-Zα-ωΑ-Ω0-9+\-]+"
 )
 SHORT_WORDS = {
     "NO",
@@ -36,6 +36,9 @@ SHORT_WORDS = {
     "AS",
     "OK",
     "YES",
+    "ION",
+    "IONS",
+    "IONIC",
     "IF",
     "OF",
     "BY",
@@ -116,7 +119,7 @@ QUANTITY_UNIT = re.compile(
     r"(?<=\d)\s*(?:[fpnumμmkMG]?mol|[fpnumμckMG]?m|[μmk]?g|[μmkMG]?Hz|[kMGh]?Pa|°[CF]|[μmk]?V|[μm]?L|[μmn]?s|min|h|K|[km]?J|dB|rpm|wt\.?%|vol\.?%|at\.?%|%|Ω|[μm]?A|mAh|[mkM]?W|[kμm]?N|eV|bar|ppm|mg|psi|mmHg)(?![A-Za-z])"
 )
 EQUATION = re.compile(
-    r"(?<![A-Za-z])[a-zA-Zα-ωΑ-Ω][\d₀-₉]*(?:\s*[+*/^_−\-≈=<>≤≥]\s*[a-zA-Zα-ωΑ-Ω0-9²³₀-₉]+)+(?![A-Za-z])"
+    r"(?<![A-Za-z0-9₀-₉])[a-zA-Zα-ωΑ-Ω][\d₀-₉]*(?:\s*[+*/^_−\-≈=<>≤≥]\s*[a-zA-Zα-ωΑ-Ω0-9²³₀-₉]+)+(?![A-Za-z])"
 )
 
 
@@ -128,6 +131,7 @@ def unit_forms(s):
             supplied = supplied.replace(name, symbol)
             names.append(name)
     units = []
+    supplied = re.sub(r"(?<=\d)\s*per\s*cent\b", "%", supplied, flags=re.I)
     for match in QUANTITY_UNIT.finditer(supplied):
         suffix = re.match(
             r"(?:[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+|\^[-+]?\d+)?(?:\s*[/·]\s*(?:[μmckM]?(?:m|g|L|s|mol|N|J|K|Hz|Pa)|h|min)(?:[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+|\^[-+]?\d+)?(?![a-zA-Z]))*",
@@ -135,7 +139,13 @@ def unit_forms(s):
         )
         units.append(re.sub(r"\s", "", match[0] + suffix[0]))
     if not units:
-        units = UNITS.findall(supplied)
+        # A person's middle initial and a standalone article are not amperes.
+        # Continue validating quantities, units in table headings and compound units.
+        units = [
+            m[0]
+            for m in UNITS.finditer(supplied)
+            if m[0] != "A" or supplied.strip() == "A" or re.search(r"[(（/\[]\s*$", supplied[: m.start()])
+        ]
     return names, units
 
 
@@ -156,11 +166,16 @@ def symbols(s):
     normalized = unicodedata.normalize("NFC", s).translate(
         str.maketrans({"µ": "μ", "−": "-", "‑": "-", "–": "-", "－": "-", "＋": "+", "．": ".", "％": "%"})
     )
+    formula_input = re.sub(r"\b[Xx][-‐]rays?\b", " ", normalized, flags=re.I)
+    formula_input = re.sub(r"(?<=\d)\s+by\s+(?=\d)", "×", formula_input, flags=re.I)
     return {
-        "数值": [re.sub(r"\s+", "", n.group(0)) for n in NUM.finditer(normalized)],
+        "数值": [
+            re.sub(r"^([+\-±]?)\.", r"\g<1>0.", re.sub(r"\s+", "", n.group(0)))
+            for n in NUM.finditer(normalized)
+        ],
         "单位": unit_forms(normalized)[1],
-        "公式": [re.sub(r"\s", "", t) for t in FORMULA.findall(normalized) if significant_formula(t)]
-        + [re.sub(r"\s", "", t) for t in EQUATION.findall(normalized)],
+        "公式": [re.sub(r"\s", "", t) for t in FORMULA.findall(formula_input) if significant_formula(t)]
+        + [re.sub(r"\s", "", t) for t in EQUATION.findall(formula_input)],
     }
 
 

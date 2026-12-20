@@ -3,9 +3,9 @@
 [Setup]
 AppId={{24AFCE19-5B84-4F6D-93B5-43DDE75BD45A}
 AppName={#Product}
-AppVersion=2.0.2
+AppVersion=2.0.3
 AppPublisher=PDF Translation Studio
-VersionInfoVersion=2.0.2.0
+VersionInfoVersion=2.0.3.0
 AppPublisherURL=https://github.com/qdTXTbp/pdf-translation-studio
 DefaultDirName={localappdata}\Programs\PDFTranslationStudio
 DefaultGroupName={#Product}
@@ -18,7 +18,7 @@ DisableProgramGroupPage=yes
 DisableDirPage=no
 UninstallDisplayIcon={app}\{#Bin}
 OutputDir=..\release
-OutputBaseFilename=PDFTranslationStudio-2.0.2-win-x64-setup
+OutputBaseFilename=PDFTranslationStudio-2.0.3-win-x64-setup
 SetupIconFile=..\studio\assets\book.ico
 Compression=lzma2/normal
 SolidCompression=yes

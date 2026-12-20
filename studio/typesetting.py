@@ -9,7 +9,12 @@ import pymupdf as fitz
 
 from .documents import boxlist, coverage
 
-TOKEN = re.compile(r"[ \t]+|[A-Za-zÀ-ɏ0-9₀-₉⁰-⁹]+(?:[.,:/_'\-][A-Za-z0-9]+)*|[^\n]")
+TOKEN = re.compile(
+    r"[ \t]+|[（(【《「『“‘]?(?:"
+    r"[+\-−]?\d+(?:[.,]\d+)*(?:[%％°]|[ ]?(?:Å|μm|µm|mm|km|mL|kPa|MPa|°C)(?![A-Za-z]))"
+    r"|[A-Za-zÀ-ɏ0-9₀-₉⁰-⁹]+(?:[.,:/_'\-][A-Za-zÀ-ɏ0-9₀-₉]+)*(?:[⁺⁻]|(?<=[₀-₉A-Z])\+(?!\w))?"
+    r"|[^\n])[、，。？！：；”’】）》」』.,:;!?)%％]*"
+)
 CLOSING = frozenset("、，。？！：；”’】）》」』.,:;!?)]}%％")
 OPENING = frozenset("“‘【（《「『([{")
 
@@ -25,6 +30,27 @@ def length(s):
 
 
 def wrap(text, width, size):
+    """Avoid a lone Chinese character on a final line without increasing line count."""
+    lines = _wrap(text, width, size)
+    if (
+        len(lines) > 1
+        and "\n" not in text
+        and width >= 14 * size
+        and length(lines[-1]) * size < 0.24 * width
+        and re.search(r"[\u3400-\u9fff]", text)
+    ):
+        for ratio in (0.94, 0.88, 0.82, 0.76):
+            test = _wrap(text, width * ratio, size)
+            if len(test) > len(lines):
+                break
+            if length(test[-1]) > length(lines[-1]):
+                lines = test
+            if length(lines[-1]) * size >= 0.32 * width:
+                break
+    return lines
+
+
+def _wrap(text, width, size):
     """Measure the same typeface used on the PDF. Break long identifiers losslessly."""
     limit = max(0.1, (width - 0.12) / size)
     lines = []
@@ -48,7 +74,7 @@ def wrap(text, width, size):
             if line:
                 line = line.rstrip()
                 tail = ""
-                if len(line) > 1 and (token[0] in CLOSING or line[-1] in OPENING):
+                if len(line) > 1 and (token[0] in CLOSING and not line[-1].isalnum() or line[-1] in OPENING):
                     tail = line[-1]
                     line = line[:-1]
                 lines.append(line.rstrip())
@@ -77,7 +103,20 @@ def _regions(b, blocks, meta, strict):
     origin = fitz.Rect(0, 0, meta["w"], meta["h"])
     if b.get("bound"):
         cell = fitz.Rect(b["bound"]) + (2.5, 1.5, -2.5, -1.5)
-        r = cell if not cell.is_empty else r
+        # A scanned grid can have several printed rows inside one ruled cell.
+        # Each block must keep its own row, including preserved numeric neighbours.
+        shared = any(v["id"] != b["id"] and v.get("bound") == b["bound"] for v in blocks)
+        if shared:
+            cell &= fitz.Rect(cell.x0, r.y0, cell.x1, r.y1)
+            for v in blocks:
+                if v["id"] == b["id"] or v.get("bound") != b["bound"]:
+                    continue
+                peer = fitz.Rect(v["rect"])
+                if peer.x1 <= r.x0 or peer.x0 >= r.x1:
+                    if peer.y1 > r.y0 and peer.y0 < r.y1:
+                        cell &= r
+        if not cell.is_empty:
+            r = cell
     r &= origin
     if r.is_empty:
         return
@@ -115,6 +154,23 @@ def make_plan(b, blocks, meta, strict, occupied):
     if any(not face().has_glyph(ord(c), fallback=True) for c in set(text) if not c.isspace()):
         return None
     start = min(68.0, max(5.0, b["size"]))
+    center = False
+    if b.get("backdrop") and not b.get("cell"):
+        r = fitz.Rect(b["rect"])
+        pitch = r.height / max(1, len(b["lines"]))
+        heading = b["kind"] == "title" or b["src"].isupper() and len(b["src"]) <= 128
+        center = (
+            (heading or b["kind"] == "caption")
+            and not re.match(r"^Figure\s+\d+\s+[a-z]", b["src"])
+            and abs(r.x0 + r.x1 - meta["w"]) < meta["w"] * 0.21
+        )
+        if 6 <= pitch <= 26 and not strict:
+            # On scans an isolated capital or descender can skew the first OCR box.
+            # Use the reconstructed line pitch for more even text across paragraphs.
+            if len(b["lines"]) >= 2:
+                start = pitch * (0.94 if heading else 0.80)
+            elif center:
+                start = max(start, min(pitch * 0.83, 12))
     floor = min(start, max(6.8, start * (0.90 if strict else 0.71)))
     boxes = list(_regions(b, blocks, meta, strict))
     size = start
@@ -147,6 +203,8 @@ def make_plan(b, blocks, meta, strict, occupied):
                     else:
                         x = min(max(box.x0, src_box.x0), box.x1 - width)
                     y = min(max(box.y0, (src_box.y0 + src_box.y1 - needed) / 2), box.y1 - needed)
+                if center and width < r.width:
+                    x = r.x0 + (r.width - width) / 2
                 bounds = fitz.Rect(x, y, x + width, y + needed)
                 if any((bounds & v).get_area() > 0.75 for v in occupied):
                     continue
@@ -155,6 +213,7 @@ def make_plan(b, blocks, meta, strict, occupied):
                     lines=lines,
                     size=round(size, 3),
                     step=leading,
+                    centered=center,
                     adjust="缩小字号"
                     if size < start - 0.01
                     else "利用空白"
@@ -167,10 +226,12 @@ def make_plan(b, blocks, meta, strict, occupied):
     return None
 
 
-def draw(writer, lines, x, y, size, step):
+def draw(writer, lines, x, y, size, step, centered=False):
+    longest = max(map(length, lines)) if centered else 0
     for row, text in enumerate(lines):
         if text:
-            writer.append((x, y + row * step + size * 0.84), text, font=face(), fontsize=size)
+            left = x + (longest - length(text)) * size / 2 if centered else x
+            writer.append((left, y + row * step + size * 0.84), text, font=face(), fontsize=size)
 
 
 def note(page, box, text, why):
@@ -263,11 +324,15 @@ def _replace(page, blocks, meta, strict):
     for b, plan, covers in plans:
         if b.get("ocr"):
             for _, r in covers:
-                page.draw_rect(r, color=None, fill=(1.0, 1.0, 1.0), overlay=True)
+                if b.get("bound"):
+                    # Leave the printed table rules intact.
+                    r = r & (fitz.Rect(b["bound"]) + (0.55, 0.55, -0.55, -0.55))
+                if not r.is_empty:
+                    page.draw_rect(r, color=None, fill=(1.0, 1.0, 1.0), overlay=True)
         c = b.get("color", 0)
         if c not in writers:
             writers[c] = fitz.TextWriter(page.rect * page.derotation_matrix)
-        draw(writers[c], plan["lines"], *plan["rect"][:2], plan["size"], plan["step"])
+        draw(writers[c], plan["lines"], *plan["rect"][:2], plan["size"], plan["step"], plan["centered"])
     # TextWriter 1.28.2 adds the *top* crop inset to the PDF bottom origin.
     # Map to the actual page transform, accounting for asymmetric crop and media boxes.
     cb = page.cropbox_position

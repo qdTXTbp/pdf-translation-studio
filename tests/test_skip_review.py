@@ -43,11 +43,15 @@ def test_export_skips_review_without_mutating_revisions(tmp_path, monkeypatch, u
     original, first = store.products(uid)
     op = pipeline.JobRun(uid, store.start(uid, "试排"))
     folder, m = op.export(skip_review=True, use_candidates=use_candidates)
-    assert original != folder and first["draft"] and not m["draft"]
+    assert original != folder and first["draft"]
+    # Both segments fall back to source text unless the candidates are used.
+    assert m["draft"] is (not use_candidates)
+    assert m["coverage"]["visible"] == (2 if use_candidates else 0)
+    assert m["coverage"]["gaps"] == ([] if use_candidates else [1])
     assert m["review_skipped"] and bool(m["candidates_used"]) == use_candidates
     assert m["unresolved"] == first["unresolved"] and len(m["unresolved"]) == 2
     after = store.job(uid)
-    assert after["state"] == "已完成" and "跳过" in after["message"]
+    assert after["state"] == ("已完成" if use_candidates else "待校对") and "跳过" in after["message"]
     for k in ("revision", "calls", "pending", "sha"):
         assert before[k] == after[k]
     assert store.record(uid)["blocks"] == blocks
@@ -156,5 +160,6 @@ def test_save_error_keeps_completed_copy(tmp_path, monkeypatch):
         save_to=str(tmp_path / "missing"),
     )
     result = worker.execute(data, lambda *a: None, lambda: False)
-    assert "save_error" in result and store.job(uid)["state"] == "已完成"
+    assert "save_error" in result and store.job(uid)["state"] == "待校对"
+    assert store.products(uid)[1]["coverage_alert"]
     assert store.products(uid)[1]["review_skipped"]

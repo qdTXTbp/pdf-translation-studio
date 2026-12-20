@@ -55,7 +55,7 @@ MODES = {"assist": "智能推荐＋手动多选", "auto": "完全自动", "manua
 GENRES = ("自动识别", "学术论文", "书籍", "技术手册", "专利", "行业标准", "普通文档")
 PATH = HOME / "vocab" / "current.json"
 CLUES = {
-    "earth": "weather rainfall rain snow watershed hydrology climate storm annual meteorological",
+    "earth": "weather rainfall rain snow watershed hydrology climate storm annual meteorological mineralogy silicate mineral minerals crystalline petrography",
     "materials": "alloy metal heat ageing aging annealing precipitate steel grain hardening phase cooling",
     "chemistry": "solution chemical solvent reaction compound reagent solubility",
     "patents": "claim claims invention embodiment wherein applicant",
@@ -77,6 +77,14 @@ def detect_genre(text):
     ):
         if re.search(pattern, text[:7000], re.I):
             return label
+    # Older scans often have a damaged abstract heading. Bibliographic dates
+    # plus figure/table references provide independent evidence later in the paper.
+    sample = text[:60000]
+    if (
+        len(re.findall(r"\((?:18|19|20)\d{2}\)", sample)) >= 3
+        and len(re.findall(r"\b(?:fig(?:ure)?|table)\.?\s*\d+", sample, re.I)) >= 2
+    ):
+        return "学术论文"
     return "普通文档"
 
 

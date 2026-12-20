@@ -32,6 +32,7 @@ def copy_set(job, folder, manifest, destination, bundle=("mono", "dual")):
             "review_items": manifest.get("review_items", []),
             "candidates_used": manifest.get("candidates_used", []),
             "missing": manifest.get("missing", []),
+            "coverage": {k: manifest["outputs"][k].get("coverage") for k in bundle},
             "layout": LAYOUTS[manifest["mode"]],
             "dual": DUALS[manifest["dual_mode"]],
             "checks": manifest["warnings"],
