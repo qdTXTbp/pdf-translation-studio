@@ -269,7 +269,10 @@ class JobRun:
                     store.checkpoint(
                         self.key, b, rev, self.attempt, engine.calls - calls, engine.tokens - tokens
                     )
-        self.export()
+        self.export(
+            skip_review=self.settings.get("skip_review", False),
+            use_candidates=self.settings.get("use_candidates", False),
+        )
 
     def translate_one(self, bid, revision):
         store.ensure_original(self.key, self.stop)
@@ -293,7 +296,7 @@ class JobRun:
             )
         self.export()
 
-    def export(self, mode=None, dual=None):
+    def export(self, mode=None, dual=None, *, skip_review=False, use_candidates=False):
         self.phase("试排", "核对修订与来源")
         source = store.ensure_original(self.key, self.stop)
         meta = store.job(self.key)
@@ -304,9 +307,19 @@ class JobRun:
         dual = dual or self.settings.get("dual", "repeat")
         self.phase("导出", "准备单语和双语 PDF")
         folder, manifest = render(
-            source, record, taskdir(self.key) / "exports", meta["revision"], mode, dual, self.emit, self.stop
+            source,
+            record,
+            taskdir(self.key) / "exports",
+            meta["revision"],
+            mode,
+            dual,
+            self.emit,
+            self.stop,
+            skip_review=skip_review,
+            use_candidates=use_candidates,
         )
         if self.stop():
             raise InterruptedError()
         store.publish(self.key, folder, manifest, self.attempt)
         self.emit(1, 1, "试排完成" if manifest["draft"] else "导出完成")
+        return folder, manifest

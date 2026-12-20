@@ -276,7 +276,7 @@ def warn(parent, body, title="暂时无法完成"):
     box.exec()
 
 
-def menu(parent, actions):
+def menu(parent, actions, position=None):
     m = QMenu(parent)
     for item in actions:
         if item is None:
@@ -286,7 +286,7 @@ def menu(parent, actions):
             if len(item) > 2:
                 action.setEnabled(item[2])
             action.triggered.connect(lambda checked=False, f=item[1]: f())
-    m.exec(parent.mapToGlobal(parent.rect().bottomLeft()))
+    m.exec(position if position is not None else parent.mapToGlobal(parent.rect().bottomLeft()))
     m.deleteLater()
 
 

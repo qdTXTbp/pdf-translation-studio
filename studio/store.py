@@ -65,7 +65,10 @@ def initialize(recover=False):
           PRIMARY KEY(job,name));
         CREATE TABLE IF NOT EXISTS events(
           job TEXT REFERENCES jobs(id) ON DELETE CASCADE, stamp REAL NOT NULL,state TEXT NOT NULL,message TEXT NOT NULL);
-        PRAGMA user_version=1;
+        CREATE TABLE IF NOT EXISTS trash(
+          job TEXT PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
+          stamp REAL NOT NULL, purging INTEGER NOT NULL DEFAULT 0);
+        PRAGMA user_version=2;
         """)
         if recover:
             states = tuple(BUSY | {"排队"})
@@ -74,7 +77,7 @@ def initialize(recover=False):
                 f"""UPDATE jobs SET state='已中断',message=CASE
                      WHEN revision=0 AND sha='' THEN '上次未能启动。点击「继续」即可，无需重新导入。'
                      ELSE '上次运行未结束，可继续已保存进度。' END
-                   WHERE state IN ({placeholders}) RETURNING id,created""",
+                   WHERE state IN ({placeholders}) AND id NOT IN (SELECT job FROM trash) RETURNING id,created""",
                 states,
             ).fetchall()
             if interrupted:
@@ -91,12 +94,23 @@ def _object(row):
 
 def job(key):
     with db() as c:
+        _active(c, key)
         return _object(c.execute("SELECT * FROM jobs WHERE id=?", (key,)).fetchone())
 
 
-def all_jobs():
+def _active(c, key):
+    if c.execute("SELECT 1 FROM trash WHERE job=?", (key,)).fetchone():
+        raise ValueError("任务已移到回收站，请先还原。")
+
+
+def all_jobs(trashed=False):
     with db() as c:
-        return [_object(v) for v in c.execute("SELECT * FROM jobs ORDER BY created DESC")]
+        query = (
+            "SELECT j.*,t.stamp AS removed,t.purging FROM trash t JOIN jobs j ON j.id=t.job ORDER BY t.stamp DESC"
+            if trashed
+            else "SELECT * FROM jobs WHERE id NOT IN (SELECT job FROM trash) ORDER BY created DESC"
+        )
+        return [_object(v) for v in c.execute(query)]
 
 
 def _safe(settings):
@@ -118,6 +132,8 @@ def _safe(settings):
         "selected",
         "excluded",
         "auto_fix",
+        "skip_review",
+        "use_candidates",
         "context",
         "quality",
         "engine_version",
@@ -146,6 +162,7 @@ def create(source, settings, readonly=False):
 
 def start(key, state):
     with db(True) as c:
+        _active(c, key)
         c.execute(
             "UPDATE jobs SET attempt=attempt+1,state=?,message='',updated=? WHERE id=?",
             (state, time.time(), key),
@@ -155,8 +172,11 @@ def start(key, state):
 
 
 def check_attempt(c, key, att):
-    if att is not None and c.execute("SELECT attempt FROM jobs WHERE id=?", (key,)).fetchone()[0] != att:
-        raise InterruptedError()
+    _active(c, key)
+    if att is not None:
+        row = c.execute("SELECT attempt FROM jobs WHERE id=?", (key,)).fetchone()
+        if not row or row[0] != att:
+            raise InterruptedError()
 
 
 def set_state(key, state, message="", attempt=None):
@@ -349,6 +369,7 @@ def edit(key, bid, action, text="", *, expected=None, calls=0, tokens=0, attempt
 
 def undo(key):
     with db(True) as c:
+        _active(c, key)
         value = _object(c.execute("SELECT * FROM jobs WHERE id=?", (key,)).fetchone())
         if value["state"] in BUSY:
             raise ValueError("请等待当前操作结束。")
@@ -382,6 +403,10 @@ def publish(key, folder, manifest, attempt):
     warnings = len(manifest["warnings"])
     state = "待校对" if manifest["draft"] else "已完成"
     msg = f"{count} 段待核查 · {warnings} 项版面提示" if manifest["draft"] else "单语与双语 PDF 均通过回读"
+    if manifest.get("review_skipped"):
+        msg = f"已跳过人工校对 · {count} 段待核查 · {warnings} 项版面提示"
+    elif manifest.get("missing"):
+        msg = f"{len(manifest['missing'])} 段翻译未完成，点击「继续」重试"
     with db(True) as c:
         check_attempt(c, key, attempt)
         if version != c.execute("SELECT revision FROM jobs WHERE id=?", (key,)).fetchone()[0]:

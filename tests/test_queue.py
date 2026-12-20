@@ -96,6 +96,66 @@ def test_import_button_queue_translates_and_exports(qtbot, tmp_path, shared_prof
     assert not list((shared_profile / "cache").glob("*.request"))
 
 
+def test_saved_draft_skip_uses_real_export_worker(qtbot, tmp_path, shared_profile, monkeypatch):
+    from studio import pipeline
+    from studio.outputs import DirectExport
+    from studio.paths import read
+
+    from .test_skip_review import Suspect
+    from .test_tasks import run
+
+    monkeypatch.setattr(pipeline, "Engine", Suspect)
+    uid = create(tmp_path, src="Sample thickness is 0.25 mm.")
+    run(uid)
+    before = store.job(uid)
+    w = window(qtbot)
+    w.show_task(uid)
+    history = w.pages["history"]
+    w.resize(500, 715)
+    qtbot.waitUntil(history.skip_btn.isVisible)
+    assert history.remove_btn.width() >= 44
+    assert history.skip_btn.geometry().right() < history.export_btn.geometry().left()
+    dialog = DirectExport(history, w, uid)
+    qtbot.addWidget(dialog)
+    dialog.path.setText(str(tmp_path))
+    dialog.candidates.setChecked(True)
+    with qtbot.waitSignal(w.queue.completed, timeout=25000) as result:
+        dialog.ok.click()
+    data, reply = result.args
+    assert data["job"] == uid and reply["ok"]
+    report = read(reply["data"]["saved_to"] + "/校对清单.json")
+    after = store.job(uid)
+    assert after["state"] == "已完成" and before["calls"] == after["calls"]
+    assert report["review_skipped"] and len(report["candidates_used"]) == 2
+    assert not list((shared_profile / "cache").glob("*.request"))
+
+
+def test_misconfigured_provider_returns_to_same_pdf(qtbot, tmp_path, monkeypatch):
+    pdf = short(tmp_path / "论文.pdf")
+    w = window(qtbot)
+    page = w.get_page("engines")
+    page.started = True  # skip the unrelated hardware probe
+    w.home.fields.engine.choose("deepseek")
+    w.home.records = worker.inspect_files([str(pdf)])
+    w.home.refresh()
+    monkeypatch.setattr(new_job.credentials, "get", lambda url: "")
+    w.home.run.click()
+    assert w.current == "engines" and page.profile() == "deepseek" and page.views.currentIndex() == 1
+    assert "服务密钥" in w.notice_text.text() and w.notice.isVisible() and not store.all_jobs()
+    assert len(w.home.records) == 1
+    w.go("home")
+    monkeypatch.setattr(new_job.credentials, "get", lambda url: "local-placeholder")
+    monkeypatch.setattr(new_job, "ask", lambda *a: False)
+    w.home.run.click()
+    assert not store.all_jobs() and w.home.run.isEnabled() and len(w.home.records) == 1
+    captured = []
+    monkeypatch.setattr(w.queue, "append", captured.append)
+    monkeypatch.setattr(new_job, "ask", lambda *a: True)
+    w.home.run.click()
+    assert len(captured) == 1 and w.current == "history" and not w.notice.isVisible()
+    assert not w.home.records and store.job(captured[0]["job"])["settings"]["engine"] == "deepseek"
+
+
 def test_old_preparing_rows_resume_only_selected_and_require_consent(qtbot, tmp_path, monkeypatch):
     pdf = short(tmp_path / "同一篇论文.pdf")
     prefs = settings.defaults()

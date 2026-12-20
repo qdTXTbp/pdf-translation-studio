@@ -3,57 +3,88 @@
 from __future__ import annotations
 
 import datetime as dt
-import shutil
-import uuid
 from pathlib import Path
 
-from PySide6.QtWidgets import QFileDialog
+from PySide6.QtWidgets import QCheckBox, QFileDialog
 
 from . import store
+from .delivery import copy_set
 from .layout import DUALS, LAYOUTS
-from .paths import digest, save
 from .ui import Combo, Dialog, Elided, ask, button, entry, field, ib, label, line, role, row, warn
 from .viewer import Reader
 
 
-def copy_set(job, folder, manifest, destination, bundle=("mono", "dual")):
-    root = Path(destination)
-    if not root.is_dir():
-        raise ValueError("请选择现有的保存目录。")
-    name = Path(job["name"]).stem[:85]
-    version = f"r{manifest['revision']}"
-    tag = " · 待校对" if manifest["draft"] else ""
-    stem = f"{name} · {version}{tag}"
-    tmp = root / (".pts-" + uuid.uuid4().hex)
-    tmp.mkdir()
-    try:
-        for key in bundle:
-            source = folder / (key + ".pdf")
-            out = tmp / (name + (" · 单语" if key == "mono" else " · 双语") + tag + ".pdf")
-            shutil.copyfile(source, out)
-            if digest(out) != manifest["outputs"][key]["sha256"]:
-                raise ValueError("成品校验失败，请重新试排。")
-        report = {
-            "revision": manifest["revision"],
-            "draft": manifest["draft"],
-            "layout": LAYOUTS[manifest["mode"]],
-            "dual": DUALS[manifest["dual_mode"]],
-            "checks": manifest["warnings"],
-            "open_blocks": manifest["unresolved"],
-            "source_sha256": manifest["source"],
-            "files": {k: manifest["outputs"][k]["sha256"] for k in bundle},
-        }
-        save(tmp / "校对清单.json", report)
-        final = root / stem
-        n = 1
-        while final.exists():
-            n += 1
-            final = root / f"{stem} ({n})"
-        tmp.rename(final)
-        return final
-    finally:
-        if tmp.is_dir():
-            shutil.rmtree(tmp, ignore_errors=True)
+class DirectExport(Dialog):
+    """Create a separately labelled, unreviewed edition from the latest saved revision."""
+
+    def __init__(self, parent, host, uid):
+        super().__init__(parent, "跳过校对，直接导出", 612, 545)
+        self.host = host
+        self.uid = uid
+        value = store.job(uid)
+        prefs = value["settings"]
+        lay = self.layout_box
+        lay.addWidget(Elided(value["name"], "title"))
+        lay.addWidget(
+            label(
+                f"当前修订 {value['revision']}   ·   {value['pending']} 段待核查。仅在本机排版，不会重新翻译。",
+                "sub",
+                True,
+            )
+        )
+        self.mode = Combo(LAYOUTS, prefs.get("mode", "smart"))
+        self.pair = Combo(DUALS, prefs.get("dual", "repeat"))
+        self.pair.setEnabled(self.mode.value() == "reading")
+        self.mode.currentIndexChanged.connect(lambda: self.pair.setEnabled(self.mode.value() == "reading"))
+        lay.addLayout(row(field("排版方式", self.mode), field("双语方式", self.pair)))
+        self.candidates = QCheckBox("采用待确认的机器译文")
+        lay.addWidget(self.candidates)
+        lay.addWidget(
+            label(
+                "默认保留原文或当前译文。勾选后，数字、公式或单位可能与原文不同。人工确认过的段落保持不变。",
+                "warning",
+                True,
+            )
+        )
+        self.path = entry("选择成品保存目录", host.prefs.get("output", "") or str(Path.home() / "Documents"))
+        lay.addLayout(row((self.path, 1), ib("folder", "选择保存目录", self.browse)))
+        lay.addWidget(
+            label(
+                "单语和双语 PDF 文件名将标注“未校对”。待核查项保存在清单中，之后仍可进入校对。", "sub", True
+            )
+        )
+        self.actions("直接保存两份 PDF", self.submit)
+        self.ok.setEnabled(
+            value["revision"] > 0 and value["done"] == value["total"] and not value["readonly"]
+        )
+
+    def browse(self):
+        path = QFileDialog.getExistingDirectory(self, "选择保存目录", self.path.text())
+        if path:
+            self.path.setText(path)
+
+    def submit(self):
+        dest = self.path.text().strip()
+        if not dest or not Path(dest).is_dir():
+            warn(self, "请先选择现有的保存目录。")
+            return
+        try:
+            self.host.toast("正在本机生成未校对的单语和双语 PDF。")
+            self.host.queue.append(
+                dict(
+                    op="export",
+                    job=self.uid,
+                    mode=self.mode.value(),
+                    dual=self.pair.value(),
+                    skip_review=True,
+                    use_candidates=self.candidates.isChecked(),
+                    save_to=str(Path(dest).resolve()),
+                )
+            )
+        except (ValueError, OSError) as exc:
+            warn(self, exc)
+            return
+        self.accept()
 
 
 class Editions(Dialog):
@@ -78,6 +109,8 @@ class Editions(Dialog):
         lay.addLayout(field("已生成的版本", self.version))
         self.info = label("", "sub", True)
         lay.addWidget(self.info)
+        self.direct = button("跳过校对，导出最新修订", self.skip_review, "link", "download")
+        lay.addWidget(self.direct)
         self.mono = button("查看单语 PDF", lambda: self.view("mono"), "", "new")
         self.dual = button("查看双语 PDF", lambda: self.view("dual"), "", "pages")
         lay.addLayout(row(self.mono, self.dual))
@@ -105,22 +138,47 @@ class Editions(Dialog):
         self.mono.setEnabled(bool(m))
         self.dual.setEnabled(bool(m))
         self.ok.setEnabled(bool(m))
+        self.direct.setVisible(
+            bool(
+                self.value["revision"]
+                and self.value["done"] == self.value["total"]
+                and (
+                    not m or m["draft"] or m.get("review_skipped") or m["revision"] != self.value["revision"]
+                )
+            )
+        )
         if m:
             self.newest = m["revision"] == self.value["revision"]
             om, od = m["outputs"]["mono"], m["outputs"]["dual"]
             msg = f"单语 {len(om['origins'])} 页  ·  双语 {len(od['origins'])} 页"
-            if m["draft"]:
+            if m.get("review_skipped"):
+                msg += (
+                    f"  ·  未校对，{len(m['unresolved'])} 段待核查，已采用 {len(m['candidates_used'])} 条候选"
+                )
+            elif m["draft"]:
                 msg += f"  ·  {len(m['unresolved'])} 段待核查，{len(m['warnings'])} 项版面提示"
             if not self.newest:
                 msg += f"\n当前已到修订 {self.value['revision']}。此版本不包含后续修改。"
             self.info.setText(msg)
-            role(self.info, "warning" if m["draft"] or not self.newest else "ready")
+            role(
+                self.info, "warning" if m["draft"] or m.get("review_skipped") or not self.newest else "ready"
+            )
             self.mode.choose(m["mode"])
             self.pair.choose(m["dual_mode"])
-            self.ok.setText("保存两份草稿" if m["draft"] else "保存两份 PDF")
+            self.ok.setText(
+                "保存未校对 PDF"
+                if m.get("review_skipped")
+                else "保存两份草稿"
+                if m["draft"]
+                else "保存两份 PDF"
+            )
         else:
             self.info.setText("尚无试排结果，可从当前译稿重新试排。")
         self.change()
+
+    def skip_review(self):
+        if DirectExport(self, self.host, self.uid).exec():
+            self.accept()
 
     def change(self, *_):
         reading = self.mode.value() == "reading"

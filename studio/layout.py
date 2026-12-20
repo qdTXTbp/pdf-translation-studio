@@ -111,13 +111,42 @@ def _write(doc, path):
 
 
 def render(
-    source, record, folder, rev, mode="smart", dual="repeat", emit=lambda *a: None, stop=lambda: False
+    source,
+    record,
+    folder,
+    rev,
+    mode="smart",
+    dual="repeat",
+    emit=lambda *a: None,
+    stop=lambda: False,
+    *,
+    skip_review=False,
+    use_candidates=False,
 ):
     """Build in a new directory. The caller publishes the resulting manifest atomically."""
     if mode not in LAYOUTS or dual not in DUALS:
         raise ValueError("不支持的排版方式")
     if mode != "reading":
         dual = "repeat"
+    # Skipping is an edition choice. Never mark blocks confirmed or mutate a
+    # stored translation. A failed or missing translation cannot be bypassed.
+    incomplete = [b["id"] for b in record["blocks"] if needs_review(b) or not b.get("text")]
+    missing = [b["id"] for b in record["blocks"] if b.get("error") or not b.get("text", "").strip()]
+    skipped = bool(skip_review and not missing)
+    candidate_ids = []
+    blocks = []
+    for block in record["blocks"]:
+        if (
+            skipped
+            and use_candidates
+            and block.get("pending")
+            and not block.get("confirmed")
+            and not block.get("preserve")
+            and block["pending"].strip()
+        ):
+            block = {**block, "text": block["pending"]}
+            candidate_ids.append(block["id"])
+        blocks.append(block)
     dest = Path(folder)
     dest.mkdir(exist_ok=True, parents=True)
     token = uuid.uuid4().hex
@@ -133,7 +162,7 @@ def render(
             raise ValueError("原件页数变化，请重新导入。")
         groups = defaultdict(list)
         index = {}
-        for b in record["blocks"]:
+        for b in blocks:
             if b["id"] in index:
                 raise ValueError("段落编号重复。")
             index[b["id"]] = b
@@ -170,13 +199,28 @@ def render(
                 warnings.append(
                     dict(page=index[key]["page"], block=key, reason=spans[0]["reason"] + "，译文见批注")
                 )
-        incomplete = [key for key, b in index.items() if needs_review(b) or not b.get("text")]
+        applied = set(candidate_ids)
         result = dict(
             revision=rev,
             mode=mode,
             dual_mode=dual,
             source=digest(source),
             unresolved=incomplete,
+            missing=missing,
+            review_skipped=skipped,
+            use_candidates=bool(skipped and use_candidates),
+            candidates_used=candidate_ids,
+            review_items=[
+                dict(
+                    block=key,
+                    page=index[key]["page"] + 1,
+                    issues=index[key].get("issues", []),
+                    candidate_used=key in applied,
+                )
+                for key in incomplete
+            ]
+            if skipped
+            else [],
             warnings=warnings,
             outputs={},
         )
@@ -192,7 +236,7 @@ def render(
             for key, msg in issues:
                 warnings.append(dict(page=index[key]["page"], block=key, reason=msg, output=name))
             result["outputs"][name] = dict(file=path.name, sha256=digest(path), origins=seq, locations=lookup)
-        result["draft"] = bool(incomplete or warnings)
+        result["draft"] = bool(missing or (not skipped and (incomplete or warnings)))
         if stop():
             raise InterruptedError()
         save(tmp / "manifest.json", result)

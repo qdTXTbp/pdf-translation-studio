@@ -112,6 +112,10 @@ def snapshot(destination, emit=lambda *args: None, stop=lambda: False):
         try:
             with store.db() as source:
                 source.backup(conn)
+            # A backup represents the active library, excluding discarded documents.
+            conn.execute("PRAGMA foreign_keys=ON")
+            with conn:
+                conn.execute("DELETE FROM jobs WHERE id IN (SELECT job FROM trash)")
             if conn.execute("PRAGMA quick_check").fetchone()[0] != "ok":
                 raise ValueError("任务数据库校验未通过。")
             conn.execute("PRAGMA journal_mode=DELETE")

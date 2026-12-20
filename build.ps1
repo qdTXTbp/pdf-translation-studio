@@ -44,7 +44,7 @@ Assert-ToolExit 'third party notices'
 Assert-ToolExit 'PyInstaller'
 $release = Join-Path $PSScriptRoot 'release'
 New-Item -Path $release -ItemType Directory -Force | Out-Null
-$name = 'PDFTranslationStudio-2.0.1-win-x64'
+$name = 'PDFTranslationStudio-2.0.2-win-x64'
 $portable = Join-Path $release "$name-portable.zip"
 $artifacts = @($portable)
 & $Python -X utf8 tools/portable.py $portable

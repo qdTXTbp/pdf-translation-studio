@@ -335,6 +335,13 @@ class Window(QMainWindow):
             return
         if not reply["ok"]:
             self.toast(reply.get("message", "当前操作未完成。"), not reply.get("canceled"))
+        elif data["op"] == "export" and reply.get("data", {}).get("saved_to"):
+            path = Path(reply["data"]["saved_to"])
+            self.prefs["output"] = str(path.parent)
+            self.persist()
+            self.toast("已保存未校对的单语和双语 PDF 至 " + str(path))
+        elif data["op"] == "export" and reply.get("data", {}).get("save_error"):
+            self.toast(reply["data"]["save_error"], True)
         elif data.get("job"):
             value = store.job(data["job"])
             self.toast(value["name"] + "  ·  " + value["message"])

@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
+import sqlite3
 from datetime import datetime
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtWidgets import QHeaderView, QProgressBar, QStackedWidget, QWidget
 
-from . import store
+from . import recycle, store, theme
 from .engines import options, remote
-from .outputs import Editions
+from .outputs import DirectExport, Editions
 from .paths import taskdir
 from .ui import (
     Combo,
@@ -26,6 +27,7 @@ from .ui import (
     menu,
     row,
     table,
+    warn,
 )
 from .viewer import Reader
 
@@ -35,15 +37,19 @@ class History(QWidget):
         super().__init__()
         self.host = host
         self.jobs = []
+        self.in_trash = False
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.tick)
         self.timer.setInterval(1200)
         layout = box(self, pad=(26, 24, 26, 19), gap=15)
         title = box(gap=4)
-        title.addWidget(label("任务与历史", "h1"))
+        self.heading = label("任务与历史", "h1")
+        title.addWidget(self.heading)
         self.summary = label("", "sub", True)
         title.addWidget(self.summary)
-        layout.addLayout(row((title, 1), button("新建翻译", lambda: host.go("home"), "", "add")))
+        self.bin_btn = button("回收站", self.toggle_bin, "flat", "trash")
+        self.new_btn = button("新建翻译", lambda: host.go("home"), "", "add")
+        layout.addLayout(row((title, 1), self.bin_btn, self.new_btn))
         self.active, t = frame("panel", pad=(18, 12, 18, 17), gap=8)
         self.running = Elided("", "title")
         self.stage = Elided("", "sub")
@@ -85,6 +91,9 @@ class History(QWidget):
         self.list.setMinimumHeight(110)
         self.list.itemSelectionChanged.connect(self.inspect)
         self.list.itemDoubleClicked.connect(lambda *_: self.open())
+        self.list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.list.customContextMenuRequested.connect(self.context_menu)
+        self.list.installEventFilter(self)
         body.addWidget(self.list, 1)
         self.path = Elided("", "sub")
         self.detail = label("", "sub", True)
@@ -93,10 +102,26 @@ class History(QWidget):
         body.addWidget(self.detail)
         body.addWidget(self.alert)
         self.more = ib("more", "其他任务操作", self.actions)
+        self.remove_btn = button("删除任务", self.remove_task, "flat", "trash")
+        self.remove_btn.setMinimumWidth(44)
+        self.restore_btn = button("还原任务", self.restore_task, "primary", "undo")
         self.resume = button("继续", self.proceed, "flat", "play")
+        self.skip_btn = button("跳过校对", self.skip_review, "link")
         self.export_btn = button("预览与导出", self.export, "", "download")
         self.proof = button("进入校对", self.open, "primary", "review")
-        body.addLayout(row(self.more, self.resume, None, self.export_btn, self.proof, gap=7))
+        body.addLayout(
+            row(
+                self.more,
+                self.remove_btn,
+                self.resume,
+                None,
+                self.skip_btn,
+                self.export_btn,
+                self.proof,
+                self.restore_btn,
+                gap=6,
+            )
+        )
         host.queue.changed.connect(self.refresh)
         host.queue.progress.connect(self.progress)
         self.refresh()
@@ -119,13 +144,32 @@ class History(QWidget):
         self.list.setColumnHidden(4, self.width() < 815)
         self.list.setColumnHidden(3, self.width() < 710)
         self.list.setColumnHidden(2, self.width() < 580)
-        self.export_btn.setText("  导出" if self.width() < 645 else "  预览与导出")
+        self.export_btn.setText("  导出" if self.width() < 745 else "  预览与导出")
+        self.adjust_actions()
+
+    def adjust_actions(self):
+        narrow = self.width() < 715
+        title = "永久删除" if self.in_trash else "删除任务"
+        self.remove_btn.setText("" if narrow and not self.in_trash else "  " + title)
+        self.remove_btn.setAccessibleName(title)
+        self.new_btn.setVisible(not self.in_trash and self.width() >= 590)
+        selected = self.current()
+        self.proof.setText(
+            "  预览" if selected and selected["readonly"] else "  校对" if narrow else "  进入校对"
+        )
+
+    def toggle_bin(self):
+        self.in_trash = not self.in_trash
+        self.query.clear()
+        self.filter.setCurrentIndex(0)
+        self.refresh()
 
     def current(self):
         i = self.list.currentRow()
         return self.jobs[i] if 0 <= i < len(self.jobs) else None
 
     def select_job(self, uid):
+        self.in_trash = False
         self.query.clear()
         self.filter.setCurrentIndex(0)
         self.refresh()
@@ -148,10 +192,23 @@ class History(QWidget):
         self.bar.setValue(percent)
 
     def refresh(self, *_):
-        values = store.all_jobs()
+        values = store.all_jobs(self.in_trash)
         old = self.current()
+        count = len(values) if self.in_trash else recycle.count()
+        self.heading.setText("回收站" if self.in_trash else "任务与历史")
+        self.bin_btn.setText("  返回任务" if self.in_trash else f"  回收站 ({count})")
+        self.bin_btn.setAccessibleName("返回任务" if self.in_trash else "回收站")
+        self.bin_btn.setProperty("symbol", "left" if self.in_trash else "trash")
+        theme.style_icon(self.bin_btn)
+        self.list.horizontalHeaderItem(4).setText("删除时间" if self.in_trash else "更新时间")
+        self.filter.setVisible(not self.in_trash)
+        for control in (self.more, self.export_btn, self.proof):
+            control.setVisible(not self.in_trash)
+        self.restore_btn.setVisible(self.in_trash)
         self.summary.setText(
-            f"{len(values)} 份文档   ·   "
+            f"{count} 条已删除任务   ·   可还原或永久删除"
+            if self.in_trash
+            else f"{len(values)} 份文档   ·   "
             + str(sum(v["state"] in ("已修订", "待校对") for v in values))
             + " 份待校对"
         )
@@ -161,7 +218,7 @@ class History(QWidget):
             key = running.data.get("job")
             self.running.setText(next((v["name"] for v in values if v["id"] == key), "引擎管理"))
             self.progress(running.data, self.host.queue.last_progress)
-        self.stack.setCurrentIndex(int(bool(values)))
+        self.stack.setCurrentIndex(int(bool(values) or self.in_trash))
         query = self.query.text().strip().casefold()
         f = self.filter.value()
         filters = {
@@ -188,7 +245,7 @@ class History(QWidget):
                     v["state"],
                     f"{v['done']} / {v['total']}" if v["total"] else "—",
                     v["revision"] or "—",
-                    datetime.fromtimestamp(v["updated"]).strftime("%m-%d %H:%M"),
+                    datetime.fromtimestamp(v.get("removed", v["updated"])).strftime("%m-%d %H:%M"),
                 ],
             )
             self.list.item(i, 0).setToolTip(v["source"] + "\n" + v["id"][:10])
@@ -200,15 +257,36 @@ class History(QWidget):
     def inspect(self):
         j = self.current()
         self.alert.hide()
+        self.adjust_actions()
+        self.skip_btn.hide()
+        self.remove_btn.setEnabled(bool(j))
+        self.restore_btn.setEnabled(bool(j and not j.get("purging")))
         for w in (self.more, self.export_btn, self.proof):
             w.setEnabled(bool(j))
         self.resume.hide()
         if not j:
-            self.path.setText("未找到匹配的任务。")
+            self.path.setText(
+                "回收站为空。" if self.in_trash and not self.query.text() else "未找到匹配的任务。"
+            )
             self.detail.clear()
             return
         busy = self.host.queue.busy(j["id"])
+        reason = self.delete_blocker(j)
+        self.remove_btn.setToolTip(reason or ("永久删除" if self.in_trash else "移至回收站  Delete"))
+        self.remove_btn.setEnabled(not reason)
         self.path.setText(j["source"])
+        if self.in_trash:
+            self.detail.setText(
+                "任务编号 "
+                + j["id"][:10]
+                + "   ·   "
+                + (
+                    "清理未完成。请关闭占用文件的程序，再点永久删除。"
+                    if j["purging"]
+                    else "还原后可继续使用原来的进度、译稿和修订记录。"
+                )
+            )
+            return
         s = j["settings"]
         engine = options().get(s.get("engine"), "旧版文档")
         interrupted = j["state"] in ("失败", "已中断", "已暂停")
@@ -225,13 +303,21 @@ class History(QWidget):
         )
         self.resume.setText("  暂停" if busy else "  继续")
         self.resume.setAccessibleName("暂停" if busy else "继续")
-        self.proof.setText("  预览" if j["readonly"] else "  进入校对")
         self.proof.setEnabled(not busy and (j["revision"] > 0 or bool(j["readonly"] and j["sha"])))
         self.export_btn.setEnabled(bool(j["revision"]) and not busy and not j["readonly"])
+        self.skip_btn.setVisible(
+            bool(
+                not busy
+                and j["revision"]
+                and (j["state"] in ("待校对", "已修订") or j["state"] == "已完成" and j["pending"])
+                and j["done"] == j["total"]
+                and not j["readonly"]
+            )
+        )
 
     def proceed(self):
         j = self.current()
-        if not j:
+        if not j or self.in_trash:
             return
         if self.host.queue.busy(j["id"]):
             self.host.queue.cancel(j["id"])
@@ -255,7 +341,7 @@ class History(QWidget):
 
     def open(self):
         j = self.current()
-        if not j or not self.proof.isEnabled():
+        if not j or self.in_trash or not self.proof.isEnabled():
             return
         if j["readonly"]:
             self.original()
@@ -274,12 +360,44 @@ class History(QWidget):
 
     def export(self):
         j = self.current()
-        if j and j["revision"]:
+        if j and not self.in_trash and j["revision"]:
             Editions(self, self.host, j["id"]).exec()
 
-    def actions(self):
+    def skip_review(self):
+        if (j := self.current()) and not self.in_trash and not self.host.queue.busy(j["id"]):
+            DirectExport(self, self.host, j["id"]).exec()
+
+    def eventFilter(self, obj, event):
+        if (
+            obj is self.list
+            and event.type() == QEvent.Type.KeyPress
+            and event.key() == Qt.Key.Key_Delete
+            and not event.modifiers()
+        ):
+            if not event.isAutoRepeat():
+                self.remove_task()
+            return True
+        return super().eventFilter(obj, event)
+
+    def context_menu(self, pos):
+        i = self.list.rowAt(pos.y())
+        if i >= 0:
+            self.list.selectRow(i)
+            self.actions(self.list.viewport().mapToGlobal(pos))
+
+    def actions(self, position=None):
         j = self.current()
         if not j:
+            return
+        if self.in_trash:
+            menu(
+                self.list,
+                [
+                    ("还原任务", self.restore_task, self.restore_btn.isEnabled()),
+                    ("永久删除…", self.remove_task, self.remove_btn.isEnabled()),
+                ],
+                position,
+            )
             return
         menu(
             self.more,
@@ -288,7 +406,10 @@ class History(QWidget):
                 ("用新设置重新导入", self.reuse, bool(j["sha"])),
                 ("定位本地目录", lambda: self.host.open_dir(taskdir(j["id"]))),
                 ("复制任务编号", lambda: self.host.copy_text(j["id"])),
+                None,
+                ("删除任务…", self.remove_task, self.remove_btn.isEnabled()),
             ],
+            position,
         )
 
     def reuse(self):
@@ -297,3 +418,68 @@ class History(QWidget):
             return
         self.host.go("home")
         self.host.home.add([str(store.original(j["id"]))])
+
+    def delete_blocker(self, job):
+        queue = self.host.queue
+        if queue.busy(job["id"]) or job["state"] in store.BUSY | {"排队"}:
+            return "请先暂停此任务，待后台处理结束后再删除。"
+        if queue.active and queue.active.data["op"] in ("migration", "backup"):
+            return "正在备份或迁移，请稍后再试。"
+        review = self.host.pages.get("review")
+        if review and review.uid == job["id"] and review.dirty:
+            return "请先保存校对工作台中的修改。"
+        return ""
+
+    def remove_task(self):
+        job = self.current()
+        if not job:
+            return
+        if reason := self.delete_blocker(job):
+            self.host.toast(reason, True)
+            return
+        uid = job["id"]
+        purge = self.in_trash
+        stamp = datetime.fromtimestamp(job["created"]).strftime("%Y-%m-%d %H:%M:%S")
+        action = "永久删除" if purge else "移至回收站"
+        explanation = (
+            "将永久清理该任务的工作副本、修订记录和内部 PDF，无法还原。"
+            if purge
+            else "可以在回收站中还原译稿、修订记录和进度。"
+        )
+        if not ask(
+            self,
+            "永久删除此任务？" if purge else "删除这条任务？",
+            f"{job['name']}\n创建于 {stamp}    ·    编号 {uid[:10]}\n\n"
+            + explanation
+            + "源文件和已另存的 PDF 会保留。",
+            action,
+        ):
+            return
+        try:
+            if reason := self.delete_blocker(job):
+                raise ValueError(reason)
+            (recycle.purge if purge else recycle.move)(uid)
+            page = self.host.pages.get("review")
+            if page and page.uid == uid:
+                self.host.pages.pop("review")
+                self.host.stack.removeWidget(page)
+                page.deleteLater()
+            self.host.toast("已永久删除所选任务。" if purge else "已移至回收站，可在右上角打开回收站还原。")
+        except (OSError, ValueError, sqlite3.Error) as exc:
+            warn(
+                self, str(exc) if isinstance(exc, ValueError) else "清理未完成，请关闭占用文件的程序后重试。"
+            )
+        self.refresh()
+
+    def restore_task(self):
+        job = self.current()
+        if not self.in_trash or not job:
+            return
+        try:
+            recycle.restore(job["id"])
+        except (ValueError, sqlite3.Error) as exc:
+            warn(self, exc)
+            self.refresh()
+            return
+        self.select_job(job["id"])
+        self.host.toast("已还原所选任务，不会自动启动翻译。")

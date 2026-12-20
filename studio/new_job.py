@@ -8,6 +8,7 @@ from pathlib import Path
 from PySide6.QtCore import QSignalBlocker, QSize, Qt, Signal
 from PySide6.QtWidgets import (
     QBoxLayout,
+    QCheckBox,
     QFileDialog,
     QFrame,
     QListWidget,
@@ -397,13 +398,14 @@ class Home(QWidget):
         self.contents.addWidget(self.drop, 1)
         self.checks, guard = frame("panel", pad=(20, 15, 20, 17), gap=9)
         guard.addLayout(row(label("质量与版面保护", "title"), None, label("分级校对", "badge")))
-        guard.addWidget(
-            label(
-                "普通漏译会尝试补译，明确的术语可自动统一。数字、单位和公式有变化时，先交由你确认。",
-                "sub",
-                True,
-            )
-        )
+        self.skip = QCheckBox("跳过人工校对，直接生成单语和双语 PDF")
+        self.candidates = QCheckBox("采用待确认的机器译文（数字或公式可能有误）")
+        self.review_note = label("", "sub", True)
+        self.skip.toggled.connect(self.review_options)
+        self.review_options(False)
+        guard.addWidget(self.skip)
+        guard.addWidget(self.candidates)
+        guard.addWidget(self.review_note)
         self.recommend = Elided("自动识别双栏、表格和扫描页", "sub")
         guard.addWidget(self.recommend)
         self.contents.addWidget(self.checks)
@@ -432,6 +434,16 @@ class Home(QWidget):
             )
             self.fields.setMaximumWidth(16777215 if narrow else 404)
             self.shortcut.setVisible(not narrow)
+
+    def review_options(self, direct):
+        self.candidates.setVisible(direct)
+        if not direct:
+            self.candidates.setChecked(False)
+        self.review_note.setText(
+            "仍执行自动检测。默认保留有疑问的原文，未核查项随 PDF 写入清单，稍后仍可校对。"
+            if direct
+            else "普通漏译会尝试补译，明确的术语可自动统一。数字、单位和公式有变化时，先交由你确认。"
+        )
 
     def options_changed(self):
         self.host.persist()
@@ -577,6 +589,10 @@ class Home(QWidget):
                     data = dict(settings.snapshot(prefs), pages=override["pages"])
                 else:
                     data = self.fields.data()
+                data.update(
+                    skip_review=self.skip.isChecked(),
+                    use_candidates=self.skip.isChecked() and self.candidates.isChecked(),
+                )
                 page_range(data["pages"], rec["pages"])
                 key = data["engine"]
                 if data["source"] == data["target"]:
@@ -635,4 +651,5 @@ class Home(QWidget):
             self.host.queue.append(dict(op="translate", job=uid))
         self.records.clear()
         self.overrides.clear()
+        self.skip.setChecked(False)
         self._display()

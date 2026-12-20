@@ -127,7 +127,23 @@ def execute(data, emit, stop):
         if op == "translate":
             t.run()
         elif op == "export":
-            t.export(data["mode"], data["dual"])
+            folder, manifest = t.export(
+                data["mode"],
+                data["dual"],
+                skip_review=data.get("skip_review", False),
+                use_candidates=data.get("use_candidates", False),
+            )
+            if data.get("save_to"):
+                from . import store
+                from .delivery import copy_set
+
+                if not manifest.get("review_skipped"):
+                    return {"save_error": "部分段落尚未翻译，已保留草稿，请继续翻译后导出。"}
+                try:
+                    path = copy_set(store.job(data["job"]), folder, manifest, data["save_to"])
+                except (ValueError, OSError):
+                    return {"save_error": "排版已完成，另存失败。请在「预览与导出」中选择可写目录重试。"}
+                return {"saved_to": str(path)}
         else:
             t.translate_one(data["bid"], data["rev"])
         return {}
