@@ -311,6 +311,10 @@ class Window(QMainWindow):
         except (ValueError, OSError) as exc:
             self.toast(str(exc), True)
 
+    def show_task(self, uid):
+        if self.go("history"):
+            self.pages["history"].select_job(uid)
+
     def toast(self, text, problem=False):
         self.notice_text.setText(text)
         role(self.notice_text, "warning" if problem else "sub")
@@ -502,7 +506,7 @@ def run(args):
         return 1
     try:
         sys.excepthook = _handle_crash
-        store.initialize(recover=True)
+        interrupted = store.initialize(recover=True)
         prefs = settings.preferences()
         theme.apply(prefs["theme"], prefs["scale"])
         window = Window(prefs)
@@ -514,6 +518,8 @@ def run(args):
         window.show()
         if files or primary.queue:
             window.activate(files + primary.queue)
+        elif interrupted:
+            window.show_task(interrupted)
         return app.exec()
     finally:
         primary.close()

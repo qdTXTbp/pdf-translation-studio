@@ -6,8 +6,8 @@
 
 | 文件 | 操作 |
 | --- | --- |
-| `PDFTranslationStudio-2.0.0-win-x64-setup.exe` | 按当前用户安装，默认目录为 `%LOCALAPPDATA%\Programs\PDFTranslationStudio`。可创建桌面和开始菜单快捷方式。 |
-| `PDFTranslationStudio-2.0.0-win-x64-portable.zip` | 完整解压，保留 `_internal`，双击目录内的 `PDFTranslationStudio.exe`。 |
+| `PDFTranslationStudio-2.0.1-win-x64-setup.exe` | 按当前用户安装，默认目录为 `%LOCALAPPDATA%\Programs\PDFTranslationStudio`。可创建桌面和开始菜单快捷方式。 |
+| `PDFTranslationStudio-2.0.1-win-x64-portable.zip` | 完整解压，保留 `_internal`，双击目录内的 `PDFTranslationStudio.exe`。 |
 | `SHA256SUMS.txt` | 两种成品的校验值。请与同一次构建的清单核对。 |
 
 此构建没有 Authenticode 签名。核对下载来源和文件摘要，避免运行来源不明的程序。便携版与安装版默认使用同一账号的工作目录。第一次启动请先[选择引擎](engines.md)。

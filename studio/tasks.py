@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import json
+import traceback
 import uuid
 from collections import deque
+from pathlib import Path
 
 from PySide6.QtCore import QObject, QProcess, QTimer, Signal
 
 from . import store
-from .paths import read, save, worker_cmd
+from .paths import HOME, read, save, worker_cmd
 from .worker import request_path
 
 
@@ -37,8 +39,8 @@ class Process(QObject):
     def launch(self):
         save(request_path(self.ticket, "request"), self.data)
         program, *args = worker_cmd(self.ticket)
-        self.proc.start(program, args)
         self.timer.start()
+        self.proc.start(program, args)
         return self
 
     def poll(self):
@@ -121,7 +123,8 @@ class Queue(QObject):
         super().__init__(parent)
         self.waiting = deque()
         self.active = None
-        self.event = {}
+        # QObject.event() must remain callable when Qt attaches a child process.
+        self.last_progress = {}
         self.shutting = False
 
     def busy(self, key):
@@ -150,22 +153,43 @@ class Queue(QObject):
         if key := data.get("job"):
             state = {"translate": "准备", "retry": "重译", "export": "试排"}[data["op"]]
             data["attempt"] = store.start(key, state)
-        self.active = Process(data, self)
-        self.active.progress.connect(self.update)
-        self.active.done.connect(self.finish)
-        self.event = dict(done=0, total=0, label="正在准备")
-        self.active.launch()
+        try:
+            self.active = Process(data, self)
+            self.active.progress.connect(self.update)
+            self.active.done.connect(self.finish)
+            self.last_progress = dict(done=0, total=0, label="正在准备")
+            self.active.launch()
+        except Exception as exc:
+            # A construction or request-file failure occurs before the worker
+            # can write a result. Keep the job resumable and drain the queue.
+            if self.active:
+                self.active.deleteLater()
+            message = f"后台进程未启动（{type(exc).__name__}），请检查可用空间和写入权限后重试。"
+            if key:
+                store.set_state(key, "已中断", message, data["attempt"])
+            try:
+                stack = [
+                    f"{Path(t.filename).name}:{t.lineno} {t.name}"
+                    for t in traceback.extract_tb(exc.__traceback__)
+                ]
+                save(HOME / "logs" / "launch.json", dict(op=data["op"], type=type(exc).__name__, stack=stack))
+            except OSError:
+                pass
+            self._complete(data, dict(ok=False, message=message))
+            return
         self.changed.emit()
 
     def update(self, event):
-        self.event = event
+        self.last_progress = event
         if self.active:
             self.progress.emit(self.active.data, event)
 
     def finish(self, result):
-        data = self.active.data
+        self._complete(self.active.data, result)
+
+    def _complete(self, data, result):
         self.active = None
-        self.event = {}
+        self.last_progress = {}
         self.completed.emit(data, result)
         self.changed.emit()
         QTimer.singleShot(0, self, self.advance)

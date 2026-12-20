@@ -68,10 +68,17 @@ def initialize(recover=False):
         PRAGMA user_version=1;
         """)
         if recover:
-            conn.executemany(
-                "UPDATE jobs SET state='已中断',message='上次运行未结束，可继续已保存进度' WHERE state=?",
-                [(s,) for s in BUSY | {"排队"}],
-            )
+            states = tuple(BUSY | {"排队"})
+            placeholders = ",".join("?" for _ in states)
+            interrupted = conn.execute(
+                f"""UPDATE jobs SET state='已中断',message=CASE
+                     WHEN revision=0 AND sha='' THEN '上次未能启动。点击「继续」即可，无需重新导入。'
+                     ELSE '上次运行未结束，可继续已保存进度。' END
+                   WHERE state IN ({placeholders}) RETURNING id,created""",
+                states,
+            ).fetchall()
+            if interrupted:
+                return max(interrupted, key=lambda row: row["created"])["id"]
 
 
 def _object(row):

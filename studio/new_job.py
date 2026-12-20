@@ -596,7 +596,11 @@ class Home(QWidget):
                     url = validate_endpoint(data["endpoint"])
                     if not data["model"] or (key == "deepseek" and not credentials.get(url)):
                         self.host.go("engines")
-                        self.host.toast("请先设置服务模型和对应密钥，导入列表会保留。", True)
+                        page = self.host.pages["engines"]
+                        page.views.setCurrentIndex(1)
+                        page.online.selectRow(page.profiles.index(key))
+                        missing = "模型名称" if not data["model"] else "服务密钥"
+                        self.host.toast(f"请在「连接设置」中填写{missing}。已保留待译文档。", True)
                         return
                     if remote(data) and self.host.prefs["local_only"]:
                         raise ValueError("已启用仅本机翻译。请切换本机引擎或更改隐私设置。")
@@ -623,9 +627,11 @@ class Home(QWidget):
             "继续翻译",
         ):
             return
-        self.host.go("history")
-        for path, data in items:
+        self.host.notice.hide()
+        for index, (path, data) in enumerate(items):
             uid = store.create(path, data)
+            if index == 0:
+                self.host.show_task(uid)
             self.host.queue.append(dict(op="translate", job=uid))
         self.records.clear()
         self.overrides.clear()

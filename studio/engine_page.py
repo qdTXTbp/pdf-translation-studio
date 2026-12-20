@@ -333,8 +333,8 @@ class EnginePage(QWidget):
         ):
             self.host.toast("相同操作已经在执行。")
             return
-        self.host.queue.append(data)
         self.feedback.setText("已加入后台队列。切换页面不影响运行。")
+        self.host.queue.append(data)
 
     def stop_component(self):
         process = self.host.queue.active
@@ -493,6 +493,7 @@ class EnginePage(QWidget):
     def configure(self):
         if Provider(self, self.host, self.profile()).exec():
             self.refresh()
+            self.host.toast("连接设置已保存。可试译或返回新建翻译。")
 
     def test_profile(self):
         prefs = self.host.prefs.copy()

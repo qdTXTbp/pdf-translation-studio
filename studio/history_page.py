@@ -125,6 +125,16 @@ class History(QWidget):
         i = self.list.currentRow()
         return self.jobs[i] if 0 <= i < len(self.jobs) else None
 
+    def select_job(self, uid):
+        self.query.clear()
+        self.filter.setCurrentIndex(0)
+        self.refresh()
+        for i, job in enumerate(self.jobs):
+            if job["id"] == uid:
+                self.list.selectRow(i)
+                self.list.scrollToItem(self.list.item(i, 0))
+                break
+
     def progress(self, data, event):
         n = event.get("total", 0)
         percent = min(100, round(100 * event.get("done", 0) / n)) if n else 0
@@ -150,7 +160,7 @@ class History(QWidget):
         if running:
             key = running.data.get("job")
             self.running.setText(next((v["name"] for v in values if v["id"] == key), "引擎管理"))
-            self.progress(running.data, self.host.queue.event)
+            self.progress(running.data, self.host.queue.last_progress)
         self.stack.setCurrentIndex(int(bool(values)))
         query = self.query.text().strip().casefold()
         f = self.filter.value()
@@ -201,18 +211,20 @@ class History(QWidget):
         self.path.setText(j["source"])
         s = j["settings"]
         engine = options().get(s.get("engine"), "旧版文档")
-        self.detail.setText(
-            f"{engine}   ·   {j['page_count']} 页   ·   {j['calls']} 次调用  /  {j['tokens']} tokens   ·   {j['message']}"
-            if not j["readonly"]
-            else "从旧版导入的只读成品。"
-        )
-        if j["state"] in ("失败", "已中断", "已暂停"):
+        interrupted = j["state"] in ("失败", "已中断", "已暂停")
+        pages = f"{j['page_count']} 页" if j["page_count"] else "待解析"
+        detail = f"{engine}   ·   {pages}   ·   {j['calls']} 次调用  /  {j['tokens']} tokens"
+        if not interrupted and j["message"]:
+            detail += "   ·   " + j["message"]
+        self.detail.setText(detail if not j["readonly"] else "从旧版导入的只读成品。")
+        if interrupted:
             self.alert.setText(j["message"])
             self.alert.show()
         self.resume.setVisible(
             busy or j["state"] in ("已暂停", "已中断", "失败") or bool(j["total"] and j["done"] < j["total"])
         )
-        self.resume.setText("暂停" if busy else "继续")
+        self.resume.setText("  暂停" if busy else "  继续")
+        self.resume.setAccessibleName("暂停" if busy else "继续")
         self.proof.setText("  预览" if j["readonly"] else "  进入校对")
         self.proof.setEnabled(not busy and (j["revision"] > 0 or bool(j["readonly"] and j["sha"])))
         self.export_btn.setEnabled(bool(j["revision"]) and not busy and not j["readonly"])
@@ -225,13 +237,20 @@ class History(QWidget):
             self.host.queue.cancel(j["id"])
             return
         if j["settings"].get("engine") and remote(j["settings"]):
+            if self.host.prefs["local_only"]:
+                self.host.toast("已启用仅本机翻译，无法恢复在线任务。请检查隐私设置。", True)
+                return
             if not ask(
                 self,
                 "恢复在线翻译？",
-                "任务使用原来的服务和模型，断开前未保存的请求可能再次计费。\n" + j["settings"]["endpoint"],
+                "只继续所选的这一条任务。待译文本、表格上下文及命中术语将发送到以下服务，可能产生费用。\n"
+                + j["settings"]["endpoint"]
+                + "   ·   "
+                + j["settings"].get("model", ""),
                 "继续",
             ):
                 return
+        self.host.notice.hide()
         self.host.queue.append(dict(op="translate", job=j["id"]))
 
     def open(self):
