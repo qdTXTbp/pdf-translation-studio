@@ -1,0 +1,37 @@
+source,target,tgt_lng
+semiconductor device,半导体器件,zh
+silicon wafer,硅片,zh
+single crystal silicon,单晶硅,zh
+polycrystalline silicon,多晶硅,zh
+silicon carbide,碳化硅,zh
+gallium nitride,氮化镓,zh
+thin film deposition,薄膜沉积,zh
+chemical vapor deposition,化学气相沉积,zh
+physical vapor deposition,物理气相沉积,zh
+atomic layer deposition,原子层沉积,zh
+epitaxial growth,外延生长,zh
+epitaxial layer,外延层,zh
+gate oxide,栅氧化层,zh
+gate voltage,栅极电压,zh
+drain current,漏极电流,zh
+threshold voltage,阈值电压,zh
+leakage current,漏电流,zh
+carrier mobility,载流子迁移率,zh
+carrier concentration,载流子浓度,zh
+interface trap,界面陷阱,zh
+contact resistance,接触电阻,zh
+sheet resistance,方块电阻,zh
+energy band diagram,能带图,zh
+valence band,价带,zh
+conduction band,导带,zh
+band gap,带隙,zh
+Fermi level,费米能级,zh
+depletion region,耗尽区,zh
+doping concentration,掺杂浓度,zh
+photolithography,光刻,zh
+photoresist,光刻胶,zh
+surface roughness,表面粗糙度,zh
+wafer thickness,晶圆厚度,zh
+dielectric layer,介电层,zh
+device performance,器件性能,zh
+junction temperature,结温,zh

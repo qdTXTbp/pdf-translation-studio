@@ -1,0 +1,37 @@
+source,target,tgt_lng
+measurement uncertainty,测量不确定度,zh
+standard uncertainty,标准不确定度,zh
+combined standard uncertainty,合成标准不确定度,zh
+expanded uncertainty,扩展不确定度,zh
+coverage factor,包含因子,zh
+coverage probability,包含概率,zh
+uncertainty budget,不确定度分量表,zh
+metrological traceability,计量溯源性,zh
+traceability chain,溯源链,zh
+reference material,标准物质,zh
+certified reference material,有证标准物质,zh
+measurement standard,测量标准,zh
+reference value,参考值,zh
+nominal value,标称值,zh
+measured value,测得值,zh
+measurement error,测量误差,zh
+systematic error,系统误差,zh
+random error,随机误差,zh
+relative error,相对误差,zh
+absolute error,绝对误差,zh
+maximum permissible error,最大允许误差,zh
+measurement accuracy,测量准确度,zh
+measurement precision,测量精密度,zh
+measurement repeatability,测量重复性,zh
+measurement reproducibility,测量复现性,zh
+calibration curve,校准曲线,zh
+calibration certificate,校准证书,zh
+calibration interval,校准间隔,zh
+zero drift,零点漂移,zh
+instrument drift,仪器漂移,zh
+measuring range,测量范围,zh
+sensitivity coefficient,灵敏系数,zh
+scale interval,分度值,zh
+reference temperature,参考温度,zh
+reference instrument,参考仪器,zh
+dimensional measurement,尺寸测量,zh

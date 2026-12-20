@@ -1,0 +1,201 @@
+"""Isolated on-device inference. Never send a model path or prompt off this computer."""
+
+from __future__ import annotations
+
+import ctypes
+import os
+import secrets
+import socket
+import subprocess
+import time
+from pathlib import Path
+
+import httpx
+
+from .paths import digest
+from .resources import check_gguf, external_models, verify
+
+
+def _bind(proc):
+    """Windows closes the job handle automatically if a worker crashes."""
+    if os.name != "nt":
+        return None
+    lib = ctypes.WinDLL("kernel32", use_last_error=True)
+    handle = ctypes.c_void_p
+    lib.CreateJobObjectW.restype = handle
+    job = handle(lib.CreateJobObjectW(None, None))
+    if not job.value:
+        raise OSError("无法创建本地模型作业。")
+    buf = ctypes.create_string_buffer(144 if ctypes.sizeof(handle) == 8 else 112)
+    ctypes.c_uint32.from_buffer(buf, 16).value = 0x2000
+    if not lib.SetInformationJobObject(job, 9, buf, len(buf)) or not lib.AssignProcessToJobObject(
+        job, handle(int(proc._handle))
+    ):
+        lib.CloseHandle(job)
+        raise OSError("无法启动独立的本地推理进程。")
+    return job
+
+
+class LocalServer:
+    def __init__(self, key, runtime, emit, stop):
+        self.proc = None
+        self.job = None
+        self.endpoint = ""
+        self.auth = secrets.token_urlsafe(32)
+        executable = verify(runtime, emit, stop) / "llama-server.exe"
+        if key.startswith("external-"):
+            info = external_models().get(key)
+            if not info:
+                raise ValueError("请在引擎中心重新登记 GGUF 文件。")
+            model = Path(info["path"])
+            if not model.is_file() or digest(model) != info["sha"]:
+                raise ValueError("外部模型已移动或更改，请重新登记。")
+        else:
+            model = verify(key, emit, stop) / "model.gguf"
+        check_gguf(model)
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        self.endpoint = f"http://127.0.0.1:{port}/v1"
+        params = [
+            str(executable),
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(port),
+            "-m",
+            str(model),
+            "-c",
+            "4096",
+            "-ngl",
+            "99" if runtime == "llama-vulkan" else "0",
+            "-np",
+            "1",
+            "--alias",
+            "studio",
+            "--no-webui",
+            "--no-warmup",
+            "--offline",
+            "--log-disable",
+            "--jinja",
+        ]
+        env = {
+            key: value
+            for key, value in os.environ.items()
+            if key.upper()
+            in (
+                "SYSTEMROOT",
+                "WINDIR",
+                "TEMP",
+                "TMP",
+                "USERPROFILE",
+                "APPDATA",
+                "LOCALAPPDATA",
+                "PROGRAMDATA",
+                "PATH",
+                "SYSTEMDRIVE",
+                "NUMBER_OF_PROCESSORS",
+                "PROCESSOR_ARCHITECTURE",
+                "PROGRAMFILES",
+                "PROGRAMFILES(X86)",
+            )
+        }
+        env["LLAMA_API_KEY"] = self.auth
+        try:
+            self.proc = subprocess.Popen(
+                params,
+                env=env,
+                cwd=executable.parent,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                creationflags=0x08000000 if os.name == "nt" else 0,
+            )
+            self.job = _bind(self.proc)
+            start = time.monotonic()
+            with httpx.Client(
+                timeout=0.9, trust_env=False, headers={"Authorization": "Bearer " + self.auth}
+            ) as test:
+                while time.monotonic() - start < 150:
+                    if stop():
+                        raise InterruptedError()
+                    if self.proc.poll() is not None:
+                        raise ValueError("本地运行程序退出。请检查模型架构、显存或改选 CPU。")
+                    try:
+                        reply = test.get(self.endpoint + "/models")
+                        if reply.status_code == 200 and any(
+                            v.get("id") == "studio" for v in reply.json().get("data", [])
+                        ):
+                            return
+                    except (httpx.HTTPError, ValueError):
+                        pass
+                    emit(0, 1, "加载本地模型")
+                    time.sleep(0.22)
+            raise ValueError("加载模型超时，请检查可用内存与运行程序。")
+        except BaseException:
+            self.close()
+            raise
+
+    def close(self):
+        if self.proc is not None:
+            if self.proc.poll() is None:
+                self.proc.terminate()
+            try:
+                self.proc.wait(4)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+                self.proc.wait(2)
+            self.proc = None
+        if self.job:
+            ctypes.windll.kernel32.CloseHandle(self.job)
+            self.job = None
+
+
+class Pair:
+    """The packaged OPUS models use SentencePiece and a CTranslate2 decoder."""
+
+    def __init__(self, key, source, target, emit, stop):
+        _, fr, to = key.split("-")
+        if source not in ("auto", fr) or target != to:
+            raise ValueError(f"该语言包只支持 {fr} → {to}，请选择对应的语言和引擎。")
+        folder = verify(key, emit, stop)
+        import ctranslate2
+        import sentencepiece
+
+        self.sp = sentencepiece.SentencePieceProcessor(model_file=str(folder / "sentencepiece.model"))
+        self.engine = ctranslate2.Translator(
+            str(folder / "model"), device="cpu", compute_type="int8", inter_threads=1, intra_threads=4
+        )
+        self.stop = stop
+        self.target = target
+
+    def run(self, text):
+        pieces = self.sp.encode(text, out_type=str)
+        group = []
+        while pieces:
+            if self.stop():
+                raise InterruptedError()
+            limit = 290
+            if len(pieces) > limit:
+                last = next(
+                    (
+                        j
+                        for j in range(limit - 1, 130, -1)
+                        if pieces[j] in (".", "。", "；", "!", "?", ";", "，", ",")
+                        or pieces[j].startswith("▁")
+                    ),
+                    limit,
+                )
+                limit = last if pieces[last].startswith("▁") else last + 1
+            group.append(pieces[:limit])
+            pieces = pieces[limit:]
+        out = self.engine.translate_batch(
+            group,
+            beam_size=4,
+            max_decoding_length=512,
+            max_input_length=0,
+            disable_unk=False,
+            repetition_penalty=1.06,
+        )
+        lines = ["".join(result.hypotheses[0]).replace("▁", " ").strip() for result in out]
+        return ("" if self.target == "zh" else " ").join(lines)

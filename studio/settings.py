@@ -1,0 +1,89 @@
+"""Desktop preferences. Provider credentials are never part of these dictionaries."""
+
+from copy import deepcopy
+
+from .engines import PROVIDERS
+from .paths import HOME, read, save
+from .resources import status
+
+FILE = HOME / "settings.json"
+
+
+def defaults():
+    return dict(
+        theme="system",
+        motion=True,
+        scale=100,
+        output="",
+        mirror=False,
+        engine="argos-en-zh",
+        mode="smart",
+        dual="repeat",
+        genre="自动识别",
+        ocr="auto",
+        source="auto",
+        target="zh",
+        vocabulary="assist",
+        selected=[],
+        excluded=[],
+        manual=[],
+        qps=3,
+        auto_fix=True,
+        cache_mb=512,
+        local_only=False,
+        runtime="llama-cpu",
+        providers={k: dict(endpoint=v[1], model=v[2]) for k, v in PROVIDERS.items()},
+    )
+
+
+def preferences():
+    value = defaults()
+    obj = read(FILE, {})
+    for k in value:
+        if k in obj and k != "providers":
+            value[k] = obj[k]
+    for k in PROVIDERS:
+        if k in obj.get("providers", {}):
+            value["providers"][k].update(
+                {v: obj["providers"][k][v] for v in ("endpoint", "model") if v in obj["providers"][k]}
+            )
+    if not FILE.exists() and status("llama-vulkan") == "已安装":
+        value["runtime"] = "llama-vulkan"
+    return value
+
+
+def remember(value):
+    data = {k: value[k] for k in defaults() if k in value}
+    data["providers"] = {
+        k: {field: v.get(field, "") for field in ("endpoint", "model")}
+        for k, v in data.get("providers", {}).items()
+    }
+    save(FILE, data)
+
+
+def snapshot(prefs):
+    data = deepcopy(
+        {
+            k: prefs[k]
+            for k in (
+                "engine",
+                "mode",
+                "dual",
+                "genre",
+                "ocr",
+                "source",
+                "target",
+                "vocabulary",
+                "selected",
+                "excluded",
+                "qps",
+                "auto_fix",
+                "runtime",
+            )
+        }
+    )
+    if data["vocabulary"] == "manual":
+        data["selected"] = list(prefs.get("manual", []))
+    if prefs["engine"] in PROVIDERS:
+        data.update(prefs["providers"][prefs["engine"]])
+    return data

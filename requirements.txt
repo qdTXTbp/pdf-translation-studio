@@ -1,0 +1,14 @@
+# Windows x64 / CPython 3.12.13
+PySide6-Essentials==6.11.3
+PyMuPDF==1.28.2
+rapidocr-onnxruntime==1.4.4
+onnxruntime==1.32.0
+numpy==2.5.5
+opencv-python==5.1.0.95
+openpyxl==3.1.5
+defusedxml==0.7.1
+httpx==0.29.0
+ctranslate2==4.9.4
+sentencepiece==0.2.3
+Pillow==13.0.0
+fonttools==4.69.1

@@ -1,0 +1,632 @@
+"""Import a batch, inspect locally, then override individual documents."""
+
+from __future__ import annotations
+
+from copy import deepcopy
+from pathlib import Path
+
+from PySide6.QtCore import QSignalBlocker, QSize, Qt, Signal
+from PySide6.QtWidgets import (
+    QBoxLayout,
+    QFileDialog,
+    QFrame,
+    QListWidget,
+    QListWidgetItem,
+    QStackedWidget,
+    QWidget,
+)
+
+from . import credentials, settings, store, theme
+from .engines import PROVIDERS, options, remote, validate_endpoint
+from .layout import DUALS, LAYOUTS
+from .pipeline import page_range
+from .quality import TARGETS
+from .resources import CATALOG, pretty, status
+from .ui import (
+    Combo,
+    Dialog,
+    Elided,
+    art,
+    ask,
+    auxiliary,
+    box,
+    button,
+    entry,
+    field,
+    frame,
+    ib,
+    label,
+    line,
+    row,
+    scroll,
+    warn,
+)
+from .vocabulary import GENRES, MODES, libraries
+
+OCR = {"auto": "逐页自动识别", "always": "强制 OCR", "off": "关闭 OCR"}
+SOURCES = {"auto": "自动识别", **TARGETS}
+
+
+class PickLibraries(Dialog):
+    def __init__(self, parent, prefs, recommended):
+        super().__init__(parent, "选择专业与术语库", 680, 690)
+        self.prefs = prefs
+        self.rec = list(recommended)
+        self.libs = libraries()
+        self.lst = QListWidget()
+        self.lst.setAccessibleName("可选术语库，空格键切换，列表靠前的库优先")
+        self.lst.setMinimumHeight(204)
+        self.mode = Combo(MODES, prefs["vocabulary"])
+        self.previous = self.mode.value()
+        self.selections = {k: list(prefs.get(k, [])) for k in ("manual", "selected", "excluded")}
+        self.desc = label("", "sub", True)
+        self.search = entry("查找专业或自建术语库")
+        self.search.textChanged.connect(self.filter)
+        self.info = label("", "brand")
+        self.clear = button("全部清空", self.clear_all, "flat")
+        self.up = ib("up", "提高优先级", lambda: self.move(-1))
+        self.down = ib("down", "降低优先级", lambda: self.move(1))
+        lay = self.layout_box
+        lay.addLayout(field("选库模式", self.mode))
+        lay.addWidget(self.desc)
+        lay.addLayout(row((self.search, 1), self.up, self.down, self.clear))
+        lay.addWidget(self.lst, 1)
+        lay.addWidget(self.info)
+        self.actions("应用", self.submit)
+        self.mode.currentIndexChanged.connect(self.switch)
+        self.lst.itemChanged.connect(self.count_items)
+        self.populate()
+
+    def collect(self):
+        if self.previous == "auto":
+            return
+        manual = self.previous == "manual"
+        picked = []
+        removed = []
+        for i in range(self.lst.count()):
+            item = self.lst.item(i)
+            name = item.data(Qt.ItemDataRole.UserRole)
+            if item.checkState() == Qt.CheckState.Checked:
+                picked.append(name)
+            elif not manual and (name in self.rec or name in self.selections["excluded"]):
+                removed.append(name)
+        self.selections["manual" if manual else "selected"] = picked
+        if not manual:
+            self.selections["excluded"] = removed
+
+    def switch(self):
+        self.collect()
+        self.previous = self.mode.value()
+        self.populate()
+
+    def populate(self):
+        mode = self.previous
+        self.desc.setText(
+            {
+                "auto": "按全文、章节和段落选择相关专业。无法判断的同词异义会列入校对清单。",
+                "manual": "只使用勾选的词库。上方优先，清空后保持零张，切换模式也会记住。",
+                "assist": "自动识别相关专业。勾选可优先采用，取消推荐项可排除该库。半选表示采用智能推荐。",
+            }[mode]
+        )
+        self.lst.blockSignals(True)
+        self.lst.clear()
+        selected = self.selections["manual" if mode == "manual" else "selected"]
+        keys = list(dict.fromkeys([*selected, *self.rec, *self.libs]))
+        if mode == "auto":
+            keys = self.rec or list(self.libs)
+        for key in keys:
+            if key not in self.libs:
+                continue
+            lib = self.libs[key]
+            prefix = "推荐  ·  " if key in self.rec else ""
+            item = QListWidgetItem(prefix + lib["name"] + f"     {len(lib['terms'])} 条")
+            item.setData(Qt.ItemDataRole.UserRole, key)
+            if mode != "auto":
+                item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+                state = Qt.CheckState.Unchecked
+                if key in selected:
+                    state = Qt.CheckState.Checked
+                elif mode == "assist" and key in self.rec and key not in self.selections["excluded"]:
+                    state = Qt.CheckState.PartiallyChecked
+                item.setCheckState(state)
+            self.lst.addItem(item)
+        self.lst.blockSignals(False)
+        for w in (self.up, self.down, self.clear):
+            w.setEnabled(mode != "auto")
+        self.filter()
+        self.count_items()
+
+    def move(self, delta):
+        n = self.lst.currentRow()
+        if n < 0 or not 0 <= n + delta < self.lst.count():
+            return
+        self.lst.insertItem(n + delta, self.lst.takeItem(n))
+        self.lst.setCurrentRow(n + delta)
+        self.count_items()
+
+    def filter(self):
+        key = self.search.text().strip().casefold()
+        for i in range(self.lst.count()):
+            item = self.lst.item(i)
+            item.setHidden(key not in (item.text() + item.data(Qt.ItemDataRole.UserRole)).casefold())
+
+    def clear_all(self):
+        if self.mode.value() == "assist":
+            self.mode.choose("manual")
+        for i in range(self.lst.count()):
+            self.lst.item(i).setCheckState(Qt.CheckState.Unchecked)
+
+    def count_items(self):
+        v = sum(self.lst.item(i).checkState() == Qt.CheckState.Checked for i in range(self.lst.count()))
+        self.info.setText(
+            "由文档内容决定"
+            if self.previous == "auto"
+            else "未启用术语库"
+            if self.previous == "manual" and v == 0
+            else f"手选 {v} 张   ·   共 {len(self.libs)} 张可用"
+        )
+
+    def submit(self):
+        self.collect()
+        self.prefs.update(self.selections)
+        self.prefs["vocabulary"] = self.previous
+        self.accept()
+
+
+class Advanced(Dialog):
+    def __init__(self, parent, prefs, spec):
+        super().__init__(parent, "页码与文字识别", 520, 440)
+        self.pages = entry("留空翻译全文，例如 1-3, 5, 9", spec)
+        self.ocr = Combo(OCR, prefs["ocr"])
+        self.layout_box.addLayout(field("翻译页码", self.pages))
+        self.layout_box.addWidget(label("未选中的页面保留原文。", "sub", True))
+        self.layout_box.addLayout(field("扫描页处理", self.ocr))
+        self.layout_box.addWidget(
+            label("自动模式只在文字层缺失或异常的页面尝试离线 OCR。复杂扫描页请核对识别区域。", "sub", True)
+        )
+        self.layout_box.addStretch()
+        self.actions("应用")
+
+
+class Fields(QFrame):
+    changed = Signal()
+
+    def __init__(self, prefs, host):
+        super().__init__()
+        self.setProperty("role", "panel")
+        self.host = host
+        self.prefs = prefs
+        self.rec = []
+        self.pages = ""
+        lay = box(self, pad=(20, 18, 20, 18), gap=11)
+        self.manage = button("管理引擎", lambda: host.go("engines"), "link")
+        lay.addLayout(row(label("翻译设置", "h2"), None, self.manage))
+        self.source = Combo(SOURCES, prefs["source"], "源语言")
+        self.target = Combo(TARGETS, prefs["target"], "译入语言")
+        lay.addLayout(row((self.source, 1), label("→", "sub"), (self.target, 1), gap=6))
+        self.engine = Combo(options(), prefs["engine"])
+        lay.addLayout(field("翻译引擎", self.engine))
+        self.engine_note = label("", "sub", True)
+        lay.addWidget(self.engine_note)
+        self.genre = Combo(GENRES, prefs["genre"])
+        self.mode = Combo(LAYOUTS, prefs["mode"])
+        self.dual = Combo(DUALS, prefs["dual"])
+        self.dual_title = label("双语对照方式", "smalltitle")
+        self.dual.setAccessibleName("双语对照方式")
+        lay.addLayout(row(field("文档类型", self.genre), field("排版策略", self.mode), gap=10))
+        self.mode_tip = label("", "sub", True)
+        lay.addWidget(self.mode_tip)
+        lay.addWidget(self.dual_title)
+        lay.addWidget(self.dual)
+        lay.addWidget(line())
+        self.choose = button("选择专业", self.pick, "flat", "terms")
+        self.vocab = Elided("", "sub")
+        lay.addLayout(row(label("专业术语", "lead"), None, self.choose))
+        lay.addWidget(self.vocab)
+        lay.addStretch()
+        self.more = button("页码与文字识别", self.advanced, "flat", "settings")
+        lay.addWidget(self.more)
+        for w in (self.source, self.target, self.mode, self.genre, self.dual):
+            w.currentIndexChanged.connect(self.sync)
+        self.engine.currentIndexChanged.connect(self.engine_change)
+        self.sync()
+
+    def pick(self):
+        dialog = PickLibraries(self, self.prefs, self.rec)
+        if dialog.exec():
+            self.sync()
+
+    def advanced(self):
+        d = Advanced(self, self.prefs, self.pages)
+        if d.exec():
+            self.prefs["ocr"] = d.ocr.value()
+            self.pages = d.pages.text().strip()
+            self.sync()
+
+    def engine_change(self):
+        if self.engine.value() in ("argos-en-zh", "argos-zh-en"):
+            self.source.choose("auto")
+            self.target.choose(self.engine.value().split("-")[-1])
+        self.sync()
+
+    def sync(self, *args):
+        for k in ("source", "target", "engine", "genre", "mode", "dual"):
+            self.prefs[k] = getattr(self, k).value()
+        key = self.engine.value()
+        if key in PROVIDERS:
+            p = self.prefs["providers"][key]
+            msg = p["model"] or "请先选择服务模型"
+            note = "文本将发给 " + p["endpoint"] if remote({**p, "engine": key}) else "使用本机服务"
+            self.engine_note.setText(msg + "  ·  " + note)
+        else:
+            state = status(key) if key in CATALOG else "已登记"
+            if (
+                not key.startswith("argos-")
+                and state in ("已安装", "已登记")
+                and status(self.prefs["runtime"]) != "已安装"
+            ):
+                state = "还需安装对应的 llama.cpp 运行程序"
+            self.engine_note.setText(
+                "本机离线运行，文档内容留在本机。"
+                if state in ("已安装", "已登记")
+                else state + "  ·  可在引擎中心下载或从本地安装。"
+            )
+        reading = self.mode.value() == "reading"
+        self.dual.setVisible(reading)
+        self.dual_title.setVisible(reading)
+        self.mode_tip.setText(
+            {
+                "smart": "按原栏和表格边界调整字号及间距，溢出会提示。",
+                "strict": "优先保持原位置，放不下的译文随页批注。",
+                "reading": "按阅读顺序重新分页，允许为长译文增加续页。",
+            }[self.mode.value()]
+        )
+        m = self.prefs["vocabulary"]
+        count = len(self.prefs.get("manual" if m == "manual" else "selected", []))
+        t = (
+            "未启用术语库"
+            if m == "manual" and count == 0
+            else MODES[m] + (f"  ·  已选 {count} 张" if count and m != "auto" else "")
+        )
+        self.vocab.setText(t)
+        self.more.setText("  " + (self.pages or "全部页") + "   ·   " + OCR[self.prefs["ocr"]])
+        self.changed.emit()
+
+    def data(self):
+        self.sync()
+        return dict(settings.snapshot(self.prefs), pages=self.pages)
+
+    def refresh(self):
+        self.engine.fill(options(), self.prefs["engine"])
+        for k in ("source", "target", "genre", "mode", "dual"):
+            with QSignalBlocker(getattr(self, k)):
+                getattr(self, k).choose(self.prefs[k])
+        self.sync()
+
+
+class Drop(QFrame):
+    files = Signal(list)
+
+    def __init__(self):
+        super().__init__()
+        self.setProperty("role", "drop")
+        self.setAcceptDrops(True)
+
+    def dragEnterEvent(self, e):
+        if e.mimeData().hasUrls():
+            e.acceptProposedAction()
+            self.setProperty("dragging", True)
+            theme.polish(self)
+
+    def dragLeaveEvent(self, e):
+        self.setProperty("dragging", False)
+        theme.polish(self)
+
+    def dropEvent(self, e):
+        self.dragLeaveEvent(e)
+        self.files.emit([u.toLocalFile() for u in e.mimeData().urls() if u.isLocalFile()])
+        e.acceptProposedAction()
+
+
+class Home(QWidget):
+    def __init__(self, host):
+        super().__init__()
+        self.host = host
+        self.records = []
+        self.pending = 0
+        self.tasks = []
+        self.overrides = {}
+        self.last_compact = None
+        self._init_layout()
+        self.fields.changed.connect(self.options_changed)
+        self.refresh()
+
+    def _init_layout(self):
+        outer = box(self, pad=0, gap=0)
+        surface = QWidget()
+        lay = box(surface, pad=(30, 24, 30, 18), gap=19)
+        head = box(gap=5)
+        head.addWidget(label("新建翻译", "h1"))
+        head.addWidget(label("导入 PDF，选择翻译引擎和排版方式。", "sub", True))
+        self.shortcut = button("历史任务", lambda: self.host.go("history"), "flat", "history")
+        lay.addLayout(row((head, 1), self.shortcut))
+        self.columns = box(axis="h", gap=20)
+        self.contents = box(gap=14)
+        self.drop = Drop()
+        self.drop.files.connect(self.add)
+        drop = box(self.drop, pad=22, gap=10)
+        self.stack = QStackedWidget()
+        self.blank = QWidget()
+        blank = box(self.blank, gap=9)
+        blank.addStretch(2)
+        blank.addWidget(art("openbook", 148))
+        blank.addSpacing(4)
+        for text, tone in (
+            ("将 PDF 拖到这里", "serif"),
+            ("论文、书籍、技术手册或扫描件，可一次导入多份。", "sub"),
+        ):
+            w = label(text, tone, True)
+            w.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            blank.addWidget(w)
+        blank.addSpacing(12)
+        self.pick = button("选择 PDF", self.browse, "primary", "add", "选择 PDF 文件  Ctrl+O")
+        self.pick.setMinimumWidth(158)
+        blank.addLayout(row(None, self.pick, None))
+        blank.addStretch(2)
+        self.stack.addWidget(self.blank)
+        loaded = QWidget()
+        full = box(loaded, gap=9)
+        self.summary = label("待译文档", "h2")
+        self.plus = ib("add", "添加文档", self.browse)
+        self.remove = ib("trash", "从列表移除所选文件", self.erase)
+        full.addLayout(row(self.summary, None, self.plus, self.remove))
+        self.files = QListWidget()
+        self.files.setAccessibleName("待译文档")
+        self.files.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.files.setTextElideMode(Qt.TextElideMode.ElideMiddle)
+        self.files.setMinimumHeight(130)
+        self.files.currentRowChanged.connect(self.select)
+        self.files.itemDoubleClicked.connect(lambda *_: self.customize())
+        full.addWidget(self.files, 1)
+        self.detail = label("", "sub", True)
+        self.change = button("单独设置", self.customize, "link", "settings")
+        full.addLayout(row((self.detail, 1), self.change))
+        self.stack.addWidget(loaded)
+        drop.addWidget(self.stack)
+        self.drop.setMinimumHeight(328)
+        self.contents.addWidget(self.drop, 1)
+        self.checks, guard = frame("panel", pad=(20, 15, 20, 17), gap=9)
+        guard.addLayout(row(label("质量与版面保护", "title"), None, label("分级校对", "badge")))
+        guard.addWidget(
+            label(
+                "普通漏译会尝试补译，明确的术语可自动统一。数字、单位和公式有变化时，先交由你确认。",
+                "sub",
+                True,
+            )
+        )
+        self.recommend = Elided("自动识别双栏、表格和扫描页", "sub")
+        guard.addWidget(self.recommend)
+        self.contents.addWidget(self.checks)
+        self.fields = Fields(self.host.prefs, self.host)
+        self.fields.setMinimumWidth(322)
+        self.fields.setMaximumWidth(404)
+        self.columns.addLayout(self.contents, 3)
+        self.columns.addWidget(self.fields, 2)
+        lay.addLayout(self.columns, 1)
+        outer.addWidget(scroll(surface), 1)
+        bottom, footer = frame("bottom", pad=(28, 13, 28, 13), axis="h")
+        self.foot = Elided("未选择文件", "sub")
+        self.run = button("开始翻译", self.start, "primary", "arrow", "开始翻译  Ctrl+Enter")
+        self.run.setMinimumWidth(158)
+        footer.addWidget(self.foot, 1)
+        footer.addWidget(self.run)
+        outer.addWidget(bottom)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        narrow = self.width() < 795
+        if narrow != self.last_compact:
+            self.last_compact = narrow
+            self.columns.setDirection(
+                QBoxLayout.Direction.TopToBottom if narrow else QBoxLayout.Direction.LeftToRight
+            )
+            self.fields.setMaximumWidth(16777215 if narrow else 404)
+            self.shortcut.setVisible(not narrow)
+
+    def options_changed(self):
+        self.host.persist()
+        self.select()
+
+    def refresh(self):
+        self.fields.refresh()
+        self._display()
+
+    def browse(self):
+        files, _ = QFileDialog.getOpenFileNames(self, "导入待翻译文件", "", "PDF 文档 (*.pdf)")
+        if files:
+            self.add(files)
+
+    def add(self, paths):
+        known = {r["path"] for r in self.records}
+        new = [
+            str(Path(p).resolve())
+            for p in paths
+            if p and Path(p).is_file() and Path(p).suffix.lower() == ".pdf"
+        ]
+        todo = [p for p in dict.fromkeys(new) if p not in known]
+        if not todo:
+            self.host.toast("请选择新的 PDF 文件，列表中已有的同一路径会自动跳过。", True)
+            return
+        self.pending += 1
+        self._display()
+
+        def finished(response):
+            self.pending -= 1
+            idx = len(self.records)
+            if response["ok"]:
+                for rec in response["data"]:
+                    if not any(known["path"] == rec["path"] for known in self.records):
+                        self.records.append(rec)
+            else:
+                self.host.toast(response["message"], True)
+            self._display(idx)
+
+        self.tasks.append(
+            auxiliary(
+                self,
+                {"op": "inspect", "paths": todo, "target": self.fields.target.value()},
+                finished,
+                lambda e: self.foot.setText(e["label"]),
+            )
+        )
+
+    def _display(self, index=None):
+        selected = self.files.currentRow() if index is None else index
+        self.files.blockSignals(True)
+        self.files.clear()
+        for r in self.records:
+            name = Path(r["path"]).name
+            status = (
+                r.get("error")
+                or f"{r['pages']} 页    ·    {r['scans']} 页扫描    ·    {r['language']}    ·    {r['genre']}"
+            )
+            if r["path"] in self.overrides:
+                status += "   ·   独立设置"
+            item = QListWidgetItem(name + "\n" + status)
+            item.setToolTip(r["path"] + "\n" + status)
+            item.setSizeHint(QSize(50, 67))
+            self.files.addItem(item)
+        self.files.blockSignals(False)
+        n = len(self.records)
+        if n:
+            self.files.setCurrentRow(max(0, min(n - 1, selected)))
+        self.stack.setCurrentIndex(int(bool(n)))
+        self.summary.setText(f"待译文档   {n}")
+        self.run.setEnabled(bool(n) and not self.pending and all(not v.get("error") for v in self.records))
+        self.run.setText(f"  翻译 {n} 份文档" if n > 1 else "  开始翻译")
+        self.foot.setText(
+            "正在本机检查 PDF…"
+            if self.pending
+            else (
+                f"共 {n} 份文档  ·  {sum(r.get('pages', 0) for r in self.records)} 页  ·  将生成单语和双语 PDF"
+                if n
+                else "导入文件后可预检页数、扫描页和专业方向"
+            )
+        )
+        self.select()
+
+    def select(self, *_):
+        idx = self.files.currentRow()
+        if not 0 <= idx < len(self.records):
+            self.fields.rec = []
+            self.recommend.setText("自动识别双栏、表格和扫描页")
+            return
+        r = self.records[idx]
+        rec = r.get("recommend", [])
+        self.fields.rec = rec
+        self.change.setEnabled(not r.get("error"))
+        libs = libraries()
+        self.recommend.setText(
+            "建议专业   " + ("、".join(libs[k]["name"] for k in rec if k in libs) or "暂未匹配")
+        )
+        self.detail.setText(r.get("error") or f"{pretty(r['size'])}   ·   " + str(Path(r["path"]).parent))
+
+    def erase(self):
+        i = self.files.currentRow()
+        if i < 0:
+            return
+        self.overrides.pop(self.records.pop(i)["path"], None)
+        self._display(i)
+
+    def customize(self):
+        idx = self.files.currentRow()
+        if idx < 0:
+            return
+        rec = self.records[idx]
+        path = rec["path"]
+        dialog = Dialog(self, "单独设置此文档", 485, 735)
+        dialog.layout_box.addWidget(Elided(Path(path).name, "brand"))
+        preferences = deepcopy(self.overrides.get(path, {}).get("prefs", self.host.prefs))
+        edit = Fields(preferences, self.host)
+        edit.manage.hide()
+        edit.rec = rec.get("recommend", [])
+        edit.pages = self.overrides.get(path, {}).get("pages", self.fields.pages)
+        edit.sync()
+        dialog.layout_box.addWidget(edit)
+
+        def reset():
+            self.overrides.pop(path, None)
+            dialog.reject()
+
+        dialog.actions("仅应用到此文件", extra=button("随批次设置", reset, "flat"))
+        if dialog.exec():
+            self.overrides[path] = dict(prefs=preferences, pages=edit.pages)
+        self._display(idx)
+
+    def start(self):
+        if not self.run.isEnabled():
+            return
+        items = []
+        destinations = set()
+        try:
+            for rec in self.records:
+                override = self.overrides.get(rec["path"])
+                if override:
+                    prefs = deepcopy(override["prefs"])
+                    prefs["providers"] = self.host.prefs["providers"]
+                    data = dict(settings.snapshot(prefs), pages=override["pages"])
+                else:
+                    data = self.fields.data()
+                page_range(data["pages"], rec["pages"])
+                key = data["engine"]
+                if data["source"] == data["target"]:
+                    raise ValueError("源语言和译入语言相同，请检查设置。")
+                if key.startswith("argos-"):
+                    _, src, tgt = key.split("-")
+                    if data["target"] != tgt or data["source"] not in ("auto", src):
+                        raise ValueError("请选择与当前语言包相符的语言，或换用支持多语的引擎。")
+                    if data["source"] == "auto" and rec.get("language") in (
+                        "日语",
+                        "英语" if src == "zh" else "中文",
+                    ):
+                        raise ValueError(
+                            f"{Path(rec['path']).name} 的预检语种可能不受当前语言包支持，请核对源语言或切换引擎。"
+                        )
+                if key in PROVIDERS:
+                    url = validate_endpoint(data["endpoint"])
+                    if not data["model"] or (key == "deepseek" and not credentials.get(url)):
+                        self.host.go("engines")
+                        self.host.toast("请先设置服务模型和对应密钥，导入列表会保留。", True)
+                        return
+                    if remote(data) and self.host.prefs["local_only"]:
+                        raise ValueError("已启用仅本机翻译。请切换本机引擎或更改隐私设置。")
+                    if remote(data):
+                        destinations.add(url + "   ·   " + data["model"])
+                else:
+                    required = ([key] if key in CATALOG else []) + (
+                        [] if key.startswith("argos-") else [data["runtime"]]
+                    )
+                    missing = [CATALOG[k].name for k in required if status(k) != "已安装"]
+                    if missing:
+                        self.host.go("engines")
+                        self.host.toast("请先安装 " + "、".join(missing) + "。已保留待译文档。", True)
+                        return
+                items.append((rec["path"], data))
+        except ValueError as exc:
+            warn(self, exc)
+            return
+        if destinations and not ask(
+            self,
+            "确认使用在线服务",
+            "待译文本、必要的表格上下文及命中术语将发送给以下服务，可能产生费用。\n\n"
+            + "\n".join(sorted(destinations)),
+            "继续翻译",
+        ):
+            return
+        self.host.go("history")
+        for path, data in items:
+            uid = store.create(path, data)
+            self.host.queue.append(dict(op="translate", job=uid))
+        self.records.clear()
+        self.overrides.clear()
+        self._display()

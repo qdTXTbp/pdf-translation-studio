@@ -1,0 +1,457 @@
+"""Read-only PDF geometry, per-page OCR and stable source addressing."""
+
+from __future__ import annotations
+
+import re
+
+import pymupdf as fitz
+
+from .paths import fingerprint
+from .quality import keep
+
+
+def area(box):
+    return max(0, box[2] - box[0]) * max(0, box[3] - box[1])
+
+
+def boxlist(box):
+    return [round(float(v), 3) for v in box]
+
+
+def combine(rects):
+    r = fitz.Rect()
+    for rect in rects:
+        r.include_rect(rect)
+    return boxlist(r)
+
+
+def coverage(a, b):
+    return area(fitz.Rect(a) & fitz.Rect(b)) / max(0.00001, area(a))
+
+
+def joined(parts):
+    text = ""
+    for p in parts:
+        p = p.strip()
+        if not p:
+            continue
+        gap = (
+            " "
+            if text and not (re.search(r"[\u3400-\u9fff]$", text) and re.match(r"[\u3400-\u9fff]", p))
+            else ""
+        )
+        if text.endswith("-") and p[0].islower():
+            text = text[:-1]
+            gap = ""
+        text += gap + p
+    return text
+
+
+def _ocr(page):
+    import numpy as np
+
+    global _rapid
+    if "_rapid" not in globals():
+        from rapidocr_onnxruntime import RapidOCR
+
+        _rapid = RapidOCR(intra_op_num_threads=4, inter_op_num_threads=1)
+    sc = min(2.6, 2500 / max(page.rect.width, page.rect.height))
+    px = page.get_pixmap(matrix=fitz.Matrix(sc, sc), colorspace=fitz.csRGB, alpha=False, annots=False)
+    data = np.frombuffer(px.samples, dtype=np.uint8).reshape(px.height, px.width, 3)[:, :, ::-1].copy()
+    rows, _ = _rapid(data)
+    lines = []
+    for poly, txt, score in rows or []:
+        xx, yy = zip(*poly)
+        rect = fitz.Rect(min(xx) / sc, min(yy) / sc, max(xx) / sc, max(yy) / sc)
+        rect = rect * page.derotation_matrix
+        if not txt.strip():
+            continue
+        lines.append(
+            dict(
+                src=txt.strip(),
+                rect=boxlist(rect),
+                size=round(rect.height * 0.74, 1),
+                risk="OCR 置信度低" if float(score) < 0.86 else "",
+                ocr=True,
+            )
+        )
+    return lines
+
+
+def _grid(page):
+    cells = []
+    if not page.get_drawings():
+        return cells
+    try:
+        tables = page.find_tables(strategy="lines_strict").tables
+        for ti, table in enumerate(tables):
+            if table.col_count < 2 or table.row_count < 2:
+                continue
+            for ri, row in enumerate(table.rows):
+                for ci, c in enumerate(row.cells):
+                    if c:
+                        cells.append((list(c), [ti + 1, ri + 1, ci + 1]))
+    except (ValueError, RuntimeError, IndexError):
+        pass
+    return cells
+
+
+def _arrange(items, width, height):
+    """Find column flow between full-width bands. Narrow tables travel with their column."""
+    tables = {}
+    units = []
+    for item in items:
+        item["column"] = 0
+        if item.get("cell"):
+            tables.setdefault(item["cell"][0], []).append(item)
+        else:
+            units.append(dict(rect=item["rect"], members=[item]))
+    for cells in tables.values():
+        box = combine(v["bound"] for v in cells)
+        ordered = sorted(cells, key=lambda b: (b["cell"][1], b["cell"][2], b["rect"][1]))
+        units.append(dict(rect=box, members=ordered))
+
+    def reading(b):
+        return round(b["rect"][1] / 3), b["rect"][0]
+
+    def flatten(group, col=0):
+        out = []
+        for unit in sorted(group, key=reading):
+            for b in unit["members"]:
+                b["column"] = col
+                out.append(b)
+        return out
+
+    def order(group):
+        # Some producers report a slight overlap at a zero-width gutter.
+        # Both columns must have multiple vertically overlapping blocks.
+        viable = []
+        for ratio in (0.5, 0.48, 0.52, 0.46, 0.54, 0.44, 0.56, 0.42, 0.58, 0.40, 0.60):
+            mid = width * ratio
+            left, right = [], []
+            for u in group:
+                x0, _, x1, _ = u["rect"]
+                if x1 <= mid + 2:
+                    left.append(u)
+                elif x0 >= mid - 2:
+                    right.append(u)
+                else:
+                    break
+            if len(left) < 2 or len(right) < 2 or len(left) + len(right) != len(group):
+                continue
+            a = fitz.Rect(combine(x["rect"] for x in left))
+            b = fitz.Rect(combine(x["rect"] for x in right))
+            overlap = min(a.y1, b.y1) - max(a.y0, b.y0)
+            if overlap < 10 or b.x0 - a.x1 < -2.1:
+                continue
+            viable.append((overlap - abs(mid - width * 0.5) * 0.2, left, right))
+        if viable:
+            _, left, right = max(viable, key=lambda v: v[0])
+            return flatten(left, 1) + flatten(right, 2)
+        return flatten(group)
+
+    # A large, uninterrupted gap permits the abstract and body to use different grids.
+    ordered = sorted(units, key=reading)
+    result = []
+    body = []
+    bottom = 0
+    for u in ordered:
+        x, y, x1, y1 = u["rect"]
+        top_or_bottom = y1 < 0.065 * height or y > 0.925 * height
+        spans = x < width * 0.43 and x1 > width * 0.54
+        if spans or top_or_bottom or y - bottom > max(25, height * 0.042):
+            result.extend(order(body))
+            body = []
+        if spans or top_or_bottom:
+            result.extend(flatten([u]))
+        else:
+            body.append(u)
+        bottom = max(bottom, y1)
+    return result + order(body)
+
+
+def _split_glyphs(line, cells):
+    """Recover distinct cell contents even when exported as a single run of text."""
+    row = fitz.Rect(line["bbox"])
+    intersecting = [fitz.Rect(bound) for bound, _ in cells if row.intersects(bound)]
+    chars = [(glyph, s) for s in line["spans"] for glyph in s.get("chars", [])]
+    split_gaps = len(re.findall(r" {3,}", "".join(c["c"] for c, s in chars))) >= 2
+    current = []
+    spaces = []
+    last_cell = None
+    for glyph, span in chars:
+        if glyph["c"].isspace():
+            spaces.append((glyph, span))
+            continue
+        box = fitz.Rect(glyph["bbox"])
+        if len(intersecting) >= 2:
+            centre = (box.tl + box.br) * 0.5
+            cell = next((i for i, b in enumerate(intersecting) if centre in b), None)
+        else:
+            cell = None
+        if current:
+            gap = box.x0 - current[-1][0]["bbox"][2]
+            if (cell is not None and last_cell is not None and cell != last_cell) or (
+                split_gaps and len(spaces) >= 3 and gap > max(12, span["size"] * 1.3)
+            ):
+                yield current
+                current = []
+            else:
+                current.extend(spaces)
+        spaces = []
+        current.append((glyph, span))
+        if cell is not None:
+            last_cell = cell
+    if current:
+        yield current
+
+
+def _text_lines(page, cells):
+    result = []
+    raw = page.get_text("rawdict", flags=fitz.TEXTFLAGS_RAWDICT & ~fitz.TEXT_PRESERVE_IMAGES)
+    for group in raw.get("blocks", []):
+        if group.get("type") != 0:
+            continue
+        for line in group["lines"]:
+            for chars in _split_glyphs(line, cells):
+                main = max((s for _, s in chars), key=lambda s: len(s["chars"]))
+                box = combine(g["bbox"] for g, _ in chars)
+                src = "".join(g["c"] for g, s in chars).strip()
+                if not src:
+                    continue
+                result.append(
+                    dict(
+                        src=src,
+                        rect=box,
+                        size=round(main["size"], 2),
+                        color=main["color"],
+                        bold=bool(main["flags"] & 16),
+                        group=group.get("number", -1),
+                        rot=abs(line["dir"][1]) > 0.1 or line["dir"][0] < 0,
+                        rich=any(s["flags"] & 1 for _, s in chars),
+                    )
+                )
+    return result
+
+
+def extract(page, ocr_mode="auto"):
+    """Return normalized blocks in unrotated PDF coordinates and page metadata."""
+    w, h = page.cropbox.width, page.cropbox.height
+    image_rects = [list(x["bbox"]) for x in page.get_image_info() if x.get("bbox")]
+    scanned = any(area(r) > 0.64 * w * h for r in image_rects)
+    cells = _grid(page)
+    lines = _text_lines(page, cells)
+    data = "".join(x["src"] for x in lines)
+    unreadable = data.count("\ufffd") > max(1, len(data) * 0.12)
+    need = not data or unreadable or scanned and len(data) < 25
+    ocr = (
+        ocr_mode == "always"
+        or ocr_mode != "off"
+        and need
+        and (bool(image_rects) or unreadable or bool(page.get_drawings()))
+    )
+    warns = []
+    partial = False
+    # Text on an illustration is not automatically prose. A scanned inset needs
+    # multiple lines of evidence and must not duplicate the selectable layer.
+    if not ocr and ocr_mode == "auto" and lines and any(area(r) > 0.15 * w * h for r in image_rects):
+        eligible = [
+            r
+            for r in image_rects
+            if area(r) > 0.15 * w * h and sum(coverage(v["rect"], r) > 0.7 for v in lines) < 3
+        ]
+        if eligible:
+            try:
+                detected = _ocr(page)
+                for region in eligible:
+                    extra = [
+                        v
+                        for v in detected
+                        if coverage(v["rect"], region) > 0.89
+                        and not any(coverage(v["rect"], line["rect"]) > 0.18 for line in lines)
+                    ]
+                    if len(extra) >= 3 and sum(len(v["src"]) > 16 for v in extra) >= 2:
+                        for v in extra:
+                            v["risk"] = v.get("risk") or "核对混排扫描区域"
+                            v["inset"] = True
+                        lines.extend(extra)
+                        partial = True
+            except Exception as exc:
+                warns.append("混合图文识别未完成：" + type(exc).__name__)
+    if ocr:
+        try:
+            detected = _ocr(page)
+            if detected:
+                lines = detected
+            else:
+                warns.append("OCR 未识别出可编辑文字")
+        except Exception as e:
+            warns.append("OCR 不可用：" + type(e).__name__)
+    elif need and (image_rects or unreadable):
+        warns.append("本页可能需要 OCR")
+    from . import tables
+
+    drawings = []
+    if (ocr or partial) and lines:
+        try:
+            detected, drawings = tables.scanned(page, lines)
+            if detected and not cells:
+                cells = detected
+        except (ValueError, RuntimeError, ImportError):
+            warns.append("扫描表格结构需要核查")
+    cells.extend(tables.unruled(page, lines, cells))
+    if not scanned:
+        try:
+            for rect in page.cluster_drawings():
+                if rect.width < 30 or rect.height < 24 or rect.get_area() > 0.65 * w * h:
+                    continue
+                if any(coverage(c[0], rect) > 0.5 for c in cells):
+                    continue
+                # Include short axis labels adjacent to the graphic without absorbing captions.
+                expanded = fitz.Rect(rect)
+                for text_line in lines:
+                    x = fitz.Rect(text_line["rect"])
+                    if (
+                        len(text_line["src"]) < 28
+                        and not re.match(r"(?:fig|table|图|表)", text_line["src"], re.I)
+                        and coverage(x, rect + (-15, -13, 15, 19)) > 0.72
+                    ):
+                        expanded.include_rect(x)
+                drawings.append(boxlist(expanded))
+        except (RuntimeError, ValueError):
+            warns.append("矢量图区域需核查")
+    parts = []
+    seen = set()
+    for i, line in enumerate(lines):
+        r = fitz.Rect(line["rect"])
+        if r.is_empty or r.is_infinite:
+            continue
+        key = tuple(round(a) for a in r) + (line["src"],)
+        if key in seen:
+            continue
+        seen.add(key)
+        cell = next(((b, c) for b, c in cells if coverage(r, b) > 0.56), None)
+        if cell:
+            line["cell"] = cell[1]
+            line["bound"] = cell[0]
+        segments = parts[-1] if parts else None
+        if segments:
+            prev = segments[-1]
+            pr = fitz.Rect(prev["rect"])
+            # Keep distinct blocks, captions, table cells and separate columns independent.
+            same = line.get("group", i) == prev.get("group", -1) or line.get("ocr") and prev.get("ocr")
+            close = (
+                r.y0 - pr.y1 < max(4, line["size"] * 0.66)
+                and r.y0 > pr.y0 + line["size"] * 0.4
+                and abs(pr.x0 - r.x0) < max(18, 1.6 * line["size"])
+                and abs(line["size"] - prev["size"]) <= max(2, 0.18 * line["size"])
+            )
+            if (
+                same
+                and close
+                and line.get("bold") == prev.get("bold")
+                and not line.get("cell")
+                and not prev.get("cell")
+                and not keep(prev["src"])
+                and not keep(line["src"])
+            ) or (line.get("cell") and line.get("cell") == prev.get("cell") and close):
+                segments.append(line)
+                continue
+        parts.append([line])
+    blocks = []
+    for rows in parts:
+        a = rows[0]
+        rect = combine([v["rect"] for v in rows])
+        src = joined([v["src"] for v in rows])
+        if not src:
+            continue
+        formula = any(v.get("rich") for v in rows)
+        in_figure = not a.get("inset") and any(
+            area(k) < 0.63 * w * h and coverage(rect, k) > 0.62 for k in image_rects + drawings
+        )
+        kind = (
+            "cell"
+            if a.get("cell")
+            else "figure"
+            if in_figure or a.get("rot")
+            else "title"
+            if a["size"] > 15 or a.get("bold") and len(src) < 80
+            else "text"
+        )
+        if re.match(r"^(Fig(?:ure)?\.?|Table|图|表)\s*\d", src, re.I):
+            kind = "caption"
+        preserve = keep(src) or kind == "figure" or bool(a.get("rot"))
+        risk = next((x["risk"] for x in rows if x.get("risk")), "")
+        if a.get("rot") and not keep(src):
+            risk = "旋转或竖排文字保留原样"
+        if a.get("ocr") and re.search(r"[a-z][A-Z][a-z]|[a-z]{16,}", src):
+            risk = risk or "OCR 分词需核查"
+        if formula and not preserve:
+            risk = "含上下标，核对原文"
+        if "\ufffd" in src:
+            risk = "字符映射异常"
+        item = dict(
+            src=src,
+            text=src if preserve else "",
+            preserve=preserve,
+            rect=rect,
+            lines=[v["rect"] for v in rows],
+            size=a["size"],
+            kind=kind,
+            ocr=bool(a.get("ocr")),
+            color=a.get("color", 0),
+            rich=formula,
+            risk=risk,
+            issues=[risk] if risk else [],
+            page=page.number,
+            rotated=bool(a.get("rot")),
+        )
+        if a.get("cell"):
+            item.update(cell=a["cell"], bound=a["bound"])
+        blocks.append(item)
+    blocks = _arrange(blocks, w, h)
+    for j, b in enumerate(blocks):
+        b["id"] = f"p{page.number + 1:05}-b{j + 1:05}-" + fingerprint([b["rect"], b["src"]])[:10]
+    meta = dict(
+        w=w,
+        h=h,
+        rot=page.rotation,
+        images=[boxlist(x) for x in image_rects if area(x) < 0.64 * w * h] + drawings,
+        scan=scanned,
+        ocr=ocr or partial,
+        partial_ocr=partial,
+        warnings=warns,
+    )
+    return blocks, meta
+
+
+def parse(path, ocr_mode="auto", emit=lambda *args: None, stop=lambda: False):
+    blocks, pages = [], []
+    with fitz.open(path) as doc:
+        if doc.needs_pass:
+            raise ValueError("PDF 已加密，请先用可读取的副本导入。")
+        if not doc.page_count:
+            raise ValueError("没有可用的 PDF 页面")
+        for page in doc:
+            if stop():
+                raise InterruptedError()
+            emit(page.number, len(doc), "读取文字与表格")
+            b, meta = extract(page, ocr_mode)
+            blocks.extend(b)
+            pages.append(meta)
+        toc = doc.get_toc()
+    previous = set()
+    for n in range(len(pages)):
+        headers = {}
+        for b in blocks:
+            if b["page"] == n and b.get("cell") and b["cell"][1] == 1:
+                headers.setdefault(b["cell"][0], []).append(b)
+        current = set()
+        for row in headers.values():
+            label = tuple(v["src"] for v in row)
+            current.add(label)
+            if label in previous:
+                for v in row:
+                    v["repeat_header"] = True
+        previous = current
+    return {"pages": pages, "blocks": blocks, "toc": toc}

@@ -1,0 +1,37 @@
+source,target,tgt_lng
+medical imaging,医学影像,zh
+computed tomography,计算机断层成像,zh
+magnetic resonance imaging,磁共振成像,zh
+ultrasound imaging,超声成像,zh
+positron emission tomography,正电子发射断层成像,zh
+diffusion weighted imaging,扩散加权成像,zh
+functional magnetic resonance imaging,功能磁共振成像,zh
+image acquisition,图像采集,zh
+image reconstruction,图像重建,zh
+image segmentation,图像分割,zh
+image registration,图像配准,zh
+region of interest,感兴趣区,zh
+volume of interest,感兴趣体积,zh
+slice thickness,层厚,zh
+voxel size,体素大小,zh
+image contrast,图像对比度,zh
+signal intensity,信号强度,zh
+signal-to-noise ratio,信噪比,zh
+contrast-to-noise ratio,对比噪声比,zh
+motion artifact,运动伪影,zh
+axial plane,轴位,zh
+coronal plane,冠状位,zh
+sagittal plane,矢状位,zh
+soft tissue,软组织,zh
+bone density,骨密度,zh
+image quality,图像质量,zh
+imaging findings,影像学表现,zh
+radiology report,放射学报告,zh
+interobserver agreement,观察者间一致性,zh
+diagnostic performance,诊断效能,zh
+receiver operating characteristic curve,受试者工作特征曲线,zh
+area under the curve,曲线下面积,zh
+confidence interval,置信区间,zh
+false positive rate,假阳性率,zh
+false negative rate,假阴性率,zh
+image interpretation,影像判读,zh

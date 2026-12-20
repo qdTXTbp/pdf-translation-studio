@@ -1,0 +1,14 @@
+* text=auto
+*.py text eol=lf
+*.md text eol=lf
+*.qss text eol=lf
+*.svg text eol=lf
+*.json text eol=lf
+*.spec text eol=lf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+*.iss text eol=crlf
+*.png binary
+*.ico binary
+*.xlsx binary
+*.zip binary

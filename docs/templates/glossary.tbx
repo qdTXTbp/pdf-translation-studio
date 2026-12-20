@@ -1,0 +1,47 @@
+<?xml version='1.0' encoding='utf-8'?>
+<martif type="TBX" xml:lang="en">
+  <martifHeader>
+    <fileDesc>
+      <sourceDesc>
+        <p>PDF Translation Studio</p>
+      </sourceDesc>
+    </fileDesc>
+  </martifHeader>
+  <text>
+    <body>
+      <termEntry id="c1">
+        <descrip type="subjectField">图书装帧</descrip>
+        <note>书籍外层可拆卸的纸封</note>
+        <admin type="source">工作台示例</admin>
+        <langSet xml:lang="en">
+          <tig>
+            <term>dust jacket</term>
+          </tig>
+          <tig>
+            <term>book jacket</term>
+          </tig>
+        </langSet>
+        <langSet xml:lang="zh">
+          <tig>
+            <term>护封</term>
+          </tig>
+        </langSet>
+      </termEntry>
+      <termEntry id="c2">
+        <descrip type="subjectField">出版校对</descrip>
+        <note>示例，可按出版社内部用语修改</note>
+        <admin type="source">工作台示例</admin>
+        <langSet xml:lang="en">
+          <tig>
+            <term>page proof</term>
+          </tig>
+        </langSet>
+        <langSet xml:lang="zh">
+          <tig>
+            <term>清样</term>
+          </tig>
+        </langSet>
+      </termEntry>
+    </body>
+  </text>
+</martif>

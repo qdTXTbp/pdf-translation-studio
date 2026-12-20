@@ -1,0 +1,300 @@
+"""Conservative block-level checks. Never infer missing content from alignment alone."""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from collections import Counter
+
+NUM = re.compile(r"(?:[+\-−±]?\s*)(?:\d+(?:[.．,]\d+)*|\.\d+)(?:[eE][+\-]?\d+)?")
+UNITS = re.compile(
+    r"(?<![A-Za-z])(?:[nμµumckMG]?m(?:ol)?|[mμµnk]?g|[mkMG]?Hz|[kMGh]?Pa|°[CF]|[mk]?V|m?L|[km]?s|mol|K|k?J|dB|rpm|wt\.?%|vol\.?%|at\.?%|%|℃|℉|Ω|[μµ]A|mAh)(?![A-Za-z])"
+)
+# Require actual element symbols. This keeps title words and CamelCase identifiers
+# translatable while retaining grouped chemical formulas, charges and hydrates.
+ELEMENTS = set(
+    "H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As Se Br Kr "
+    "Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd In Sn Sb Te I Xe Cs Ba La Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm Yb "
+    "Lu Hf Ta W Re Os Ir Pt Au Hg Tl Pb Bi Po At Rn Fr Ra Ac Th Pa U Np Pu Am Cm Bk Cf Es Fm Md No Lr Rf "
+    "Db Sg Bh Hs Mt Ds Rg Cn Nh Fl Mc Lv Ts Og".split()
+)
+ATOM = r"[A-Z][a-z]?[0-9₀-₉]*"
+CHEM = rf"(?<![A-Za-z])(?:{ATOM}|\((?:{ATOM})+\)[0-9₀-₉]*)+(?:·[0-9₀-₉]*(?:{ATOM})+)*(?:[⁰¹²³⁴⁵⁶⁷⁸⁹]*[⁺⁻])?(?![A-Za-z])"
+FORMULA = re.compile(
+    rf"{CHEM}|[⁰¹²³⁴⁵⁶⁷⁸⁹₀-₉₊₋⁺⁻α-ωΑ-Ω∫∑√∞≠≤≥±×÷≈]|[A-Za-z]\s*[\^_=]\s*[a-zA-Zα-ωΑ-Ω0-9+\-]+"
+)
+SHORT_WORDS = {
+    "NO",
+    "ON",
+    "IN",
+    "OFF",
+    "GO",
+    "UP",
+    "TO",
+    "AT",
+    "IT",
+    "AS",
+    "OK",
+    "YES",
+    "IF",
+    "OF",
+    "BY",
+    "IS",
+    "OR",
+    "AN",
+    "DO",
+    "BE",
+}
+CJK = re.compile(r"[\u3400-\u9fff\u3040-\u30ff\uac00-\ud7af]")
+TARGETS = {
+    "zh": "简体中文",
+    "zh-TW": "繁體中文",
+    "en": "英语",
+    "ja": "日语",
+    "ko": "韩语",
+    "fr": "法语",
+    "de": "德语",
+    "es": "西班牙语",
+    "pt": "葡萄牙语",
+    "ru": "俄语",
+    "it": "意大利语",
+    "ar": "阿拉伯语",
+}
+EXCLUDED = {
+    "PDF",
+    "DOI",
+    "URL",
+    "FIG",
+    "USA",
+    "HTML",
+    "HTTP",
+    "ISBN",
+    "ISSN",
+    "API",
+    "OCR",
+    "AI",
+    "ID",
+    "LED",
+    "CPU",
+    "GPU",
+}
+ALIASES = {
+    "微米": "μm",
+    "毫米": "mm",
+    "厘米": "cm",
+    "千米": "km",
+    "纳米": "nm",
+    "皮米": "pm",
+    "米": "m",
+    "毫克": "mg",
+    "微克": "μg",
+    "千克": "kg",
+    "克": "g",
+    "毫升": "mL",
+    "升": "L",
+    "小时": "h",
+    "分钟": "min",
+    "秒": "s",
+    "毫秒": "ms",
+    "摄氏度": "°C",
+    "℃": "°C",
+    "华氏度": "°F",
+    "℉": "°F",
+    "兆帕": "MPa",
+    "千帕": "kPa",
+    "帕斯卡": "Pa",
+    "伏特": "V",
+    "毫伏": "mV",
+    "安培": "A",
+    "开尔文": "K",
+    "赫兹": "Hz",
+    "焦耳": "J",
+    "欧姆": "Ω",
+}
+WORD_UNIT = re.compile(r"(?<=\d)\s*(" + "|".join(sorted(ALIASES, key=len, reverse=True)) + ")")
+QUANTITY_UNIT = re.compile(
+    r"(?<=\d)\s*(?:[fpnumμmkMG]?mol|[fpnumμckMG]?m|[μmk]?g|[μmkMG]?Hz|[kMGh]?Pa|°[CF]|[μmk]?V|[μm]?L|[μmn]?s|min|h|K|[km]?J|dB|rpm|wt\.?%|vol\.?%|at\.?%|%|Ω|[μm]?A|mAh|[mkM]?W|[kμm]?N|eV|bar|ppm|mg|psi|mmHg)(?![A-Za-z])"
+)
+EQUATION = re.compile(
+    r"(?<![A-Za-z])[a-zA-Zα-ωΑ-Ω][\d₀-₉]*(?:\s*[+*/^_−\-≈=<>≤≥]\s*[a-zA-Zα-ωΑ-Ω0-9²³₀-₉]+)+(?![A-Za-z])"
+)
+
+
+def unit_forms(s):
+    supplied = WORD_UNIT.sub(lambda m: " " + ALIASES[m[1]], s)
+    names = [m.group(1) for m in WORD_UNIT.finditer(s)]
+    for name, symbol in ALIASES.items():
+        if re.search(r"[(（]\s*" + name + r"\s*[)）]", supplied):
+            supplied = supplied.replace(name, symbol)
+            names.append(name)
+    units = []
+    for match in QUANTITY_UNIT.finditer(supplied):
+        suffix = re.match(
+            r"(?:[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+|\^[-+]?\d+)?(?:\s*[/·]\s*(?:[μmckM]?(?:m|g|L|s|mol|N|J|K|Hz|Pa)|h|min)(?:[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+|\^[-+]?\d+)?(?![a-zA-Z]))*",
+            supplied[match.end() :],
+        )
+        units.append(re.sub(r"\s", "", match[0] + suffix[0]))
+    if not units:
+        units = UNITS.findall(supplied)
+    return names, units
+
+
+def is_chemical(text):
+    if text in EXCLUDED or text in SHORT_WORDS - {"NO"} or not re.fullmatch(CHEM, text):
+        return False
+    atoms = re.findall(r"[A-Z][a-z]?", text)
+    return (len(atoms) >= 2 or any(c.isdigit() or c in "⁺⁻" for c in text)) and all(
+        a in ELEMENTS for a in atoms
+    )
+
+
+def significant_formula(t):
+    return not re.fullmatch(CHEM, t) or is_chemical(t)
+
+
+def symbols(s):
+    normalized = unicodedata.normalize("NFC", s).translate(
+        str.maketrans({"µ": "μ", "−": "-", "‑": "-", "–": "-", "－": "-", "＋": "+", "．": ".", "％": "%"})
+    )
+    return {
+        "数值": [re.sub(r"\s+", "", n.group(0)) for n in NUM.finditer(normalized)],
+        "单位": unit_forms(normalized)[1],
+        "公式": [re.sub(r"\s", "", t) for t in FORMULA.findall(normalized) if significant_formula(t)]
+        + [re.sub(r"\s", "", t) for t in EQUATION.findall(normalized)],
+    }
+
+
+def changes(src, tgt):
+    a, b = symbols(src), symbols(tgt)
+    diff = [(k + "顺序" if Counter(a[k]) == Counter(b[k]) else k) for k in a if a[k] != b[k]]
+    if "单位" not in diff and unit_forms(src)[0] != unit_forms(tgt)[0]:
+        diff.append("单位译名")
+    return diff
+
+
+def norm(s):
+    return "".join(s.split()).casefold()
+
+
+def mostly_formula(s):
+    if not s.strip():
+        return True
+    if CJK.search(s) or s.strip().upper() in SHORT_WORDS:
+        return False
+    if is_chemical(s):
+        return True
+    # Prose next to a formula (e.g. "Condition x >= 0") still needs translation.
+    remainder = re.sub(CHEM, lambda m: "" if is_chemical(m[0]) else m[0], s)
+    words = re.findall(r"[^\W\d_]{3,}", re.sub("[⁰¹²³⁴⁵⁶⁷⁸⁹₀-₉]", "", remainder))
+    if not words:
+        return True
+    return all(
+        w in {"sin", "cos", "tan", "log", "lim", "exp", "min", "max", "mol", "kPa", "MPa", "rpm"}
+        for w in words
+    ) and bool(re.search(r"[\d∫∑√≥≤≈=]|[₀-₉]", s))
+
+
+def keep(s):
+    s = s.strip()
+    return (
+        not s
+        or bool(re.fullmatch(r"(?:https?://|doi:|10\.\d{4,9}/|www\.)\S+|[\w.\-+]+@[\w.\-]+", s, re.I))
+        or mostly_formula(s)
+        or s in EXCLUDED
+        or s not in SHORT_WORDS
+        and is_chemical(s)
+    )
+
+
+def diagnose(block, target="zh"):
+    src, txt = block["src"], block.get("text", "")
+    if block.get("preserve"):
+        return []
+    warnings = []
+    if block.get("cell") and not re.search("[|｜]", src) and re.search("[|｜]", txt):
+        warnings.append("疑似混入相邻单元格")
+    if block.get("risk"):
+        warnings.append(block["risk"])
+    if not txt.strip():
+        return warnings + ["正文未译"]
+    if norm(src) == norm(txt) and not block.get("confirmed"):
+        warnings.append("原样返回")
+    if len(src) > 60 and len(txt.strip()) < 0.14 * len(src):
+        warnings.append("疑似漏译")
+    if (
+        len(src) > 100
+        and len(re.findall(r"[。！？]|[.!?](?=\s|$)", src)) >= 3
+        and len(re.findall(r"[。！？]|[.!?](?=\s|$)", txt)) <= 1
+        and len(txt) < len(src) * 0.27
+    ):
+        warnings.append("疑似漏译")
+    if target.startswith("zh") and re.search(r"[A-Za-z]{3,}", src) and len(src) > 20 and not CJK.search(txt):
+        warnings.append("缺少中文")
+    if "\ufffd" in txt or re.search(r"(\S{7,50})\1{3,}", txt):
+        warnings.append("异常文本")
+    if not block.get("confirmed"):
+        ch = changes(src, txt)
+        if ch:
+            warnings.append("、".join(ch) + "变化")
+    for s, t in block.get("terms", []):
+        if norm(t) not in norm(txt) and not block.get("confirmed"):
+            warnings.append("术语不一致")
+            break
+    if block.get("conflicts") and not block.get("confirmed"):
+        warnings.append("术语歧义")
+    return list(dict.fromkeys(warnings))
+
+
+def review_result(block, raw, lang="zh", *, retry=False, auto_fix=True):
+    """Client-side guards for any engine, including a late local retranslation."""
+    prev = block.get("text", "")
+    src = block["src"]
+    txt = raw.strip()
+    if not txt:
+        raise ValueError("翻译结果为空")
+    ch = changes(src, txt)
+    if retry and prev:
+        ch = list(dict.fromkeys(ch + changes(prev, txt)))
+    if auto_fix and not ch and not block.get("conflicts"):
+        exact = block.get("exact_term")
+        if exact and norm(exact) not in norm(txt) and not changes(txt, exact) and not block.get("confirmed"):
+            block.setdefault("auto", []).append([txt, exact, "整项术语统一"])
+            txt = exact
+        # Only correct an unambiguous, untranslated literal. Never blanket-replace a homonym.
+        for s, t in block.get("terms", []):
+            if t not in txt and s != t and len(s) >= 3 and not (CJK.search(s) and not CJK.search(t)):
+                fixed = re.sub(
+                    r"(?<![a-zA-Z0-9])" + re.escape(s) + r"(?![a-zA-Z0-9])",
+                    lambda _, term=t: term,
+                    txt,
+                    flags=re.I,
+                )
+                if fixed != txt and not changes(txt, fixed):
+                    block.setdefault("auto", []).append([txt, fixed, "术语统一"])
+                    txt = fixed
+    if ch or (retry and block.get("confirmed")):
+        block["pending"] = txt
+        block["reason"] = "、".join(ch) + "变化" if ch else "保护人工修订"
+        if not prev:
+            block["text"] = src
+    else:
+        block["text"] = txt
+        block.pop("pending", None)
+        block.pop("reason", None)
+    # Diagnose the candidate, not the original fallback temporarily shown under it.
+    block["issues"] = diagnose({**block, "text": txt}, lang)
+    if block.get("pending") and block["reason"] not in block["issues"]:
+        block["issues"].insert(0, block["reason"])
+    return block
+
+
+def accept(block, text):
+    if not text.strip():
+        raise ValueError("修订内容不能为空")
+    block.update(text=text.strip(), confirmed=True, preserve=False, issues=[])
+    for key in ["pending", "reason", "error"]:
+        block.pop(key, None)
+
+
+def needs_review(b):
+    return bool(b.get("pending") or b.get("error") or b.get("issues") and not b.get("confirmed"))

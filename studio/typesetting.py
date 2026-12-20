@@ -1,0 +1,281 @@
+"""Deterministic line breaking and safe editing regions in unrotated coordinates."""
+
+from __future__ import annotations
+
+import re
+from functools import lru_cache
+
+import pymupdf as fitz
+
+from .documents import boxlist, coverage
+
+TOKEN = re.compile(r"[ \t]+|[A-Za-zÀ-ɏ0-9₀-₉⁰-⁹]+(?:[.,:/_'\-][A-Za-z0-9]+)*|[^\n]")
+CLOSING = frozenset("、，。？！：；”’】）》」』.,:;!?)]}%％")
+OPENING = frozenset("“‘【（《「『([{")
+
+
+@lru_cache(2)
+def face():
+    return fitz.Font("cjk")
+
+
+@lru_cache(16384)
+def length(s):
+    return face().text_length(s, fontsize=1)
+
+
+def wrap(text, width, size):
+    """Measure the same typeface used on the PDF. Break long identifiers losslessly."""
+    limit = max(0.1, (width - 0.12) / size)
+    lines = []
+    for para in text.replace("\r\n", "\n").replace("\t", "  ").split("\n"):
+        line = ""
+        used = 0.0
+        for token in TOKEN.findall(para):
+            if not line and not token.strip():
+                continue
+            delta = length(token)
+            if used + delta <= limit:
+                line += token
+                used += delta
+                continue
+            if token.isspace():
+                if line:
+                    lines.append(line.rstrip())
+                line = ""
+                used = 0
+                continue
+            if line:
+                line = line.rstrip()
+                tail = ""
+                if len(line) > 1 and (token[0] in CLOSING or line[-1] in OPENING):
+                    tail = line[-1]
+                    line = line[:-1]
+                lines.append(line.rstrip())
+                line = tail
+                used = length(tail)
+            if used + delta <= limit:
+                line += token
+                used += delta
+            else:
+                for char in token:
+                    adv = length(char)
+                    if line and used + adv > limit:
+                        lines.append(line.rstrip())
+                        line = ""
+                        used = 0
+                    line += char
+                    used += adv
+        if line or not para.strip():
+            lines.append(line.rstrip())
+    return lines or [""]
+
+
+def _regions(b, blocks, meta, strict):
+    """Allow growth only into empty space within a column or a table cell."""
+    r = fitz.Rect(b["rect"])
+    origin = fitz.Rect(0, 0, meta["w"], meta["h"])
+    if b.get("bound"):
+        cell = fitz.Rect(b["bound"]) + (2.5, 1.5, -2.5, -1.5)
+        r = cell if not cell.is_empty else r
+    r &= origin
+    if r.is_empty:
+        return
+    other = [fitz.Rect(v["rect"]) for v in blocks if v["id"] != b["id"]]
+    other += [fitz.Rect(v) for v in meta.get("images", []) if coverage(r, v) < 0.5]
+    if any(coverage(r, p) > 0.14 or coverage(p, r) > 0.16 for p in other):
+        return
+    yield r
+    if b.get("bound") or strict:
+        return
+    right = meta["w"] - min(max(6, r.x0 * 0.09), 30)
+    if b.get("column") == 1:
+        right = min(right, max(r.x1, meta["w"] * 0.496))
+    if b.get("kind") == "title":
+        right = min(right, r.x1 + min(35, r.width * 0.2))
+    bottom = min(meta["h"] - 4, r.y1 + max(r.height * 1.15, 48))
+    for p in other:
+        if p.x0 >= r.x1 - 1 and p.y0 < r.y1 and p.y1 > r.y0:
+            right = min(right, p.x0 - 2)
+    right = max(r.x1, right)
+    for p in other:
+        if p.x0 < right and p.x1 > r.x0 and p.y0 >= r.y1 - 1.5:
+            bottom = min(bottom, p.y0 - 1.2)
+    room = fitz.Rect(r.x0, r.y0, right, max(r.y1, bottom)) & origin
+    if room != r:
+        yield room
+
+
+def make_plan(b, blocks, meta, strict, occupied):
+    if b.get("rotated"):
+        return None
+    text = b.get("text", "")
+    if not text or b["src"] == text:
+        return None
+    if any(not face().has_glyph(ord(c), fallback=True) for c in set(text) if not c.isspace()):
+        return None
+    start = min(68.0, max(5.0, b["size"]))
+    floor = min(start, max(6.8, start * (0.90 if strict else 0.71)))
+    boxes = list(_regions(b, blocks, meta, strict))
+    size = start
+    while size > floor - 0.01:
+        for box in boxes:
+            if box.width < size * 0.6:
+                continue
+            lines = wrap(text, box.width, size)
+            if not lines or any(length(t) * size > box.width + 0.12 for t in lines):
+                continue
+            for scale in (1.28, 1.16, 1.08):
+                leading = size * scale
+                needed = (len(lines) - 1) * leading + size
+                if needed > box.height + 0.25:
+                    continue
+                y = box.y0 + min(
+                    max(0, (box.height - needed) / 2), max(1, (fitz.Rect(b["rect"]).height - size) / 2)
+                )
+                width = max(length(t) for t in lines) * size
+                x = box.x0
+                if b.get("cell"):
+                    src_box = fitz.Rect(b["rect"])
+                    # Retain alignment and paddings instead of snapping to the grid edge.
+                    margin = src_box.x0 - box.x0
+                    trailing = box.x1 - src_box.x1
+                    if abs(margin - trailing) < 3:
+                        x = box.x0 + (box.width - width) / 2
+                    elif trailing < margin * 0.4:
+                        x = max(box.x0, box.x1 - max(0, trailing) - width)
+                    else:
+                        x = min(max(box.x0, src_box.x0), box.x1 - width)
+                    y = min(max(box.y0, (src_box.y0 + src_box.y1 - needed) / 2), box.y1 - needed)
+                bounds = fitz.Rect(x, y, x + width, y + needed)
+                if any((bounds & v).get_area() > 0.75 for v in occupied):
+                    continue
+                return dict(
+                    rect=boxlist(bounds),
+                    lines=lines,
+                    size=round(size, 3),
+                    step=leading,
+                    adjust="缩小字号"
+                    if size < start - 0.01
+                    else "利用空白"
+                    if len(lines) > len(b["lines"]) or bounds.x1 > b["rect"][2] + 0.5
+                    else "",
+                )
+        if size <= floor + 0.01:
+            break
+        size = max(floor, size - 0.5)
+    return None
+
+
+def draw(writer, lines, x, y, size, step):
+    for row, text in enumerate(lines):
+        if text:
+            writer.append((x, y + row * step + size * 0.84), text, font=face(), fontsize=size)
+
+
+def note(page, box, text, why):
+    if not text.strip():
+        return
+    r = fitz.Rect(box)
+    p = fitz.Point(
+        max(0, min(page.cropbox.width - 19, r.x1 + 1)), max(0, min(page.cropbox.height - 19, r.y0))
+    )
+    a = page.add_text_annot(p, text, icon="Comment")
+    a.set_info(title="PDF 翻译工作台", subject=why)
+    a.update()
+
+
+def place_copy(dest, rect, source, index, clip=None):
+    """MuPDF imports page contents without /Rotate. Apply it exactly once here."""
+    page = source[index]
+    rotation = page.rotation
+    if not page.get_contents():
+        return
+    if rotation:
+        page.set_rotation(0)
+    try:
+        dest.show_pdf_page(rect, source, index, clip=clip, rotate=-rotation)
+    finally:
+        if rotation:
+            page.set_rotation(rotation)
+
+
+def replace(page, blocks, meta, strict):
+    rotation = page.rotation
+    if rotation:
+        page.set_rotation(0)
+    try:
+        return _replace(page, blocks, meta, strict)
+    finally:
+        if rotation:
+            page.set_rotation(rotation)
+
+
+def _replace(page, blocks, meta, strict):
+    results = {}
+    occupied = []
+    protected = any(True for _ in page.annots(types=[fitz.PDF_ANNOT_REDACT]))
+    plans = []
+    for b in blocks:
+        key = b["id"]
+        base = {"page": page.number, "rect": b["rect"], "method": "source"}
+        results[key] = [base]
+        if not b.get("text") or b["src"] == b["text"]:
+            continue
+        plan = None if protected else make_plan(b, blocks, meta, strict, occupied)
+        danger = False
+        covers = []
+        for line in b["lines"]:
+            rect = fitz.Rect(line)
+            # Intersect the centre of each line. PDF removal works on whole glyphs.
+            cut = rect + (
+                min(0.45, rect.width / 5),
+                rect.height * 0.24,
+                -min(0.45, rect.width / 5),
+                -rect.height * 0.25,
+            )
+            if any((cut & fitz.Rect(v["rect"])).get_area() > 0.6 for v in blocks if v["id"] != key):
+                danger = True
+            covers.append((cut, rect))
+        if not plan or danger:
+            why = "原页含待处理密文标记" if protected else "区域重叠" if danger else "原区域容纳不下译文"
+            base.update(method="note", reason=why)
+            note(page, b["rect"], b["text"], why)
+            continue
+        for cut, rect in covers:
+            page.add_redact_annot(cut, fill=False, cross_out=False)
+        plans.append((b, plan, covers))
+        occupied.append(fitz.Rect(plan["rect"]))
+        base.update(method="replace", rect=plan["rect"], size=plan["size"], adjust=plan["adjust"])
+    if not plans:
+        return results
+    # Redaction removes links which touch a changed span. Restore the original targets.
+    links = page.get_links()
+    page.apply_redactions(images=0, graphics=0, text=0)
+    remaining = page.get_links()
+    for link in links:
+        if not any(x["from"] == link["from"] for x in remaining):
+            try:
+                page.insert_link(link)
+            except (RuntimeError, ValueError):
+                pass
+    writers = {}
+    for b, plan, covers in plans:
+        if b.get("ocr"):
+            for _, r in covers:
+                page.draw_rect(r, color=None, fill=(1.0, 1.0, 1.0), overlay=True)
+        c = b.get("color", 0)
+        if c not in writers:
+            writers[c] = fitz.TextWriter(page.rect * page.derotation_matrix)
+        draw(writers[c], plan["lines"], *plan["rect"][:2], plan["size"], plan["step"])
+    # TextWriter 1.28.2 adds the *top* crop inset to the PDF bottom origin.
+    # Map to the actual page transform, accounting for asymmetric crop and media boxes.
+    cb = page.cropbox_position
+    correction = (
+        fitz.Matrix(1, 0, 0, -1, 0, page.rect.height)
+        * ~page.transformation_matrix
+        * fitz.Matrix(1, 0, 0, 1, -cb.x, -cb.y - page.mediabox.y0)
+    )
+    for color, writer in writers.items():
+        writer.write_text(page, color=fitz.sRGB_to_pdf(color), matrix=correction)
+    return results

@@ -1,0 +1,25 @@
+{
+  "version": 2,
+  "terms": [
+    {
+      "source": "dust jacket",
+      "target": "护封",
+      "tgt_lng": "zh",
+      "src_lng": "en",
+      "domain": "图书装帧",
+      "aliases": "book jacket",
+      "note": "书籍外层可拆卸的纸封",
+      "origin": "工作台示例"
+    },
+    {
+      "source": "page proof",
+      "target": "清样",
+      "tgt_lng": "zh",
+      "src_lng": "en",
+      "domain": "出版校对",
+      "aliases": "",
+      "note": "示例，可按出版社内部用语修改",
+      "origin": "工作台示例"
+    }
+  ]
+}

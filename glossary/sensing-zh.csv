@@ -1,0 +1,37 @@
+source,target,tgt_lng
+remote sensing,遥感,zh
+geographic information system,地理信息系统,zh
+geospatial data,地理空间数据,zh
+digital elevation model,数字高程模型,zh
+digital terrain model,数字地形模型,zh
+coordinate reference system,坐标参考系统,zh
+map projection,地图投影,zh
+spatial interpolation,空间插值,zh
+spatial distribution,空间分布,zh
+temporal resolution,时间分辨率,zh
+spectral resolution,光谱分辨率,zh
+radiometric resolution,辐射分辨率,zh
+satellite imagery,卫星影像,zh
+multispectral imagery,多光谱影像,zh
+hyperspectral imagery,高光谱影像,zh
+image registration,影像配准,zh
+orthorectification,正射校正,zh
+atmospheric correction,大气校正,zh
+radiometric calibration,辐射定标,zh
+ground control point,地面控制点,zh
+ground truth,地面实况,zh
+pixel size,像元大小,zh
+vegetation index,植被指数,zh
+normalized difference vegetation index,归一化植被指数,zh
+land surface temperature,地表温度,zh
+land cover,土地覆盖,zh
+land use,土地利用,zh
+change detection,变化检测,zh
+cloud cover,云量,zh
+surface reflectance,地表反射率,zh
+raster data,栅格数据,zh
+vector data,矢量数据,zh
+georeferencing,地理配准,zh
+point cloud,点云,zh
+study area,研究区,zh
+time series,时间序列,zh

@@ -1,0 +1,312 @@
+"""Cancellable document operations. The renderer only reads the persisted draft."""
+
+from __future__ import annotations
+
+import re
+
+from . import store
+from .documents import parse
+from .engines import TEMPLATE_VERSION, Engine
+from .layout import render
+from .paths import fingerprint, taskdir
+from .quality import CJK, changes, diagnose, norm, review_result
+from .resources import CATALOG
+from .vocabulary import Matcher, detect_genre, libraries
+
+
+def page_range(spec, count):
+    if not spec.strip():
+        return set(range(count))
+    hits = set()
+    for item in re.split(r"[,，;；]", spec):
+        m = re.fullmatch(r"\s*(\d+)\s*(?:[-–]\s*(\d+))?\s*", item)
+        if not m:
+            raise ValueError("页码格式应为 1-3, 5, 7-9。")
+        a = int(m[1])
+        b = int(m[2] or a)
+        if not 1 <= a <= b <= count:
+            raise ValueError(f"页码超出此文档的范围 1–{count}。")
+        hits.update(range(a - 1, b))
+    return hits
+
+
+def _already_target(text, lang):
+    if lang == "zh":
+        return bool(CJK.search(text)) and not re.search(r"[a-zA-Z]{4,}|[ぁ-ヿ가-힣]", text)
+    if lang == "en":
+        return (
+            bool(re.search("[a-zA-Z]", text))
+            and not re.search(r"[^\x00-\x7f]", text)
+            and len(text.split()) >= 4
+        )
+    return False
+
+
+def context_for_tables(record):
+    """Use the nearest caption, column headers and a few adjacent rows for short labels."""
+    from collections import defaultdict
+
+    by_table = defaultdict(list)
+    headings = {}
+    captions = {}
+    for b in record["blocks"]:
+        page = b["page"]
+        if b["kind"] == "title" and b["size"] >= 15:
+            headings.setdefault(page, b["src"])
+        if b["kind"] == "caption":
+            captions[page] = b["src"]
+        if b.get("cell"):
+            key = (page, b["cell"][0])
+            by_table[key].append(b)
+            b["caption"] = captions.get(page, "")
+    for (page, _), cells in by_table.items():
+        # Supply labels, never a serialized row that can leak adjacent values into the answer.
+        rows = defaultdict(list)
+        for b in cells:
+            rows[b["cell"][1]].append(b)
+        for b in cells:
+            _, ri, ci = b["cell"]
+            context = [headings.get(page), b.get("caption")]
+            heads = [
+                v["src"]
+                for r in (1, 2)
+                for v in rows.get(r, [])
+                if v is not b
+                and not re.search(r"\d", v["src"])
+                and len(v["src"]) < 70
+                and (r == 1 or not any(re.search(r"\d", c["src"]) for c in rows[r]))
+            ]
+            labels = [
+                v["src"]
+                for v in cells
+                if v is not b
+                and v["cell"][2] == ci
+                and abs(v["cell"][1] - ri) <= 2
+                and not re.search(r"\d", v["src"])
+                and len(v["src"]) < 45
+            ]
+            if heads:
+                context.append("表头　" + "、".join(dict.fromkeys(heads))[:230])
+            if labels:
+                context.append("同列用语　" + "、".join(dict.fromkeys(labels))[:160])
+            b["context"] = "\n".join(t for t in context if t)[:650]
+
+
+def configure(record, settings):
+    pages = page_range(settings.get("pages", ""), len(record["pages"]))
+    if settings.get("genre", "自动识别") == "自动识别":
+        settings["genre"] = detect_genre("\n".join(b["src"] for b in record["blocks"][:120]))
+    for b in record["blocks"]:
+        if b["page"] not in pages:
+            b.update(preserve=True, text=b["src"], skip="页码范围外", issues=[])
+        elif (
+            not b.get("preserve")
+            and settings.get("source", "auto") == "auto"
+            and settings["target"] == "zh"
+            and _already_target(b["src"], "zh")
+        ):
+            b.update(preserve=True, text=b["src"], skip="已有目标语")
+        elif not b.get("preserve"):
+            b["issues"] = diagnose(b, settings["target"])
+    for i, p in enumerate(record["pages"]):
+        if i not in pages:
+            p.update(warnings=[], skip=True)
+    if settings["engine"].startswith("argos-"):
+        for b in record["blocks"]:
+            if b["preserve"]:
+                continue
+            wrong = re.search(r"[ぁ-ヿ가-힣Ѐ-ӿ]", b["src"])
+            if wrong:
+                b.update(
+                    preserve=True, text=b["src"], risk="语言包不支持此语种", issues=["语言包不支持此语种"]
+                )
+    context_for_tables(record)
+    libs = libraries()
+    keys = settings.get("selected", [])
+    mode = settings.get("vocabulary", "assist")
+    if mode == "manual":
+        libs = {k: libs[k] for k in keys if k in libs}
+    elif mode == "assist":
+        libs = {k: v for k, v in libs.items() if k not in settings.get("excluded", [])}
+    matcher = Matcher(libs, settings["target"], settings.get("source", "auto"))
+    rec, used = matcher.assign(record["blocks"], mode, keys, settings.get("excluded", []))
+    record["recommendations"] = rec
+    record["glossaries"] = {k: dict(name=libs[k]["name"], hash=fingerprint(libs[k]["terms"])) for k in used}
+    settings["glossary_hash"] = fingerprint(record["glossaries"])
+    eid = settings["engine"]
+    settings["engine_version"] = CATALOG[eid].sha if eid in CATALOG else settings.get("model", eid)
+    return record
+
+
+def _cache_key(b, settings):
+    return fingerprint(
+        [
+            settings.get(k)
+            for k in (
+                "engine",
+                "engine_version",
+                "runtime",
+                "endpoint",
+                "model",
+                "source",
+                "target",
+                "genre",
+                "glossary_hash",
+            )
+        ]
+        + [b["src"], b["terms"], b["kind"], b.get("context"), b.get("conflicts"), TEMPLATE_VERSION]
+    )
+
+
+def _translate(b, settings, engine):
+    src = b["src"]
+    lang = settings["target"]
+    raw = engine.translate(src, b["terms"], context=b.get("context", ""))
+    if not raw.strip() and settings.get("auto_fix", True):
+        raw = engine.translate(src, b["terms"], retry=True)
+    b["initial"] = raw
+    b.pop("error", None)
+    review_result(b, raw, lang, auto_fix=settings.get("auto_fix", True))
+    if not settings.get("auto_fix", True) or b.get("pending"):
+        return
+    retry = ("原样返回", "缺少中文", "疑似漏译", "异常文本")
+    if not any(x in b["issues"] for x in retry):
+        return
+    if engine.pair:
+        return
+    candidate = engine.translate(src, b["terms"], retry=True, context=b.get("context", ""))
+    if not candidate.strip() or norm(candidate) == norm(raw):
+        return
+    test = {**b, "auto": list(b.get("auto", []))}
+    review_result(test, candidate, lang, retry=True)
+    if test.get("pending"):
+        b.update(test)
+    elif not any(x in test["issues"] for x in retry) and not changes(raw, candidate):
+        test.setdefault("auto", []).append([raw, test["text"], "补译"])
+        b.update(test)
+
+
+class JobRun:
+    def __init__(self, key, attempt, emit=lambda *a: None, stop=lambda: False):
+        self.key = key
+        self.attempt = attempt
+        self.emit = emit
+        self.stop = stop
+        self.settings = store.job(key)["settings"]
+
+    def phase(self, state, message=""):
+        if self.stop():
+            raise InterruptedError()
+        store.set_state(self.key, state, message, self.attempt)
+        self.emit(0, 1, message or state)
+
+    def prepare(self):
+        self.phase("准备", "核对原件")
+        path = store.ensure_original(self.key, self.stop)
+        value = store.job(self.key)
+        if value["readonly"]:
+            store.set_state(self.key, "历史成品", "旧版 PDF · 只读", self.attempt)
+            return None
+        if value["revision"]:
+            return store.record(self.key)
+        self.phase("分析", "提取文字、表格和图片")
+        record = parse(path, self.settings.get("ocr", "auto"), self.emit, self.stop)
+        self.emit(0, 1, "选择专业术语")
+        configure(record, self.settings)
+        store.seed(self.key, record, self.settings, self.attempt)
+        return record
+
+    def run(self):
+        record = self.prepare()
+        if not record:
+            return
+        blocks = record["blocks"]
+        work = [
+            b
+            for b in blocks
+            if not b.get("preserve") and not b.get("confirmed") and (not b["text"] or b.get("error"))
+        ]
+        if work:
+            self.phase("翻译", "检查翻译引擎")
+            with Engine(self.settings, self.emit, self.stop) as engine:
+                rev = store.next_pass(self.key, self.attempt)
+                cache = {}
+                for b in blocks:
+                    if b.get("cache") and b.get("initial") and not b.get("error") and not b.get("pending"):
+                        cache[b["cache"]] = b["initial"]
+                for index, b in enumerate(work):
+                    if self.stop():
+                        raise InterruptedError()
+                    self.emit(index, len(work), f"第 {b['page'] + 1} 页  ·  翻译及校对")
+                    b["cache"] = _cache_key(b, self.settings)
+                    calls, tokens = engine.calls, engine.tokens
+                    try:
+                        if b["cache"] in cache:
+                            b["initial"] = cache[b["cache"]]
+                            b.pop("error", None)
+                            review_result(
+                                b,
+                                b["initial"],
+                                self.settings["target"],
+                                auto_fix=self.settings.get("auto_fix", True),
+                            )
+                            b["reused"] = True
+                        else:
+                            _translate(b, self.settings, engine)
+                            if not b.get("pending") and not b["issues"] and not b.get("auto"):
+                                cache[b["cache"]] = b["initial"]
+                        if self.stop():
+                            raise InterruptedError()
+                    except ValueError as exc:
+                        b["error"] = str(exc)
+                        b["issues"] = ["翻译失败"]
+                        store.checkpoint(
+                            self.key, b, rev, self.attempt, engine.calls - calls, engine.tokens - tokens
+                        )
+                        if not any(w in str(exc) for w in ("公式标记", "空译文", "长度限制", "结果为空")):
+                            raise
+                        continue
+                    store.checkpoint(
+                        self.key, b, rev, self.attempt, engine.calls - calls, engine.tokens - tokens
+                    )
+        self.export()
+
+    def translate_one(self, bid, revision):
+        store.ensure_original(self.key, self.stop)
+        b = next((b for b in store.record(self.key)["blocks"] if b["id"] == bid), None)
+        if not b:
+            raise ValueError("找不到原文段落。")
+        self.phase("重译", "只重新翻译所选段落")
+        with Engine(self.settings, self.emit, self.stop) as engine:
+            value = engine.translate(b["src"], b.get("terms", []), retry=True, context=b.get("context", ""))
+            if self.stop():
+                raise InterruptedError()
+            store.edit(
+                self.key,
+                bid,
+                "局部重译",
+                value,
+                expected=revision,
+                calls=engine.calls,
+                tokens=engine.tokens,
+                attempt=self.attempt,
+            )
+        self.export()
+
+    def export(self, mode=None, dual=None):
+        self.phase("试排", "核对修订与来源")
+        source = store.ensure_original(self.key, self.stop)
+        meta = store.job(self.key)
+        if meta["readonly"]:
+            raise ValueError("旧版成品只读。")
+        record = store.record(self.key)
+        mode = mode or self.settings.get("mode", "smart")
+        dual = dual or self.settings.get("dual", "repeat")
+        self.phase("导出", "准备单语和双语 PDF")
+        folder, manifest = render(
+            source, record, taskdir(self.key) / "exports", meta["revision"], mode, dual, self.emit, self.stop
+        )
+        if self.stop():
+            raise InterruptedError()
+        store.publish(self.key, folder, manifest, self.attempt)
+        self.emit(1, 1, "试排完成" if manifest["draft"] else "导出完成")

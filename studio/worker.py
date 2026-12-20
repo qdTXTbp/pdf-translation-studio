@@ -1,0 +1,238 @@
+"""Small process entry points. All requests and results are isolated by a random id."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import sys
+import time
+from pathlib import Path
+
+from .paths import HOME, fingerprint, init_dirs, read, save
+
+
+def request_path(ticket, suffix):
+    if not re.fullmatch("[a-f0-9]{32}", ticket):
+        raise ValueError("无效的请求编号。")
+    return HOME / "cache" / (ticket + "." + suffix)
+
+
+def inspect_files(paths, target="zh", emit=lambda *a: None, stop=lambda: False):
+    import pymupdf as fitz
+
+    from .vocabulary import Matcher, detect_genre, libraries
+
+    matcher = Matcher(libraries(), target)
+    out = []
+    for idx, p in enumerate(paths):
+        if stop():
+            raise InterruptedError()
+        try:
+            with fitz.open(p) as pdf:
+                if pdf.needs_pass:
+                    raise ValueError("需要密码，先导出可读取的副本。")
+                if not pdf.is_pdf or not len(pdf):
+                    raise ValueError("没有可读取的 PDF 页面。")
+                scan = 0
+                sample = []
+                points = set(range(min(3, len(pdf)))) | {round(j * (len(pdf) - 1) / 18) for j in range(19)}
+                for i, page in enumerate(pdf):
+                    if stop():
+                        raise InterruptedError()
+                    emit(i, len(pdf), f"文档 {idx + 1}/{len(paths)} · 检查扫描页")
+                    raw = page.get_text("text")
+                    if len(raw.strip()) < 22 and (page.get_images() or page.get_drawings()):
+                        scan += 1
+                    if i in points:
+                        sample.append(raw[:2000])
+                content = "\n".join(sample)
+                jp = len(re.findall("[ぁ-ヿ]", content))
+                zh = len(re.findall("[一-龥]", content))
+                language = (
+                    "日语"
+                    if jp > 15
+                    else "中文"
+                    if zh > len(content) * 0.12
+                    else "英语"
+                    if len(re.findall("[a-zA-Z]", content)) > 40
+                    else "自动识别"
+                )
+                out.append(
+                    dict(
+                        path=p,
+                        pages=len(pdf),
+                        scans=scan,
+                        genre=detect_genre(content),
+                        language=language,
+                        recommend=matcher.recommend(content),
+                        size=Path(p).stat().st_size,
+                    )
+                )
+        except Exception as exc:
+            out.append(
+                dict(path=p, error=str(exc) if isinstance(exc, ValueError) else "页结构异常或文件无法打开")
+            )
+    return out
+
+
+def preview(data):
+    import pymupdf as fitz
+
+    file = Path(data["file"])
+    w = min(3200, max(260, int(data.get("width", 850))))
+    idx = int(data["page"])
+    name = (
+        "p-"
+        + fingerprint([str(file.resolve()), file.stat().st_mtime_ns, file.stat().st_size, w, idx])
+        + ".png"
+    )
+    target = HOME / "cache" / name
+    with fitz.open(file) as doc:
+        if doc.needs_pass:
+            raise ValueError("此文件已加密。")
+        if not 0 <= idx < len(doc):
+            raise ValueError("预览页码超出范围。")
+        page = doc[idx]
+        if not target.is_file():
+            scale = min(w / max(1, page.rect.width), 4600 / max(1, page.rect.height))
+            pix = page.get_pixmap(
+                matrix=fitz.Matrix(scale, scale), alpha=False, colorspace=fitz.csRGB, annots=True
+            )
+            temp = target.with_suffix(f".{os.getpid()}.png")
+            pix.save(temp)
+            os.replace(temp, target)
+            from . import maintenance, settings
+
+            maintenance.trim_previews(settings.preferences()["cache_mb"], keep=target)
+        return dict(
+            path=str(target),
+            pages=len(doc),
+            rect=list(page.rect),
+            matrix=list(page.rotation_matrix),
+            index=idx,
+        )
+
+
+def execute(data, emit, stop):
+    op = data["op"]
+    if op == "preview":
+        return preview(data)
+    if op == "inspect":
+        return inspect_files(data["paths"], data["target"], emit, stop)
+    if op in ("translate", "export", "retry"):
+        from .pipeline import JobRun
+
+        t = JobRun(data["job"], data["attempt"], emit, stop)
+        if op == "translate":
+            t.run()
+        elif op == "export":
+            t.export(data["mode"], data["dual"])
+        else:
+            t.translate_one(data["bid"], data["rev"])
+        return {}
+    if op == "hardware":
+        from .resources import hardware
+
+        return hardware()
+    if op in ("download", "install", "verify", "register"):
+        from .resources import install, register, verify
+
+        if op == "download":
+            from .downloads import download
+
+            download(data["key"], emit, stop, data.get("mirror", False))
+        if op == "install":
+            install(data["key"], data["file"], emit, stop)
+        if op == "verify":
+            verify(data["key"], emit, stop)
+        if op == "register":
+            return dict(key=register(data["file"]))
+        return {}
+    if op == "providers":
+        from .engines import model_list
+
+        return model_list(data["endpoint"])
+    if op == "inference":
+        from .engines import Engine
+
+        with Engine(data["settings"], emit, stop) as e:
+            sample = "样品厚度为 0.25 mm。" if e.target == "en" else "The sample thickness is 0.25 mm."
+            return dict(src=sample, answer=e.translate(sample), calls=e.calls, tokens=e.tokens)
+    if op == "backup":
+        from .maintenance import snapshot
+
+        return snapshot(data["destination"], emit, stop)
+    if op == "trim":
+        from .maintenance import trim_previews
+
+        return {"freed": trim_previews(0)}
+    if op == "migration":
+        from .migration import migrate
+
+        return migrate(data, emit, stop)
+    raise ValueError("未知的任务类型。")
+
+
+def main(ticket):
+    init_dirs()
+    data = read(request_path(ticket, "request"))
+    key = data.get("job")
+    sequence = 0
+    last = 0.0
+    last_title = ""
+    canceled = request_path(ticket, "cancel")
+
+    def emit(i, n, label):
+        nonlocal sequence, last, last_title
+        now = time.monotonic()
+        if now - last < 0.12 and i < n and (label == last_title or now - last < 0.065):
+            return
+        sequence += 1
+        last = now
+        last_title = label
+        event = dict(seq=sequence, job=key, attempt=data.get("attempt"), done=i, total=n, label=label)
+        if sys.stdout:
+            try:
+                print("!PTS!" + json.dumps(event), flush=True)
+                return
+            except (OSError, AttributeError):
+                pass
+        save(request_path(ticket, "progress"), event)
+
+    def stop():
+        return canceled.is_file()
+
+    response = {"ok": False}
+    try:
+        result = execute(data, emit, stop)
+        response = {"ok": True, "data": result}
+    except InterruptedError:
+        response.update(canceled=True, message="已停止，保留已保存的进度")
+    except Exception as exc:
+        msg = str(exc) if isinstance(exc, ValueError) and not isinstance(exc, json.JSONDecodeError) else ""
+        if isinstance(exc, PermissionError):
+            msg = "该文件正被使用或没有访问权限，请换一个可写目录。"
+        if isinstance(exc, FileNotFoundError):
+            msg = "找不到需要的文件，请检查路径或重新安装组件。"
+        if isinstance(exc, OSError) and exc.errno == 28:
+            msg = "磁盘空间不足，请清理后重试。"
+        msg = msg[:360] or f"处理失败（{type(exc).__name__}），请检查文件、引擎和可用空间。"
+        response.update(message=msg)
+        import traceback
+
+        trace = [
+            f"{Path(t.filename).name}:{t.lineno} {t.name}" for t in traceback.extract_tb(exc.__traceback__)
+        ]
+        save(HOME / "logs" / (ticket + ".json"), dict(op=data["op"], type=type(exc).__name__, stack=trace))
+    if not response["ok"] and key:
+        from . import store
+
+        try:
+            store.set_state(
+                key, "已暂停" if response.get("canceled") else "失败", response["message"], data["attempt"]
+            )
+        except InterruptedError:
+            pass
+    save(request_path(ticket, "result"), response)
+    return 0 if response["ok"] else 1

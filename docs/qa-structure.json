@@ -1,0 +1,560 @@
+[
+  {
+    "name": "paper-1",
+    "pages": 2,
+    "blocks": 49,
+    "outputs": 10,
+    "expected_notes": 1,
+    "warnings": [],
+    "counts": {
+      "smart.repeat": [
+        2,
+        2
+      ],
+      "strict.repeat": [
+        2,
+        2
+      ],
+      "reading.repeat": [
+        5,
+        5
+      ],
+      "reading.paragraph": [
+        5,
+        5
+      ],
+      "reading.fixed": [
+        5,
+        2
+      ]
+    },
+    "elapsed": 3.89
+  },
+  {
+    "name": "paper-2",
+    "pages": 3,
+    "blocks": 52,
+    "outputs": 10,
+    "expected_notes": 1,
+    "warnings": [],
+    "counts": {
+      "smart.repeat": [
+        3,
+        3
+      ],
+      "strict.repeat": [
+        3,
+        3
+      ],
+      "reading.repeat": [
+        8,
+        8
+      ],
+      "reading.paragraph": [
+        8,
+        8
+      ],
+      "reading.fixed": [
+        8,
+        3
+      ]
+    },
+    "elapsed": 5.84
+  },
+  {
+    "name": "paper-3",
+    "pages": 2,
+    "blocks": 61,
+    "outputs": 10,
+    "expected_notes": 1,
+    "warnings": [],
+    "counts": {
+      "smart.repeat": [
+        2,
+        2
+      ],
+      "strict.repeat": [
+        2,
+        2
+      ],
+      "reading.repeat": [
+        5,
+        5
+      ],
+      "reading.paragraph": [
+        5,
+        5
+      ],
+      "reading.fixed": [
+        5,
+        2
+      ]
+    },
+    "elapsed": 4.89
+  },
+  {
+    "name": "book-1",
+    "pages": 103,
+    "blocks": 555,
+    "outputs": 10,
+    "expected_notes": 1,
+    "warnings": [],
+    "counts": {
+      "smart.repeat": [
+        103,
+        103
+      ],
+      "strict.repeat": [
+        103,
+        103
+      ],
+      "reading.repeat": [
+        106,
+        106
+      ],
+      "reading.paragraph": [
+        106,
+        106
+      ],
+      "reading.fixed": [
+        106,
+        103
+      ]
+    },
+    "elapsed": 14.08
+  },
+  {
+    "name": "book-2",
+    "pages": 3,
+    "blocks": 52,
+    "outputs": 10,
+    "expected_notes": 1,
+    "warnings": [],
+    "counts": {
+      "smart.repeat": [
+        3,
+        3
+      ],
+      "strict.repeat": [
+        3,
+        3
+      ],
+      "reading.repeat": [
+        8,
+        8
+      ],
+      "reading.paragraph": [
+        8,
+        8
+      ],
+      "reading.fixed": [
+        8,
+        3
+      ]
+    },
+    "elapsed": 4.42
+  },
+  {
+    "name": "book-3",
+    "pages": 2,
+    "blocks": 61,
+    "outputs": 10,
+    "expected_notes": 1,
+    "warnings": [],
+    "counts": {
+      "smart.repeat": [
+        2,
+        2
+      ],
+      "strict.repeat": [
+        2,
+        2
+      ],
+      "reading.repeat": [
+        5,
+        5
+      ],
+      "reading.paragraph": [
+        5,
+        5
+      ],
+      "reading.fixed": [
+        5,
+        2
+      ]
+    },
+    "elapsed": 5.62
+  },
+  {
+    "name": "manual-1",
+    "pages": 2,
+    "blocks": 49,
+    "outputs": 10,
+    "expected_notes": 1,
+    "warnings": [],
+    "counts": {
+      "smart.repeat": [
+        2,
+        2
+      ],
+      "strict.repeat": [
+        2,
+        2
+      ],
+      "reading.repeat": [
+        5,
+        5
+      ],
+      "reading.paragraph": [
+        5,
+        5
+      ],
+      "reading.fixed": [
+        5,
+        2
+      ]
+    },
+    "elapsed": 4.98
+  },
+  {
+    "name": "manual-2",
+    "pages": 3,
+    "blocks": 52,
+    "outputs": 10,
+    "expected_notes": 1,
+    "warnings": [],
+    "counts": {
+      "smart.repeat": [
+        3,
+        3
+      ],
+      "strict.repeat": [
+        3,
+        3
+      ],
+      "reading.repeat": [
+        8,
+        8
+      ],
+      "reading.paragraph": [
+        8,
+        8
+      ],
+      "reading.fixed": [
+        8,
+        3
+      ]
+    },
+    "elapsed": 5.69
+  },
+  {
+    "name": "manual-3",
+    "pages": 2,
+    "blocks": 61,
+    "outputs": 10,
+    "expected_notes": 1,
+    "warnings": [],
+    "counts": {
+      "smart.repeat": [
+        2,
+        2
+      ],
+      "strict.repeat": [
+        2,
+        2
+      ],
+      "reading.repeat": [
+        5,
+        5
+      ],
+      "reading.paragraph": [
+        5,
+        5
+      ],
+      "reading.fixed": [
+        5,
+        2
+      ]
+    },
+    "elapsed": 6.25
+  },
+  {
+    "name": "patent-1",
+    "pages": 2,
+    "blocks": 49,
+    "outputs": 10,
+    "expected_notes": 2,
+    "warnings": [],
+    "counts": {
+      "smart.repeat": [
+        2,
+        2
+      ],
+      "strict.repeat": [
+        2,
+        2
+      ],
+      "reading.repeat": [
+        5,
+        5
+      ],
+      "reading.paragraph": [
+        5,
+        5
+      ],
+      "reading.fixed": [
+        5,
+        2
+      ]
+    },
+    "elapsed": 5.39
+  },
+  {
+    "name": "patent-2",
+    "pages": 3,
+    "blocks": 52,
+    "outputs": 10,
+    "expected_notes": 2,
+    "warnings": [],
+    "counts": {
+      "smart.repeat": [
+        3,
+        3
+      ],
+      "strict.repeat": [
+        3,
+        3
+      ],
+      "reading.repeat": [
+        8,
+        8
+      ],
+      "reading.paragraph": [
+        8,
+        8
+      ],
+      "reading.fixed": [
+        8,
+        3
+      ]
+    },
+    "elapsed": 5.22
+  },
+  {
+    "name": "patent-3",
+    "pages": 2,
+    "blocks": 61,
+    "outputs": 10,
+    "expected_notes": 2,
+    "warnings": [],
+    "counts": {
+      "smart.repeat": [
+        2,
+        2
+      ],
+      "strict.repeat": [
+        2,
+        2
+      ],
+      "reading.repeat": [
+        5,
+        5
+      ],
+      "reading.paragraph": [
+        5,
+        5
+      ],
+      "reading.fixed": [
+        5,
+        2
+      ]
+    },
+    "elapsed": 5.73
+  },
+  {
+    "name": "standard-1",
+    "pages": 2,
+    "blocks": 49,
+    "outputs": 10,
+    "expected_notes": 1,
+    "warnings": [],
+    "counts": {
+      "smart.repeat": [
+        2,
+        2
+      ],
+      "strict.repeat": [
+        2,
+        2
+      ],
+      "reading.repeat": [
+        5,
+        5
+      ],
+      "reading.paragraph": [
+        5,
+        5
+      ],
+      "reading.fixed": [
+        5,
+        2
+      ]
+    },
+    "elapsed": 5.42
+  },
+  {
+    "name": "standard-2",
+    "pages": 3,
+    "blocks": 52,
+    "outputs": 10,
+    "expected_notes": 1,
+    "warnings": [],
+    "counts": {
+      "smart.repeat": [
+        3,
+        3
+      ],
+      "strict.repeat": [
+        3,
+        3
+      ],
+      "reading.repeat": [
+        8,
+        8
+      ],
+      "reading.paragraph": [
+        8,
+        8
+      ],
+      "reading.fixed": [
+        8,
+        3
+      ]
+    },
+    "elapsed": 4.81
+  },
+  {
+    "name": "standard-3",
+    "pages": 2,
+    "blocks": 61,
+    "outputs": 10,
+    "expected_notes": 1,
+    "warnings": [],
+    "counts": {
+      "smart.repeat": [
+        2,
+        2
+      ],
+      "strict.repeat": [
+        2,
+        2
+      ],
+      "reading.repeat": [
+        5,
+        5
+      ],
+      "reading.paragraph": [
+        5,
+        5
+      ],
+      "reading.fixed": [
+        5,
+        2
+      ]
+    },
+    "elapsed": 5.28
+  },
+  {
+    "name": "general-1",
+    "pages": 2,
+    "blocks": 49,
+    "outputs": 10,
+    "expected_notes": 1,
+    "warnings": [],
+    "counts": {
+      "smart.repeat": [
+        2,
+        2
+      ],
+      "strict.repeat": [
+        2,
+        2
+      ],
+      "reading.repeat": [
+        5,
+        5
+      ],
+      "reading.paragraph": [
+        5,
+        5
+      ],
+      "reading.fixed": [
+        5,
+        2
+      ]
+    },
+    "elapsed": 6.05
+  },
+  {
+    "name": "general-2",
+    "pages": 3,
+    "blocks": 52,
+    "outputs": 10,
+    "expected_notes": 1,
+    "warnings": [],
+    "counts": {
+      "smart.repeat": [
+        3,
+        3
+      ],
+      "strict.repeat": [
+        3,
+        3
+      ],
+      "reading.repeat": [
+        8,
+        8
+      ],
+      "reading.paragraph": [
+        8,
+        8
+      ],
+      "reading.fixed": [
+        8,
+        3
+      ]
+    },
+    "elapsed": 5.11
+  },
+  {
+    "name": "general-3",
+    "pages": 2,
+    "blocks": 61,
+    "outputs": 10,
+    "expected_notes": 1,
+    "warnings": [],
+    "counts": {
+      "smart.repeat": [
+        2,
+        2
+      ],
+      "strict.repeat": [
+        2,
+        2
+      ],
+      "reading.repeat": [
+        5,
+        5
+      ],
+      "reading.paragraph": [
+        5,
+        5
+      ],
+      "reading.fixed": [
+        5,
+        2
+      ]
+    },
+    "elapsed": 4.61
+  }
+]

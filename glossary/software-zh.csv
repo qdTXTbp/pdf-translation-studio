@@ -1,0 +1,37 @@
+source,target,tgt_lng
+software engineering,软件工程,zh
+source code,源代码,zh
+version control,版本控制,zh
+code review,代码审查,zh
+unit test,单元测试,zh
+integration test,集成测试,zh
+regression test,回归测试,zh
+test coverage,测试覆盖率,zh
+continuous integration,持续集成,zh
+continuous delivery,持续交付,zh
+release candidate,发布候选版本,zh
+release notes,发行说明,zh
+backward compatibility,向后兼容性,zh
+breaking change,不兼容变更,zh
+runtime environment,运行环境,zh
+dependency management,依赖管理,zh
+configuration file,配置文件,zh
+environment variable,环境变量,zh
+command line interface,命令行界面,zh
+graphical user interface,图形用户界面,zh
+application programming interface,应用程序编程接口,zh
+data structure,数据结构,zh
+software architecture,软件架构,zh
+event loop,事件循环,zh
+message queue,消息队列,zh
+thread pool,线程池,zh
+concurrent execution,并发执行,zh
+asynchronous operation,异步操作,zh
+exception handling,异常处理,zh
+error handling,错误处理,zh
+memory usage,内存占用,zh
+disk space,磁盘空间,zh
+database transaction,数据库事务,zh
+file format,文件格式,zh
+input validation,输入校验,zh
+user experience,用户体验,zh
