@@ -350,3 +350,37 @@ def test_rtl_is_not_reversed_or_counted_as_success(tmp_path, mode):
     assert m["draft"] and any("文字方向" in w["reason"] for w in m["warnings"])
     with fitz.open(folder / "mono.pdf") as doc:
         assert "Research article" in doc[0].get_text()
+
+
+@pytest.mark.parametrize(
+    ("mode", "dual"), [("strict", "repeat"), ("smart", "repeat"), ("reading", "paragraph")]
+)
+def test_figure_label_translation_is_additive(tmp_path, mode, dual):
+    path = tmp_path / "figure.pdf"
+    with fitz.open() as doc:
+        p = doc.new_page()
+        p.draw_rect((70, 110, 530, 360))
+        p.draw_polyline([(74, 330), (174, 152), (242, 326), (500, 264)])
+        p.insert_text((210, 160), "Peak label")
+        p.insert_text((76, 412), "Figure 1. Spectrum of the two samples.")
+        doc.save(path)
+    rec = populated(path)
+    block = next(b for b in rec["blocks"] if b["src"] == "Peak label")
+    assert block["kind"] == "figure" and block["preserve"]
+    accept(block, "峰标记")
+    out, report = render(path, rec, tmp_path / "out", 1, mode, dual)
+    assert not any("回读" in row["reason"] for row in report["warnings"])
+    for name, data in report["outputs"].items():
+        with fitz.open(out / data["file"]) as pdf, fitz.open(path) as doc:
+            p = pdf[0]
+            if mode == "reading":
+                assert "峰标记" in p.get_text()
+                continue
+            assert data["coverage"]["notes"] == 1
+            notes = [a.info["content"].splitlines() for a in p.annots()]
+            assert ["Peak label", "峰标记"] in notes
+            off = 0 if name == "mono" else doc[0].rect.width
+            assert (
+                doc[0].get_pixmap(clip=(70, 110, 530, 360)).samples
+                == p.get_pixmap(clip=(70 + off, 110, 530 + off, 360)).samples
+            )

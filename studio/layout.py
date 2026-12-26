@@ -16,7 +16,7 @@ from .documents import boxlist
 from .flow import paginate, transfer_toc
 from .paths import digest, save
 from .quality import needs_review
-from .typesetting import place_copy, replace
+from .typesetting import note_text, place_copy, replace
 from .visibility import measure
 
 LAYOUTS = {"smart": "智能保真", "strict": "严格原版复刻", "reading": "阅读体验优先"}
@@ -86,7 +86,8 @@ def _check(path, origins, mapping, blocks, stop, emit):
             if stop():
                 raise InterruptedError()
             emit(i, len(pdf), "回读检查")
-            page.get_pixmap(matrix=fitz.Matrix(0.14, 0.14), annots=False)
+            scale = min(0.14, 1800 / max(page.rect.width, page.rect.height, 1))
+            page.get_pixmap(matrix=fitz.Matrix(scale, scale), annots=False)
             tp = page.get_textpage()
             # Text extraction also returns invisible OCR. Check paint opacity on
             # pages that carry such a layer so it cannot stand in for a translation.
@@ -106,7 +107,7 @@ def _check(path, origins, mapping, blocks, stop, emit):
                 if rect.is_empty or not rect.intersects(page.rect * page.derotation_matrix):
                     problems.append([key, "内容超出页边界"])
                 if span["method"] == "note":
-                    if _normal(b["text"]) not in notes:
+                    if _normal(note_text(b)) not in notes:
                         problems.append([key, "批注译文未能回读"])
                 elif (
                     span["method"] in ("replace", "paragraph", "table")

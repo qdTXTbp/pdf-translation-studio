@@ -165,7 +165,7 @@ def _regions(b, blocks, meta, strict, rectangles=None):
 
 
 def make_plan(b, blocks, meta, strict, occupied, rectangles=None):
-    if b.get("rotated"):
+    if b.get("rotated") or b.get("kind") == "figure":
         return None
     text = b.get("text", "")
     if not text or b["src"] == text:
@@ -258,6 +258,12 @@ def _overlap(a, b):
     return max(0, min(a.x1, b.x1) - max(a.x0, b.x0)) * max(0, min(a.y1, b.y1) - max(a.y0, b.y0))
 
 
+def note_text(block):
+    if block.get("kind") == "figure":
+        return block["src"] + "\n" + block["text"]
+    return block["text"]
+
+
 def _margin_notes(page, notes, forbidden):
     """Find empty slots on the actual paper, protecting existing text and diagrams."""
     if not notes:
@@ -307,7 +313,7 @@ def _margin_notes(page, notes, forbidden):
                     if best is None or rank < best[0]:
                         best = (rank, slot)
         rank, slot = best or (1, fitz.Rect(0, 0, 18, 18))
-        a = page.add_text_annot(slot.tl, block["text"], icon="Comment")
+        a = page.add_text_annot(slot.tl, note_text(block), icon="Comment")
         a.set_info(title="PDF 翻译工作台", subject=f"{entry['reason']} · 原页位置 ({r.x0:.0f}, {r.y0:.0f})")
         if rank > 0:
             a.set_opacity(0.45)
@@ -375,6 +381,8 @@ def _replace(page, blocks, meta, strict):
             covers.append((cut, rect))
         if not plan or danger:
             why = "原页含待处理密文标记" if protected else "区域重叠" if danger else "原区域容纳不下译文"
+            if b.get("kind") == "figure":
+                why = "图内标注保留原图，附双语说明"
             base.update(method="note", reason=why)
             notes.append((b, base))
             continue
