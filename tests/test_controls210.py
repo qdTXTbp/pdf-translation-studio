@@ -71,3 +71,55 @@ def test_protected_chunks():
     assert all(not ("Na" in t and "NaCl" not in t) for t in engines._chunks(src, 25))
     with pytest.raises(ValueError, match="长度限制"):
         list(engines._chunks("A" * 66, 25))
+
+
+def test_managed_slots_count_template_and_preserve_order():
+    import json
+    from types import SimpleNamespace
+
+    requests = []
+    src = "Salt NaCl. Salt NaCl."
+
+    def reply(req):
+        obj = json.loads(req.content)
+        if req.url.path == "/apply-template":
+            return httpx.Response(200, json={"prompt": "BEGIN" + obj["messages"][0]["content"]})
+        if req.url.path == "/tokenize":
+            assert obj["content"].startswith("BEGIN") and obj["add_special"]
+            return httpx.Response(200, json={"tokens": [8] * (110 if src in obj["content"] else 51)})
+        assert req.url.path == "/v1/chat/completions"
+        requests.append(obj["messages"][0]["content"])
+        return httpx.Response(200, json={"choices": [{"message": {"content": f"盐{len(requests)} NaCl。"}}]})
+
+    engine = engines.Engine(dict(engine="hy-3-18", target="zh"))
+    engine.server = SimpleNamespace(endpoint="http://127.0.0.1:1/v1", capacity=265)
+    engine.url = engine.server.endpoint
+    with httpx.Client(transport=httpx.MockTransport(reply)) as client:
+        engine.client = client
+        assert engine.translate(src) == "盐1 NaCl。盐2 NaCl。"
+        assert engine.calls == 2 and all(s.endswith("Salt NaCl.") for s in requests)
+        engine.server.capacity = 20
+        with pytest.raises(ValueError, match="长度限制"):
+            engine.translate("NaCl")
+        assert engine.calls == 2
+
+
+@pytest.mark.parametrize("reason,truncated", [("length", False), ("stop", True), ("content_filter", False)])
+def test_no_acceptance_of_partial_generations(reason, truncated, monkeypatch):
+    def reply(req):
+        assert req.url.path == "/v1/chat/completions"
+        return httpx.Response(
+            200,
+            json={
+                "truncated": truncated,
+                "choices": [{"finish_reason": reason, "message": {"content": "部分"}}],
+            },
+        )
+
+    engine = engines.Engine(dict(engine="openai", target="zh"))
+    engine.url = "http://localhost/v1"
+    with httpx.Client(transport=httpx.MockTransport(reply)) as client:
+        engine.client = client
+        with pytest.raises(ValueError, match="长度限制|未完成"):
+            engine.translate("The measurements were compared.")
+        assert engine.calls == 1

@@ -21,7 +21,7 @@ PROVIDERS = {
     "ollama": ("Ollama", "http://127.0.0.1:11434/v1", ""),
     "lmstudio": ("LM Studio", "http://127.0.0.1:1234/v1", ""),
 }
-TEMPLATE_VERSION = 4
+TEMPLATE_VERSION = 5
 
 
 class BudgetExhausted(InterruptedError):
@@ -105,8 +105,8 @@ def _chunks(t, limit):
         protected = [m.span() for m in PROTECTED.finditer(t) if m.start() < limit]
         boundaries = [
             m.end()
-            for m in re.finditer(r"[。！？；;\n]|[.!?](?=\s)|\s+|(?<=[一-龥])(?=[一-龥])", t[:limit])
-            if not any(a < m.end() < b for a, b in protected)
+            for m in re.finditer(r"[。！？；;\n]|[.!?](?=\s)|\s+|(?<=[一-龥])(?=[一-龥])", t[: limit + 1])
+            if m.end() <= limit and not any(a < m.end() < b for a, b in protected)
         ]
         if not boundaries:
             raise ValueError("连续公式或标识超出长度限制，请手动拆分。")
@@ -269,6 +269,28 @@ class Engine(AbstractContextManager):
                 raise InterruptedError()
             time.sleep(min(0.1, max(0, finish - time.monotonic())))
 
+    def _fits(self, payload):
+        """Count the formatted prompt with this managed model's own tokenizer, per slot."""
+        root = self.server.endpoint.removesuffix("/v1")
+
+        def query(resource, **data):
+            if self.stop():
+                raise InterruptedError()
+            response = self.client.post(root + "/" + resource, json=data)
+            response.raise_for_status()
+            return response.json()
+
+        try:
+            prompt = query("apply-template", messages=payload["messages"])["prompt"]
+            if not isinstance(prompt, str):
+                raise ValueError()
+            ids = query("tokenize", content=prompt, add_special=True, parse_special=True)["tokens"]
+            if not isinstance(ids, list) or not ids:
+                raise ValueError()
+        except (httpx.HTTPError, ValueError, TypeError, KeyError) as e:
+            raise ValueError("无法核对本机模型的上下文长度，请检查运行组件。") from e
+        return len(ids) + payload["max_tokens"] + 32 <= self.server.capacity
+
     def _chat(self, src, terms, retry, context):
         hy = self.key.startswith("hy-") or "hy-mt" in self.model.lower()
         text, objects = (src, []) if hy or "⟦F" in src else _protect(src)
@@ -298,6 +320,14 @@ class Engine(AbstractContextManager):
                     + "\n\n"
                     + _prompt(text, self.target, terms, True, "", retry)[0]["content"]
                 )
+        if self.server and not self._fits(payload):
+            if len(src) < 2:
+                raise ValueError("本段提示超出模型长度限制，请调整上下文。")
+            # Remove no context or symbols to force a fit. Preserve order under the same block ID.
+            chunks = _chunks(src, len(src) // 2)
+            return ("" if self.target.startswith("zh") else " ").join(
+                self._chat(chunk, terms, retry, context) for chunk in chunks
+            )
         if self.key == "deepseek" and urlsplit(self.url).hostname == "api.deepseek.com":
             payload["thinking"] = {"type": "disabled"}
         for attempt in range(3):
@@ -337,8 +367,14 @@ class Engine(AbstractContextManager):
                         }
                     )
                 choice = data["choices"][0]
-                if choice.get("finish_reason") == "length":
+                if (
+                    choice.get("finish_reason") == "length"
+                    or data.get("truncated")
+                    or choice.get("truncated")
+                ):
                     raise ValueError("译文超出模型长度限制，请缩短原文重试。")
+                if choice.get("finish_reason") not in (None, "stop"):
+                    raise ValueError("模型未完成译文，已保留断点。")
                 output = choice["message"]["content"]
                 if not isinstance(output, str) or not output.strip():
                     raise ValueError("服务返回了空译文。")
@@ -350,7 +386,7 @@ class Engine(AbstractContextManager):
                 if attempt >= 2:
                     raise ValueError("当前引擎连接中断，可重新连接后继续此任务。") from e
                 self._wait(1.5 ** (attempt + 1))
-            except (TypeError, KeyError, IndexError) as e:
+            except (TypeError, KeyError, IndexError, AttributeError) as e:
                 raise ValueError("服务返回结构不符合 Chat Completions 格式。") from e
 
     def translate(self, source, terms=(), retry=False, context=""):

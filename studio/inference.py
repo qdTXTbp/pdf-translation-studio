@@ -61,6 +61,7 @@ class LocalServer:
         self.endpoint = f"http://127.0.0.1:{port}/v1"
         parallel = max(1, min(int(settings.get("parallel", 1)), 4))
         context = max(4096, min(int(settings.get("context_size", 4096)), 16384))
+        self.capacity = context
         layers = max(0, min(int(settings.get("gpu_layers", 99)), 99))
         kv = settings.get("kv_type", "f16")
         if kv not in ("f16", "q8_0"):
