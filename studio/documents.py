@@ -6,7 +6,7 @@ import re
 
 import pymupdf as fitz
 
-from . import performance
+from . import fragments, performance
 from .analysis import FLAGS, analyze, math_font, recognize, uncovered, undecoded
 from .paths import fingerprint
 from .quality import display_equation, keep
@@ -46,7 +46,9 @@ def joined(parts):
             if text and not (re.search(r"[\u3400-\u9fff]$", text) and re.match(r"[\u3400-\u9fff]", p))
             else ""
         )
-        if text.endswith("-") and p[0].islower():
+        if text.endswith("-") and re.search(r"(?:https?://|10\.\d{4,9}/)\S+-$", text, re.I):
+            gap = ""
+        elif text.endswith("-") and p[0].islower():
             text = text[:-1]
             gap = ""
         text += gap + p
@@ -537,6 +539,16 @@ def extract(page, ocr_mode="auto", *, cache=None, refresh=False):
                 drawings.append(boxlist(expanded))
         except (RuntimeError, ValueError):
             warns.append("矢量图区域需核查")
+    # Rule out cells before joining fragments. Preserve each component's original coordinates.
+    if cells:
+        for line in lines:
+            cell = next(((b, c) for b, c in cells if coverage(line["rect"], b) > 0.56), None)
+            if cell:
+                line["cell"] = cell[1]
+                line["bound"] = cell[0]
+    if not backdrop:
+        lines = fragments.stitch(lines, image_rects + drawings)
+        fragments.bibliography(lines)
     parts = []
     seen = set()
     for i, line in enumerate(lines):
@@ -547,10 +559,6 @@ def extract(page, ocr_mode="auto", *, cache=None, refresh=False):
         if key in seen:
             continue
         seen.add(key)
-        cell = next(((b, c) for b, c in cells if coverage(r, b) > 0.56), None)
-        if cell:
-            line["cell"] = cell[1]
-            line["bound"] = cell[0]
         segments = parts[-1] if parts else None
         if segments:
             prev = segments[-1]
@@ -563,6 +571,9 @@ def extract(page, ocr_mode="auto", *, cache=None, refresh=False):
                 and abs(pr.x0 - r.x0) < max(18, 1.6 * line["size"])
                 and abs(line["size"] - prev["size"]) <= max(2, 0.18 * line["size"])
             )
+            reference = bool(prev.get("reference") and prev["reference"] == line.get("reference"))
+            if prev.get("reference") or line.get("reference"):
+                same = reference
             if backdrop:
                 same = True
                 close = scans.continues(prev, line)
@@ -574,8 +585,7 @@ def extract(page, ocr_mode="auto", *, cache=None, refresh=False):
                 and (backdrop or line.get("bold") == prev.get("bold"))
                 and not line.get("cell")
                 and not prev.get("cell")
-                and not keep(prev["src"])
-                and not keep(line["src"])
+                and (reference or not keep(prev["src"]) and not keep(line["src"]))
             ) or (line.get("cell") and line.get("cell") == prev.get("cell") and close):
                 segments.append(line)
                 continue
@@ -607,6 +617,8 @@ def extract(page, ocr_mode="auto", *, cache=None, refresh=False):
             and len(src) <= 128
             else "text"
         )
+        if kind not in {"cell", "figure"} and a.get("reference"):
+            kind = "references"
         if kind not in {"cell", "figure"} and display_equation(src):
             kind = "formula"
         if kind not in {"cell", "figure"} and scans.CAPTION.match(src):
@@ -640,6 +652,7 @@ def extract(page, ocr_mode="auto", *, cache=None, refresh=False):
                     confidence=v.get("confidence"),
                     **({"unknown_glyphs": v["unknown_glyphs"]} if v.get("unknown_glyphs") else {}),
                     **({"font_evidence": v["font_evidence"]} if v.get("font_evidence") else {}),
+                    **({"fragments": v["fragments"]} if v.get("fragments") else {}),
                     origin="hidden" if v.get("hidden") else "ocr" if v.get("ocr") else "pdf",
                 )
                 for v in rows
