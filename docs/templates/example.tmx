@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<tmx version="1.4">
+  <header creationtool="PDFTranslationStudio" creationtoolversion="2.1" segtype="paragraph" o-tmf="PTS" adminlang="zh" srclang="en" datatype="PlainText"/>
+  <body>
+    <tu>
+      <prop type="domain">地球科学</prop>
+      <tuv xml:lang="en"><seg>The sample contains cordierite.</seg></tuv>
+      <tuv xml:lang="zh"><seg>样品中含有堇青石。</seg></tuv>
+    </tu>
+    <tu>
+      <prop type="domain">材料科学</prop>
+      <tuv xml:lang="en"><seg>The measured thickness was 0.25 mm.</seg></tuv>
+      <tuv xml:lang="zh"><seg>测得的厚度为 0.25 mm。</seg></tuv>
+    </tu>
+  </body>
+</tmx>

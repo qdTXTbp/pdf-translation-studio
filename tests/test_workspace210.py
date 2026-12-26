@@ -181,3 +181,22 @@ def test_memory_conflicts_are_not_strict_matches(tmp_path, monkeypatch):
         )
     hits = library.candidates(key, prefs, row)
     assert len(hits) == 2 and all(r["conflict"] and not r["exact"] for r in hits)
+
+
+def test_documented_memory_exchange_example(tmp_path):
+    import xml.etree.ElementTree as ET
+    from pathlib import Path
+
+    from studio import library
+
+    sample = Path(__file__).resolve().parents[1] / "docs" / "templates" / "example.tmx"
+    assert library.import_tmx(sample, "示例")[0] == 2
+    assert library.import_tmx(sample, "示例")[0] == 0
+    target = tmp_path / "memory.tmx"
+    library.export_tmx(
+        target, [dict(domain="地球科学", context="", pair="en|zh", src="cordierite", tgt="堇青石")]
+    )
+    xml = ET.parse(target)
+    assert xml.find("header").get("o-tmf") == "PTS"
+    assert xml.find("body/tu/tuv/seg").text == "cordierite"
+    assert library.import_tmx(target, "示例")[0] == 1

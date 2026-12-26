@@ -342,7 +342,7 @@ def export_tmx(path, items):
         creationtool="PDFTranslationStudio",
         creationtoolversion="2.1",
         segtype="paragraph",
-        o_tmf="PTS",
+        **{"o-tmf": "PTS"},
         adminlang="zh",
         srclang="*all*",
         datatype="PlainText",
