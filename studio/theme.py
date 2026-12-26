@@ -163,7 +163,10 @@ def apply(pref, scale=100):
             disabled="#B9B9B9",
         )
     c = CURRENT
+    from .scientific_fonts import register_ui
+
     f = QFont("Microsoft YaHei UI")
+    f.setFamilies(["Microsoft YaHei UI", *register_ui()])
     f.setPixelSize(round(14 * scale / 100))
     app.setFont(f)
     pal = QPalette()

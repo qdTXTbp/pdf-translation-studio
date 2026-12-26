@@ -46,6 +46,7 @@ def risk_dialog(parent, item):
         a = item["risks"][i]
         note.setText(
             f"原生字符 {a['chars']}  ·  未解码 {a['unknown']}  ·  可疑字符 {a['suspect']}  ·  "
+            + (f"已按字体还原 {a['font_recovered']} 个  ·  " if a.get("font_recovered") else "")
             + {"native": "保留文字层", "page": "建议本页 OCR", "region": "仅检查缺失区域"}[a["route"]]
             + "  ·  "
             + a["confidence"]

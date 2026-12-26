@@ -25,7 +25,7 @@ DUALS = {"repeat": "原页配续页", "paragraph": "逐段双语对照", "fixed"
 
 
 def _normal(text):
-    return "".join(unicodedata.normalize("NFKC", text).split())
+    return "".join(unicodedata.normalize("NFC", text).split())
 
 
 def _place(page, source, index, x, y):

@@ -1,4 +1,4 @@
-QWidget {color: @ink@; font-family: "Microsoft YaHei UI", "Segoe UI";font-size: ~14~;selection-background-color:@brand@;selection-color:@on@;outline:0}
+QWidget {color: @ink@; font-family: "Microsoft YaHei UI", "Segoe UI", "Droid Sans Fallback", "STIX Two Math", "Noto Sans Symbols 2";font-size: ~14~;selection-background-color:@brand@;selection-color:@on@;outline:0}
 QMainWindow, QDialog, QWidget#workspace, QFrame[role="base"] {background:@bg@;}
 QFrame[role="panel"], QFrame[role="sidebar"], QFrame[role="paper"] {background:@paper@;}
 QFrame[role="panel"] {border:1px solid @line@;border-radius:14px;}
@@ -10,11 +10,11 @@ QFrame[role="inset"] {background:@hover@;border-radius:9px;}
 QFrame[role="drop"] {background:@field@;border:1px dashed @edge@;border-radius:14px;}
 QFrame[role="drop"][dragging="true"] {background:@select@;border:2px dashed @brand@;}
 QLabel { background:transparent; border:0px; }
-QLabel[role="h1"] {font-size:~26~;font-weight:700;font-family:"Georgia","Microsoft YaHei UI";}
+QLabel[role="h1"] {font-size:~26~;font-weight:700;font-family:"Georgia","Microsoft YaHei UI","Droid Sans Fallback";}
 QLabel[role="h2"] {font-size:~18~;font-weight:650;}
 QLabel[role="title"] {font-size:~16~;font-weight:600;}
-QLabel[role="serif"] {font-family:"Georgia","SimSun";font-size:~22~;font-weight:bold;}
-QLabel[role="book"] {font-family:"Georgia","SimSun";font-size:~17~;font-weight:bold;}
+QLabel[role="serif"] {font-family:"Georgia","SimSun","Droid Sans Fallback";font-size:~22~;font-weight:bold;}
+QLabel[role="book"] {font-family:"Georgia","SimSun","Droid Sans Fallback";font-size:~17~;font-weight:bold;}
 QLabel[role="sub"] {color:@sub@;font-size:~13~;}
 QLabel[role="micro"] {color:@sub@;font-size:~12~;}
 QLabel[role="kicker"] {color:@gold@;font-size:~12~;font-weight:600;letter-spacing:1px;}

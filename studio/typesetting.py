@@ -7,7 +7,7 @@ from functools import lru_cache
 
 import pymupdf as fitz
 
-from . import artwork
+from . import artwork, scientific_fonts
 from .documents import boxlist, coverage
 
 TOKEN = re.compile(
@@ -20,20 +20,13 @@ CLOSING = frozenset("、，。？！：；”’】）》」』.,:;!?)]}%％")
 OPENING = frozenset("“‘【（《「『([{")
 
 
-@lru_cache(2)
 def face():
-    return fitz.Font("cjk")
+    return scientific_fonts.font(-1)
 
 
 @lru_cache(8192)
 def glyph_ok(char):
-    import unicodedata
-
-    if char.isspace():
-        return True
-    if unicodedata.bidirectional(char) in {"R", "AL", "RLE", "RLO", "RLI"}:
-        return False
-    return bool(face().has_glyph(ord(char), fallback=True))
+    return scientific_fonts.available(char)
 
 
 def supported(text):
@@ -42,7 +35,9 @@ def supported(text):
 
 @lru_cache(16384)
 def length(s):
-    return face().text_length(s, fontsize=1)
+    return sum(
+        scientific_fonts.font(index).text_length(run, fontsize=1) for index, run in scientific_fonts.runs(s)
+    )
 
 
 def wrap(text, width, size):
@@ -252,7 +247,11 @@ def draw(writer, lines, x, y, size, step, centered=False):
     for row, text in enumerate(lines):
         if text:
             left = x + (longest - length(text)) * size / 2 if centered else x
-            writer.append((left, y + row * step + size * 0.84), text, font=face(), fontsize=size)
+            baseline = y + row * step + size * 0.84
+            for index, run in scientific_fonts.runs(text):
+                font = scientific_fonts.font(index)
+                writer.append((left, baseline), run, font=font, fontsize=size)
+                left += font.text_length(run, fontsize=size)
 
 
 def _overlap(a, b):
@@ -456,5 +455,5 @@ def _replace(page, blocks, meta, strict):
         * fitz.Matrix(1, 0, 0, 1, -cb.x, -cb.y - page.mediabox.y0)
     )
     for color, writer in writers.items():
-        writer.write_text(page, color=fitz.sRGB_to_pdf(color), matrix=correction)
+        scientific_fonts.finish(writer, page, color=fitz.sRGB_to_pdf(color), matrix=correction)
     return results

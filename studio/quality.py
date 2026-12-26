@@ -7,6 +7,7 @@ import unicodedata
 from collections import Counter
 
 from .crystal import CELL_CODE, PATTERN
+from .formula_bank import KNOWN, evidence
 from .science import language_risk, risks, sentences
 
 NUM = re.compile(r"(?:[+\-−±]?\s*)(?:\d+(?:[.．,]\d+)*|\.\d+)(?:[eE][+\-]?\d+)?")
@@ -198,7 +199,8 @@ def symbols(s):
         ],
         "单位": unit_forms(normalized)[1],
         "公式": [re.sub(r"\s", "", t) for t in FORMULA.findall(formula_input) if significant_formula(t)]
-        + [re.sub(r"\s", "", t) for t in EQUATION.findall(formula_input)],
+        + [re.sub(r"\s", "", t) for t in EQUATION.findall(formula_input)]
+        + evidence(formula_input),
     }
 
 
@@ -235,7 +237,13 @@ def mostly_formula(s):
         return True
     if CJK.search(s) or s.strip().upper() in SHORT_WORDS:
         return False
-    if PATTERN.fullmatch(s) or CELL_CODE.fullmatch(s) or is_chemical(s) or display_equation(s):
+    if (
+        KNOWN.fullmatch(s)
+        or PATTERN.fullmatch(s)
+        or CELL_CODE.fullmatch(s)
+        or is_chemical(s)
+        or display_equation(s)
+    ):
         return True
     # Prose next to a formula (e.g. "Condition x >= 0") still needs translation.
     remainder = re.sub(CHEM, lambda m: "" if is_chemical(m[0]) else m[0], s)

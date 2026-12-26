@@ -28,6 +28,7 @@ class PageAnalysis:
     regions: list
     witnesses: list
     fonts_without_map: list
+    font_recovered: int = 0
 
     def public(self):
         return {k: v for k, v in vars(self).items() if k != "witnesses"}
@@ -40,7 +41,9 @@ def undecoded(text):
 
 
 def math_font(name):
-    return bool(re.search(r"mathematicalpi|math|symbol|dingbat|cmsy|cmex|stix|msam|msbm", name, re.I))
+    return bool(
+        re.search(r"mathematicalpi|math|symbol|dingbat|cmsy|cmex|stix|msam|msbm|mtmi|mtex", name, re.I)
+    )
 
 
 def analyze(page):
@@ -71,6 +74,13 @@ def analyze(page):
     if unknown or suspect:
         labels.append("异常编码")
     ambiguous = [s for row in lines for s in row["spans"] if undecoded(s["text"])]
+    restored = 0
+    if unknown and any(math_font(s["font"]) for s in ambiguous):
+        from .font_evidence import resolve
+
+        restored = resolve(page, page.get_text("rawdict", flags=FLAGS)) or 0
+        if restored:
+            labels.append("内嵌字形已还原")
     symbols = bool(ambiguous) and all(math_font(s["font"]) for s in ambiguous)
     local = bool(ambiguous) and (
         symbols or (len(ambiguous) <= 12 and (unknown + suspect) * 5 < len(text.strip()))
@@ -119,6 +129,7 @@ def analyze(page):
         regions,
         [list(w[:4]) for w in page.get_text("words", flags=FLAGS) if len(w[4]) >= 3],
         missing,
+        restored,
     )
 
 

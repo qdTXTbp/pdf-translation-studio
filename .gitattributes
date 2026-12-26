@@ -10,5 +10,7 @@
 *.iss text eol=crlf
 *.png binary
 *.ico binary
+*.ttf binary
+studio/assets/fonts/*-OFL.txt -text -whitespace
 *.xlsx binary
 *.zip binary

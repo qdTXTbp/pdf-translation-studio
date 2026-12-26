@@ -292,7 +292,10 @@ def _split_glyphs(line, cells):
 
 def _text_lines(page, cells):
     result = []
+    from .font_evidence import resolve
+
     raw = page.get_text("rawdict", flags=FLAGS)
+    resolve(page, raw)
     for group in raw.get("blocks", []):
         if group.get("type") != 0:
             continue
@@ -309,6 +312,11 @@ def _text_lines(page, cells):
                         rect=box,
                         size=round(main["size"], 2),
                         color=main["color"],
+                        font_evidence=[
+                            dict(offset=i, rect=boxlist(g["bbox"]), **g["font_evidence"])
+                            for i, (g, _) in enumerate(chars)
+                            if "font_evidence" in g
+                        ],
                         unknown_glyphs=[
                             dict(offset=i, font=s["font"], rect=boxlist(g["bbox"]))
                             for i, (g, s) in enumerate(chars)
@@ -389,6 +397,12 @@ def extract(page, ocr_mode="auto", *, cache=None, refresh=False):
         and (bool(image_rects) or unreadable or bool(page.get_drawings()))
     )
     warns = []
+    restored = sum(len(line.get("font_evidence", [])) for line in lines)
+    if restored:
+        warns.append(f"已按内嵌字体编码还原 {restored} 个数学符号，请对照原页核对")
+        for row in lines:
+            if row.get("font_evidence") and not row.get("unsafe"):
+                row["risk"] = "按内嵌字形名称还原数学符号，需核对"
     if unprinted:
         warns.append("含未核验的隐藏文字，未直接作为可译正文")
     partial = False
@@ -609,7 +623,7 @@ def extract(page, ocr_mode="auto", *, cache=None, refresh=False):
         if a.get("ocr") and re.search(r"[a-z][A-Z][a-z]|[a-z]{16,}", src):
             risk = risk or "OCR 分词需核查"
         if formula and not preserve:
-            risk = "含上下标，核对原文"
+            risk = risk or "含上下标，核对原文"
         if "\ufffd" in src:
             risk = risk or "字符映射异常"
         item = dict(
@@ -625,6 +639,7 @@ def extract(page, ocr_mode="auto", *, cache=None, refresh=False):
                     rect=v["rect"],
                     confidence=v.get("confidence"),
                     **({"unknown_glyphs": v["unknown_glyphs"]} if v.get("unknown_glyphs") else {}),
+                    **({"font_evidence": v["font_evidence"]} if v.get("font_evidence") else {}),
                     origin="hidden" if v.get("hidden") else "ocr" if v.get("ocr") else "pdf",
                 )
                 for v in rows

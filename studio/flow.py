@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pymupdf as fitz
 
-from . import artwork
+from . import artwork, scientific_fonts
 from .annotations import reading_navigation
 from .documents import boxlist, combine, coverage
 from .quality import mostly_formula
@@ -150,7 +150,7 @@ class Reader:
                 draw(writer, source[ix : ix + take], X, self.y, size, step)
             x = X + (self.columns - 1) * W
             draw(writer, target[ix : ix + take], x, self.y, size, step)
-            writer.write_text(self.sheet, color=RED if title else INK)
+            scientific_fonts.finish(writer, self.sheet, color=RED if title else INK)
             new_y = self.y + step * take
             # Paired continuations can carry only the longer source column.
             # Preserve the navigation anchor without claiming translated ink there.

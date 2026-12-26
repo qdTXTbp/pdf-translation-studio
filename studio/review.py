@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import artwork, store, theme
-from .engines import remote
+from .engines import PROTECTED, remote
 from .layout import LAYOUTS
 from .outputs import Editions
 from .quality import EQUATION, FORMULA, NUM, UNITS, WORD_UNIT, changes, significant_formula, symbols
@@ -80,9 +80,11 @@ class Protect(QSyntaxHighlighter):
         style.setForeground(QColor(theme.CURRENT["brand"]))
         style.setBackground(QColor(theme.CURRENT["goldbg"]))
         style.setFontWeight(650)
-        for pattern in [NUM, UNITS, FORMULA, EQUATION, WORD_UNIT]:
+        for pattern in [NUM, UNITS, FORMULA, EQUATION, WORD_UNIT, PROTECTED]:
             for m in pattern.finditer(text):
-                if pattern is FORMULA and not significant_formula(m[0]):
+                if (pattern is FORMULA or pattern is PROTECTED and m["chemical"]) and not significant_formula(
+                    m[0]
+                ):
                     continue
                 # QTextDocument indices are UTF-16 units.
                 start = len(text[: m.start()].encode("utf-16-le")) // 2
@@ -331,7 +333,10 @@ class Review(QWidget):
         edit.addWidget(self.difference)
         edit.addLayout(row(self.apply_candidate, self.reject, gap=6))
         edit.addWidget(self.advice)
-        edit.addWidget(label("当前译文", "smalltitle"))
+        self.formulas = button(
+            "公式与符号", self.insert_formula, "link", hint="从本段或内置科学公式库插入 · Ctrl+M"
+        )
+        edit.addLayout(row((label("当前内容", "smalltitle"), 1), self.formulas))
         edit.addWidget(self.edited, 1)
         edit.addWidget(self.info)
         outer.addWidget(scroll(self.body), 1)
@@ -341,6 +346,7 @@ class Review(QWidget):
         self.split.addWidget(self.panel)
 
     def _keys(self):
+        short(self, "Ctrl+M", self.insert_formula)
         short(self, "Ctrl+S", lambda: self.save("人工修订"))
         short(self, "Ctrl+Alt+Z", self.undo_edit)
         short(
@@ -429,6 +435,7 @@ class Review(QWidget):
         allowed = not self.busy and bool(self.current)
         for w in [
             self.commit,
+            self.formulas,
             self.again,
             self.edited,
             self.apply_candidate,
@@ -939,6 +946,15 @@ class Review(QWidget):
         d.actions("恢复为新修订")
         if d.exec():
             self.save("恢复版本", text.toPlainText())
+
+    def insert_formula(self):
+        if not self.current or self.busy:
+            return
+        from .formula_dialog import choose
+
+        if result := choose(self, self.selected().get("src", "")):
+            self.edited.insertPlainText(result)
+            self.edited.setFocus()
 
     def retranslate(self):
         if not self.current or self.busy or artwork.protected(self.selected()) or not self.can_leave():
