@@ -6,9 +6,9 @@ import re
 
 import pymupdf as fitz
 
-from .analysis import FLAGS, analyze, recognize, uncovered
+from .analysis import FLAGS, analyze, math_font, recognize, uncovered, undecoded
 from .paths import fingerprint
-from .quality import keep
+from .quality import display_equation, keep
 
 
 def area(box):
@@ -27,7 +27,11 @@ def combine(rects):
 
 
 def coverage(a, b):
-    return area(fitz.Rect(a) & fitz.Rect(b)) / max(0.00001, area(a))
+    dx = min(a[2], b[2]) - max(a[0], b[0])
+    if dx <= 0:
+        return 0.0
+    dy = min(a[3], b[3]) - max(a[1], b[1])
+    return dx * max(0, dy) / max(0.00001, area(a))
 
 
 def joined(parts):
@@ -235,6 +239,7 @@ def _text_lines(page, cells):
                         rect=box,
                         size=round(main["size"], 2),
                         color=main["color"],
+                        opaque_math=any(undecoded(g["c"]) and math_font(s["font"]) for g, s in chars),
                         hidden=all(s.get("alpha", 255) == 0 for _, s in chars),
                         mixed_hidden=any(s.get("alpha", 255) == 0 for _, s in chars)
                         and any(s.get("alpha", 255) > 0 for _, s in chars),
@@ -245,6 +250,43 @@ def _text_lines(page, cells):
                     )
                 )
     return result
+
+
+def _graphic_groups(page, strokes):
+    """Bound disconnected overbars individually, never by the union of distant formulae."""
+    drawings = []
+    for path in page.get_drawings():
+        items = path["items"]
+        if (
+            1 < len(items) <= 32
+            and path["rect"].height > 24
+            and all(
+                item[0] == "l" and abs(item[1].y - item[2].y) < 0.05 and abs(item[1].x - item[2].x) < 18
+                for item in items
+            )
+            and path["rect"].height > 8 * len(items)
+        ):
+            for _, a, b in items:
+                strokes.append(boxlist(fitz.Rect(min(a.x, b.x) - 1, a.y - 2, max(a.x, b.x) + 1, a.y + 2)))
+            continue
+        drawings.append(path)
+    return page.cluster_drawings(drawings=drawings) if drawings else []
+
+
+def _prose_inset(extra):
+    from .scans import prose
+
+    # Axis titles plus scattered tick marks are not a paragraph. Require enough
+    # continuous language and a coherent text margin, not just two long strings.
+    sentences = [v for v in extra if prose(v["src"])]
+    if len(extra) < 3 or len(sentences) < max(2, len(extra) * 0.5):
+        return False
+    return any(
+        abs(a["rect"][0] - b["rect"][0]) < max(20, a.get("size", 10) * 2)
+        and abs(a["rect"][1] - b["rect"][1]) > 3
+        for i, a in enumerate(sentences)
+        for b in sentences[i + 1 :]
+    )
 
 
 def extract(page, ocr_mode="auto", *, cache=None, refresh=False):
@@ -275,6 +317,37 @@ def extract(page, ocr_mode="auto", *, cache=None, refresh=False):
     if unprinted:
         warns.append("含未核验的隐藏文字，未直接作为可译正文")
     partial = False
+    protected_insets = []
+    if unreadable and not ocr:
+        # A broken symbol font must not turn a reliable two-column page into a scan.
+        for line in lines:
+            if not undecoded(line["src"]):
+                continue
+            if ocr_mode == "auto" and not line.get("opaque_math") and not line.get("unsafe"):
+                clip = boxlist((fitz.Rect(line["rect"]) + (-2, -1, 2, 1)) & fitz.Rect(0, 0, w, h))
+                try:
+                    candidates = recognize(page, _ocr, ocr_mode, cache, clip, refresh)
+                except (RuntimeError, ValueError, OSError, ImportError):
+                    candidates = []
+                if (
+                    len(candidates) == 1
+                    and not undecoded(candidates[0]["src"])
+                    and candidates[0].get("confidence", 0) >= 0.90
+                    and coverage(candidates[0]["rect"], clip) > 0.8
+                    and coverage(line["rect"], candidates[0]["rect"]) > 0.50
+                ):
+                    line.update(
+                        src=candidates[0]["src"],
+                        ocr=True,
+                        confidence=candidates[0]["confidence"],
+                        risk="异常行已局部识别，请核对原页",
+                    )
+                    partial = True
+                    continue
+            line.update(
+                unsafe=True,
+                risk="数学符号映射不明，原行保留" if line.get("opaque_math") else "原文字行未能解码，已保留",
+            )
     # Text on an illustration is not automatically prose. A scanned inset needs
     # multiple lines of evidence and must not duplicate the selectable layer.
     if not ocr and ocr_mode == "auto" and lines and evidence.route == "region":
@@ -289,12 +362,16 @@ def extract(page, ocr_mode="auto", *, cache=None, refresh=False):
                         if coverage(v["rect"], region) > 0.89
                         and not any(coverage(v["rect"], line["rect"]) > 0.18 for line in lines)
                     ]
-                    if len(extra) >= 3 and sum(len(v["src"]) > 16 for v in extra) >= 2:
+                    if _prose_inset(extra):
                         for v in extra:
                             v["risk"] = v.get("risk") or "核对混排扫描区域"
-                            v["inset"] = True
+                            v["inset"] = boxlist(region)
                         lines.extend(extra)
                         partial = True
+                    elif extra:
+                        protected_insets.append(boxlist(region))
+                if protected_insets:
+                    warns.append(f"{len(protected_insets)} 处图内标签或未确认扫描内容已保留，可框选识别")
             except Exception as exc:
                 warns.append("混合图文识别未完成：" + type(exc).__name__)
     if ocr:
@@ -306,21 +383,22 @@ def extract(page, ocr_mode="auto", *, cache=None, refresh=False):
                 warns.append("OCR 未识别出可编辑文字")
         except Exception as e:
             warns.append("OCR 不可用：" + type(e).__name__)
-    elif need and (image_rects or unreadable):
+    elif need and image_rects and not unreadable:
         warns.append("本页可能需要 OCR")
     if unreadable:
-        if lines and not all(v.get("ocr") for v in lines):
-            warns.append("异常编码未能安全还原，请重新 OCR 或手改原文")
-            for line in lines:
-                if not line.get("ocr"):
-                    line["unsafe"] = True
-                    line["risk"] = "字符映射异常，已保留"
-        else:
-            for line in lines:
+        unresolved = 0
+        for line in lines:
+            if undecoded(line["src"]):
+                unresolved += 1
+                line.update(unsafe=True, risk=line.get("risk") or "字符映射异常，已保留")
+            elif line.get("ocr"):
                 line["risk"] = line.get("risk") or "异常编码改用 OCR，需核对"
+        if unresolved:
+            warns.append(f"{unresolved} 行字符映射不明，已保留并标出，请对照原页修订")
     from . import tables
 
     drawings = []
+    strokes = []
     backdrop = bool(scanned and (layered or ocr) and lines)
     if backdrop:
         image_rects = scans.background_images(image_rects, lines, w, h)
@@ -346,7 +424,7 @@ def extract(page, ocr_mode="auto", *, cache=None, refresh=False):
     cells.extend(tables.unruled(page, [v for v in lines if not v.get("art")], cells))
     if not scanned:
         try:
-            for rect in page.cluster_drawings():
+            for rect in _graphic_groups(page, strokes):
                 if rect.width < 30 or rect.height < 24 or rect.get_area() > 0.65 * w * h:
                     continue
                 if any(coverage(c[0], rect) > 0.5 for c in cells):
@@ -393,7 +471,7 @@ def extract(page, ocr_mode="auto", *, cache=None, refresh=False):
             if backdrop:
                 same = True
                 close = scans.continues(prev, line)
-            if bool(prev.get("unsafe")) != bool(line.get("unsafe")):
+            if bool(prev.get("unsafe")) != bool(line.get("unsafe")) or prev.get("inset") != line.get("inset"):
                 close = False
             if (
                 same
@@ -434,6 +512,8 @@ def extract(page, ocr_mode="auto", *, cache=None, refresh=False):
             and len(src) <= 128
             else "text"
         )
+        if kind not in {"cell", "figure"} and display_equation(src):
+            kind = "formula"
         if scans.CAPTION.match(src):
             kind = "caption"
         preserve = any(v.get("unsafe") for v in rows) or keep(src) or kind == "figure" or bool(a.get("rot"))
@@ -445,9 +525,10 @@ def extract(page, ocr_mode="auto", *, cache=None, refresh=False):
         if formula and not preserve:
             risk = "含上下标，核对原文"
         if "\ufffd" in src:
-            risk = "字符映射异常"
+            risk = risk or "字符映射异常"
         item = dict(
             src=src,
+            source_unverified=any(v.get("unsafe") for v in rows),
             text=src if preserve else "",
             preserve=preserve,
             rect=rect,
@@ -472,6 +553,8 @@ def extract(page, ocr_mode="auto", *, cache=None, refresh=False):
             page=page.number,
             rotated=bool(a.get("rot")),
         )
+        if a.get("inset"):
+            item["inset"] = a["inset"]
         if a.get("cell"):
             item.update(cell=a["cell"], bound=a["bound"])
         blocks.append(item)
@@ -484,6 +567,8 @@ def extract(page, ocr_mode="auto", *, cache=None, refresh=False):
     meta = dict(
         analysis=evidence.public(),
         unmapped=gaps,
+        strokes=strokes,
+        protected_insets=protected_insets,
         w=w,
         h=h,
         rot=page.rotation,

@@ -1,6 +1,7 @@
 """Unrotated page evidence, independent of the paragraph builder and the translator."""
 
 import hashlib
+import re
 import unicodedata
 from dataclasses import dataclass
 from functools import lru_cache
@@ -32,6 +33,16 @@ class PageAnalysis:
         return {k: v for k, v in vars(self).items() if k != "witnesses"}
 
 
+def undecoded(text):
+    return "\ufffd" in text or any(
+        unicodedata.category(c) in ("Co", "Cc", "Cs") and c not in "\r\n\t" for c in text
+    )
+
+
+def math_font(name):
+    return bool(re.search(r"mathematicalpi|math|symbol|dingbat|cmsy|cmex|stix|msam|msbm", name, re.I))
+
+
 def analyze(page):
     from .scans import invisible_text
 
@@ -59,6 +70,13 @@ def analyze(page):
     labels = []
     if unknown or suspect:
         labels.append("异常编码")
+    ambiguous = [s for row in lines for s in row["spans"] if undecoded(s["text"])]
+    symbols = bool(ambiguous) and all(math_font(s["font"]) for s in ambiguous)
+    local = bool(ambiguous) and (
+        symbols or (len(ambiguous) <= 12 and (unknown + suspect) * 5 < len(text.strip()))
+    )
+    if symbols:
+        labels.append("数学字体待核对")
     if hidden:
         labels.append("隐藏 OCR" if images else "无图隐藏文字")
     elif invisible:
@@ -80,14 +98,14 @@ def analyze(page):
         labels.append("竖排或旋转文字")
     route = "native"
     if (
-        unknown
-        or suspect
+        (unknown or suspect)
+        and not local
         or hidden
         or (not text.strip() and "空白" not in labels)
         or (len(text.strip()) < 25 and any(r.get_area() > 0.64 * total for r in images))
     ):
         route = "page"
-    elif regions:
+    elif regions or local:
         route = "region"
     return PageAnalysis(
         labels,

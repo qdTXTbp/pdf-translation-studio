@@ -193,12 +193,28 @@ def norm(s):
     return "".join(s.split()).casefold()
 
 
+def display_equation(s):
+    """A standalone relation. Do not classify prose containing a relation as math."""
+    s = s.strip()
+    if not re.match(r"^[A-Za-zΑ-ω][\w]{0,16}\s*=\s*\S", s):
+        return False
+    if CJK.search(s) or re.search(
+        r"[,;:]|\b(?:and|or|for|in|to|is|was|with|of|at|where|the|respectively)\b", s, re.I
+    ):
+        return False
+    right = s.split("=", 1)[1]
+    return bool(
+        re.fullmatch(r"[\wσπΩ²³⁻⁺±\s().*/+^=−–\-·×√∑]+", right)
+        and (len(re.findall(r"[+×*/−–\-^]", right)) >= 2 or not re.search(r"[A-Za-z]{3,}", right))
+    )
+
+
 def mostly_formula(s):
     if not s.strip():
         return True
     if CJK.search(s) or s.strip().upper() in SHORT_WORDS:
         return False
-    if is_chemical(s):
+    if is_chemical(s) or display_equation(s):
         return True
     # Prose next to a formula (e.g. "Condition x >= 0") still needs translation.
     remainder = re.sub(CHEM, lambda m: "" if is_chemical(m[0]) else m[0], s)

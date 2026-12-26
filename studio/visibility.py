@@ -43,10 +43,13 @@ def measure(pages, blocks, mapping, errors, target):
         if pages[p].get("skip") or b.get("skip") or b.get("confirmed") and b["text"] == b["src"]:
             continue
         suspect = b.get("preserve") and b["kind"] == "figure" and pages[p].get("scan") and prose(b["src"])
-        if b.get("preserve") and not suspect:
+        suspended = b.get("source_unverified") and not b.get("confirmed")
+        if b.get("preserve") and not suspect and not suspended:
             continue
         methods = {span["method"] for span in mapping[key]}
-        if suspect:
+        if suspended:
+            reason = "来源文字未核实，原样保留"
+        elif suspect:
             reason = "正文疑似被当作插图"
         elif not b["text"] or b.get("error"):
             reason = "没有译文"

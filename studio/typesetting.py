@@ -97,7 +97,7 @@ def _wrap(text, width, size):
     return lines or [""]
 
 
-def _regions(b, blocks, meta, strict):
+def _regions(b, blocks, meta, strict, rectangles=None):
     """Allow growth only into empty space within a column or a table cell."""
     r = fitz.Rect(b["rect"])
     origin = fitz.Rect(0, 0, meta["w"], meta["h"])
@@ -120,12 +120,14 @@ def _regions(b, blocks, meta, strict):
     r &= origin
     if r.is_empty:
         return
-    other = [fitz.Rect(v["rect"]) for v in blocks if v["id"] != b["id"]]
+    rectangles = rectangles or {v["id"]: fitz.Rect(v["rect"]) for v in blocks}
+    other = [box for key, box in rectangles.items() if key != b["id"]]
+    other += [fitz.Rect(v) for v in meta.get("strokes", [])]
     other += [fitz.Rect(v) for v in meta.get("images", []) if coverage(r, v) < 0.5]
     if any(coverage(r, p) > 0.14 or coverage(p, r) > 0.16 for p in other):
         return
     yield r
-    if b.get("bound") or strict:
+    if b.get("bound") or b.get("inset") or strict:
         return
     right = meta["w"] - min(max(6, r.x0 * 0.09), 30)
     if b.get("column") == 1:
@@ -145,7 +147,7 @@ def _regions(b, blocks, meta, strict):
         yield room
 
 
-def make_plan(b, blocks, meta, strict, occupied):
+def make_plan(b, blocks, meta, strict, occupied, rectangles=None):
     if b.get("rotated"):
         return None
     text = b.get("text", "")
@@ -171,8 +173,9 @@ def make_plan(b, blocks, meta, strict, occupied):
                 start = pitch * (0.94 if heading else 0.80)
             elif center:
                 start = max(start, min(pitch * 0.83, 12))
-    floor = min(start, max(6.8, start * (0.90 if strict else 0.71)))
-    boxes = list(_regions(b, blocks, meta, strict))
+    start = max(6.8, start)
+    floor = max(6.8, start * (0.90 if strict else 0.71))
+    boxes = list(_regions(b, blocks, meta, strict, rectangles))
     size = start
     while size > floor - 0.01:
         for box in boxes:
@@ -206,7 +209,7 @@ def make_plan(b, blocks, meta, strict, occupied):
                 if center and width < r.width:
                     x = r.x0 + (r.width - width) / 2
                 bounds = fitz.Rect(x, y, x + width, y + needed)
-                if any((bounds & v).get_area() > 0.75 for v in occupied):
+                if any(_overlap(bounds, v) > 0.75 for v in occupied):
                     continue
                 return dict(
                     rect=boxlist(bounds),
@@ -234,16 +237,67 @@ def draw(writer, lines, x, y, size, step, centered=False):
             writer.append((left, y + row * step + size * 0.84), text, font=face(), fontsize=size)
 
 
-def note(page, box, text, why):
-    if not text.strip():
+def _overlap(a, b):
+    return max(0, min(a.x1, b.x1) - max(a.x0, b.x0)) * max(0, min(a.y1, b.y1) - max(a.y0, b.y0))
+
+
+def _margin_notes(page, notes, forbidden):
+    """Find empty slots on the actual paper, protecting existing text and diagrams."""
+    if not notes:
         return
-    r = fitz.Rect(box)
-    p = fitz.Point(
-        max(0, min(page.cropbox.width - 19, r.x1 + 1)), max(0, min(page.cropbox.height - 19, r.y0))
-    )
-    a = page.add_text_annot(p, text, icon="Comment")
-    a.set_info(title="PDF 翻译工作台", subject=why)
-    a.update()
+    import numpy as np
+
+    w, h = page.rect.width, page.rect.height
+    scale = min(1.0, 2000 / max(w, h))
+    pix = page.get_pixmap(matrix=fitz.Matrix(scale, scale), colorspace=fitz.csGRAY, annots=False)
+    paper = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width)
+    bins = {}
+
+    def occupy(box):
+        for band in range(int(box.y0 // 20), int(box.y1 // 20) + 1):
+            bins.setdefault(band, []).append(box)
+
+    for box in forbidden:
+        occupy(box)
+    for a in page.annots():
+        if a.type[0] != fitz.PDF_ANNOT_REDACT:
+            occupy(a.rect)
+    # An annotation is a separate comment. The source rectangle remains the
+    # navigation target, even if the icon has to go to an adjacent margin.
+    for block, entry in notes:
+        r = fitz.Rect(block["rect"])
+        left, right = 3.0, max(0, w - 21)
+        sides = (left, right) if r.x0 + r.x1 <= w else (right, left)
+        cy = max(0, min(h - 21, r.y0))
+        best = None
+        for d in range(0, min(520, int(h / 20) + 2)):
+            if best and best[0] == 0:
+                break
+            for x in sides:
+                for y in [cy] if d == 0 else [cy + 20 * d, cy - 20 * d]:
+                    if y < 0 or y + 18 > h:
+                        continue
+                    slot = fitz.Rect(x, y, x + 18, y + 18)
+                    hit = sum(
+                        _overlap(slot, b)
+                        for k in range(int(slot.y0 // 20), int(slot.y1 // 20) + 1)
+                        for b in bins.get(k, ())
+                    )
+                    sample = paper[
+                        int(scale * y) : int(scale * (y + 18)), int(scale * x) : int(scale * (x + 18))
+                    ]
+                    rank = hit + np.count_nonzero(sample < 200)
+                    if best is None or rank < best[0]:
+                        best = (rank, slot)
+        rank, slot = best or (1, fitz.Rect(0, 0, 18, 18))
+        a = page.add_text_annot(slot.tl, block["text"], icon="Comment")
+        a.set_info(title="PDF 翻译工作台", subject=f"{entry['reason']} · 原页位置 ({r.x0:.0f}, {r.y0:.0f})")
+        if rank > 0:
+            a.set_opacity(0.45)
+            entry["reason"] += "，页边批注位置需核对"
+        a.update()
+        entry["marker"] = boxlist(a.rect)
+        occupy(a.rect)
 
 
 def place_copy(dest, rect, source, index, clip=None):
@@ -277,13 +331,15 @@ def _replace(page, blocks, meta, strict):
     occupied = []
     protected = any(True for _ in page.annots(types=[fitz.PDF_ANNOT_REDACT]))
     plans = []
+    notes = []
+    rectangles = {v["id"]: fitz.Rect(v["rect"]) for v in blocks}
     for b in blocks:
         key = b["id"]
         base = {"page": page.number, "rect": b["rect"], "method": "source"}
         results[key] = [base]
         if not b.get("text") or b["src"] == b["text"]:
             continue
-        plan = None if protected else make_plan(b, blocks, meta, strict, occupied)
+        plan = None if protected else make_plan(b, blocks, meta, strict, occupied, rectangles)
         danger = False
         covers = []
         for line in b["lines"]:
@@ -295,19 +351,28 @@ def _replace(page, blocks, meta, strict):
                 -min(0.45, rect.width / 5),
                 -rect.height * 0.25,
             )
-            if any((cut & fitz.Rect(v["rect"])).get_area() > 0.6 for v in blocks if v["id"] != key):
+            if any(_overlap(cut, box) > 0.6 for k, box in rectangles.items() if k != key):
                 danger = True
             covers.append((cut, rect))
         if not plan or danger:
             why = "原页含待处理密文标记" if protected else "区域重叠" if danger else "原区域容纳不下译文"
             base.update(method="note", reason=why)
-            note(page, b["rect"], b["text"], why)
+            notes.append((b, base))
             continue
         for cut, rect in covers:
             page.add_redact_annot(cut, fill=False, cross_out=False)
         plans.append((b, plan, covers))
         occupied.append(fitz.Rect(plan["rect"]))
-        base.update(method="replace", rect=plan["rect"], size=plan["size"], adjust=plan["adjust"])
+        base.update(
+            method="replace",
+            rect=plan["rect"],
+            source_rect=b["rect"],
+            size=plan["size"],
+            adjust=plan["adjust"],
+        )
+    if notes:
+        forbidden = list(rectangles.values()) + occupied + [fitz.Rect(r) for r in meta.get("images", [])]
+        _margin_notes(page, notes, forbidden)
     if not plans:
         return results
     # Redaction removes links which touch a changed span. Restore the original targets.

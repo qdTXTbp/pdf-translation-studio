@@ -54,7 +54,11 @@ def _spread(src, right, origins, mapping, stop, emit):
         right_shifts.append(_place(sheet, right, n, a.width, (h - b.height) / 2))
         transform = right[n].rotation_matrix * right_shifts[-1]
         for key, span in by_page[n]:
-            locations[key].append({**span, "rect": boxlist(fitz.Rect(span["rect"]) * transform)})
+            mapped = dict(span)
+            for attr in ("rect", "source_rect", "marker"):
+                if attr in span:
+                    mapped[attr] = boxlist(fitz.Rect(span[attr]) * transform)
+            locations[key].append(mapped)
     spread_navigation(src, paired, origins, left_shifts, stop)
     spread_navigation(right, paired, range(len(right)), right_shifts, stop)
     transfer_toc(src, paired, origins)
@@ -113,6 +117,14 @@ def _check(path, origins, mapping, blocks, stop, emit):
                     if visible is not None and not any(rect.intersects(box) for box in visible):
                         problems.append([key, "输出区域仅有不可见文字层"])
                     extracted[key].append(_normal(tp.extractTextbox(area)))
+                    if span["method"] == "replace" and not b.get("ocr"):
+                        source_text = _normal(b["src"])
+                        if len(source_text) >= 14 and source_text not in _normal(b["text"]):
+                            # This area is in sheet coordinates, so the left-hand original
+                            # of a bilingual spread cannot trigger a false residual hit.
+                            src_box = fitz.Rect(span.get("source_rect", span["rect"]))
+                            if source_text in _normal(tp.extractTextbox((src_box | rect) + (-1, -1, 1, 1))):
+                                problems.append([key, "译区仍有原文，需核对重影"])
         for key, pieces in extracted.items():
             text = _normal(blocks[key]["text"])
             if text not in "".join(pieces):

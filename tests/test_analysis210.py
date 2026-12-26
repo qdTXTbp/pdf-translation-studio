@@ -104,3 +104,84 @@ def test_repeated_boxes_do_not_overstate_source_coverage():
     witnesses = [[0, 0, 100, 10], [0, 80, 250, 90]]
     lines = [[0, 0, 20, 10]] * 10 + [[0, 77, 220, 95]]
     assert analysis.uncovered(witnesses, [{"lines": lines}]) == [witnesses[0]]
+
+
+def test_sparse_bad_font_isolated_from_reliable_page(tmp_path, monkeypatch):
+    path = tmp_path / "mixed-encoding.pdf"
+    font = Path("C:/Windows/Fonts/arial.ttf")
+    if not font.exists():
+        font = tmp_path / "test.ttf"
+        font.write_bytes(fitz.Font("notos").buffer)
+    with fitz.open() as d:
+        p = d.new_page()
+        for i in range(6):
+            p.insert_text(
+                (40, 55 + 22 * i), "The specimens were examined repeatedly using optical microscopy."
+            )
+        p.insert_text((40, 244), "Sample ABC", fontfile=str(font), fontname="NoMap")
+        d.xref_set_key(p.get_fonts()[-1][0], "ToUnicode", "null")
+        d.save(path)
+    check = worker.inspect_files([str(path)])[0]
+    assert check["risks"][0]["route"] == "region"
+
+    def detect(page, clip):
+        assert clip[1] > 200
+        return [dict(src="Sample ABC", rect=clip, confidence=0.99, size=11, ocr=True)]
+
+    monkeypatch.setattr(documents, "_ocr", detect)
+    rec = documents.parse(path)
+    assert rec["pages"][0]["partial_ocr"]
+    assert sum(b["ocr"] for b in rec["blocks"]) == 1
+    assert all(not b["preserve"] for b in rec["blocks"] if "microscopy" in b["src"])
+    disabled = documents.parse(path, "off")
+    assert disabled["blocks"][-1]["preserve"] and disabled["blocks"][-1]["source_unverified"]
+    assert all(not b["preserve"] for b in disabled["blocks"] if "microscopy" in b["src"])
+
+
+def test_disconnected_overbars_do_not_form_a_giant_illustration():
+    with fitz.open() as doc:
+        page = doc.new_page()
+        shape = page.new_shape()
+        for x, y in ((280, 140), (150, 240), (280, 408)):
+            shape.draw_line((x, y), (x + 5, y))
+        shape.finish(width=0.5, closePath=False)
+        shape.commit()
+        page.insert_text((160, 310), "This sentence is body text.", fontsize=9)
+        page.insert_text((125, 450), "Ltest = Lmechanical+Lwring+Lplaten phase-Lblock phase .", fontsize=6)
+        blocks, page_data = documents.extract(page, "off")
+        assert page_data["images"] == []
+        assert len(page_data["strokes"]) == 3
+        assert not blocks[0]["preserve"]
+        assert blocks[1]["kind"] == "formula" and blocks[1]["preserve"]
+
+
+def test_inset_requires_language_instead_of_axis_ticks():
+    def rows(labels):
+        return [dict(src=label, rect=[45, 20 + i * 22, 250, 38 + i * 22]) for i, label in enumerate(labels)]
+
+    assert not documents._prose_inset(
+        rows(["Standard uncertainty", "1.5", "0.9", "0.3", "Nominal Length (inches)"])
+    )
+    assert documents._prose_inset(
+        rows(["Scanned page", "The sample was collected in May.", "The total length is 125 mm."])
+    )
+
+
+def test_comment_slots_do_not_cover_print_or_collide():
+    from studio.typesetting import replace
+
+    with fitz.open() as doc:
+        page = doc.new_page()
+        page.insert_text((70, 100), "Measurement")
+        page.insert_text((240, 100), "Different text")
+        page.add_text_annot((3, 90), "Previous")
+        blocks, meta = documents.extract(page, "off")
+        for b in blocks:
+            b.update(text="超长译文" * 60)
+        mapping = replace(page, blocks, meta, True)
+        assert len(mapping) == 2
+        assert all(v[0]["method"] == "note" for v in mapping.values())
+        markers = [a.rect for a in page.annots()]
+        assert len(markers) == 3
+        assert all(not r.intersects(fitz.Rect(b["rect"])) for r in markers for b in blocks)
+        assert all(not r.intersects(other) for i, r in enumerate(markers) for other in markers[i + 1 :])

@@ -48,7 +48,8 @@ def inspect(path, original, metadata, blocks, origins, mapping, paired, stop):
                 and all(span["method"] in ("source", "note", "replace") for _, span in locations[i])
             )
             row["aligned"] = aligned
-            protected = [(None, r) for r in meta.get("images", [])]
+            protected = [(None, r) for r in meta.get("images", []) + meta.get("strokes", [])]
+            authorized = []
             for key, span in locations[i]:
                 block = blocks[key]
                 box = fitz.Rect(span["rect"]) * page.rotation_matrix
@@ -76,6 +77,10 @@ def inspect(path, original, metadata, blocks, origins, mapping, paired, stop):
                     inner = fitz.Rect(span["rect"])
                     if paired:
                         inner = (inner - (offset, 0, offset, 0)) * source.derotation_matrix
+                    if block.get("inset"):
+                        if not (fitz.Rect(block["inset"]) + (-1, -1, 1, 1)).contains(inner):
+                            flag("译文超出扫描片段边界")
+                        authorized.extend([*block["lines"], list(inner)])
                     if block.get("bound") and not (fitz.Rect(block["bound"]) + (-1, -1, 1, 1)).contains(
                         inner
                     ):
@@ -95,6 +100,18 @@ def inspect(path, original, metadata, blocks, origins, mapping, paired, stop):
                         continue
                     before = crop(ref, box, scale)
                     after = crop(image, box + (offset, 0, offset, 0), scale)
+                    if key is None and authorized:
+                        # Compare every pixel outside the specific OCR lines and
+                        # their approved replacement. Keep neighbouring labels guarded.
+                        before, after = before.copy(), after.copy()
+                        for rect in authorized:
+                            clip = (fitz.Rect(rect) * source.rotation_matrix) & box
+                            if clip.is_empty:
+                                continue
+                            x, y, u, v = (round(z * scale) for z in clip)
+                            x0, y0 = max(0, round(box.x0 * scale)), max(0, round(box.y0 * scale))
+                            for part in (before, after):
+                                part[max(0, y - y0 - 1) : v - y0 + 1, max(0, x - x0 - 1) : u - x0 + 1] = 255
                     if before.size < 12 or after.size < 12:
                         continue
                     checked += 1
