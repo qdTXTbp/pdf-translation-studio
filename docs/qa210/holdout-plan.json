@@ -1,0 +1,36 @@
+{
+  "code": "5fcec4a3609bc222107bda7bdc6dfbbb97414268",
+  "seed": 2101226,
+  "candidate_order": [
+    "ejm-36-641-2024",
+    "ejm-36-687-2024",
+    "ejm-36-863-2024",
+    "ejm-36-123-2024",
+    "ejm-36-311-2024",
+    "ejm-36-1011-2024",
+    "ejm-36-279-2024",
+    "ejm-36-657-2024",
+    "ejm-36-417-2024",
+    "ejm-36-1005-2024",
+    "ejm-36-623-2024",
+    "ejm-36-581-2024",
+    "ejm-36-301-2024",
+    "ejm-36-11-2024",
+    "ejm-36-153-2024",
+    "ejm-36-433-2024",
+    "ejm-36-813-2024",
+    "ejm-36-709-2024",
+    "ejm-36-1-2024",
+    "ejm-36-615-2024",
+    "ejm-36-87-2024",
+    "ejm-36-879-2024",
+    "ejm-36-411-2024",
+    "ejm-36-381-2024"
+  ],
+  "target": "First ten accessible full-length papers with a CC BY 4.0 notice. Native layer only. Not a translation or OCR score.",
+  "excluded": [
+    873
+  ],
+  "minimum_pages": 5,
+  "index": "https://ejm.copernicus.org/articles/36/"
+}
