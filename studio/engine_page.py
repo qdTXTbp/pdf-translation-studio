@@ -181,7 +181,11 @@ class EnginePage(QWidget):
         self.use_btn = button("用于翻译", self.select)
         self.test = button("试译", self.try_it, "flat", "play")
         self.more = ib("more", "更多资源操作", self.actions)
-        body.addLayout(row(self.more, self.test, None, self.use_btn, self.obtain_btn, gap=6))
+        self.compare_btn = button("测速", self.compare, "flat")
+        self.compare_btn.setToolTip("用同一模型和四项固定材料比较已安装的 CUDA、Vulkan 和 CPU")
+        body.addLayout(
+            row(self.more, self.test, self.compare_btn, None, self.use_btn, self.obtain_btn, gap=6)
+        )
         ext = QWidget()
         self.views.addTab(ext, "API 与外部服务")
         form = box(ext, pad=16, gap=12)
@@ -320,6 +324,7 @@ class EnginePage(QWidget):
             else "  更新或修复"
         )
         self.test.setEnabled(bool(ready and not runtime))
+        self.compare_btn.setVisible(bool(ready and key.startswith("hy-")))
         self.use_btn.setText("设为运行程序" if runtime else "用于翻译")
         self.use_btn.setEnabled(ready and not (spec and spec.kind == "library"))
         self.use_btn.setProperty("tone", "primary" if ready else "")
@@ -340,11 +345,18 @@ class EnginePage(QWidget):
 
     def stop_component(self):
         process = self.host.queue.active
-        if process and process.data.get("op") in ("download", "install", "verify", "register", "inference"):
+        if process and process.data.get("op") in (
+            "download",
+            "install",
+            "verify",
+            "register",
+            "inference",
+            "compare",
+        ):
             self.host.queue.cancel()
 
     def on_progress(self, data, evt):
-        if data["op"] not in ("download", "install", "verify", "register", "inference"):
+        if data["op"] not in ("download", "install", "verify", "register", "inference", "compare"):
             return
         self.work.show()
         self.halt.setText("暂停" if data["op"] == "download" else "停止")
@@ -355,11 +367,13 @@ class EnginePage(QWidget):
         self.feedback.setText(evt["label"])
 
     def finished(self, data, reply):
-        if data["op"] not in ("download", "install", "verify", "register", "inference"):
+        if data["op"] not in ("download", "install", "verify", "register", "inference", "compare"):
             return
         self.work.hide()
         if reply["ok"]:
-            if data["op"] == "inference":
+            if data["op"] == "compare":
+                message = reply["data"]["summary"] + "。点击该模型的「测速」查看明细或采用建议。"
+            elif data["op"] == "inference":
                 r = reply["data"]
                 message = "试译完成    " + r["src"] + "    →    " + r["answer"][:260]
             else:
@@ -473,6 +487,73 @@ class EnginePage(QWidget):
         self.host.prefs.update(engine=key, profile="custom")
         self.host.persist()
         self.host.go("home")
+
+    def compare(self):
+        from .trial import RUNTIMES, history
+
+        key = self.key()
+        if not key or not key.startswith("hy-"):
+            return
+        prefs = settings.snapshot(dict(self.host.prefs, engine=key))
+        result = history(prefs)
+        d = Dialog(self, "本机测速 · " + CATALOG[key].name, 710, 680)
+        lay = d.layout_box
+        lay.addWidget(
+            label(
+                "按相同配置逐个载入已安装的运行程序，串行试译摘要、公式、术语、表格四个英译中例句。仅用内置样本，不下载、不读取文献，可随时停止。",
+                "sub",
+                True,
+            )
+        )
+        best = result.get("best")
+        if result:
+            import time
+
+            lay.addWidget(label(result["summary"], "h2", True))
+            when = time.strftime("%Y-%m-%d %H:%M", time.localtime(result["stamp"]))
+            lay.addWidget(
+                label(
+                    f"{when}  ·  加载含文件验证，试译时长另计。速度建议仅比较本轮无自动提示的结果，不能代替人工审校。",
+                    "sub",
+                    True,
+                )
+            )
+            for item in result["rows"]:
+                panel, form = frame("inset", pad=14, gap=6)
+                form.addWidget(label(item["label"], "smalltitle"))
+                if item.get("error"):
+                    form.addWidget(label(item["error"], "warning", True))
+                else:
+                    form.addWidget(
+                        label(
+                            f"加载 {item['load']:.2f} 秒    试译 {item['seconds']:.2f} 秒    提示 {item['flags']} / 4 项",
+                            "brand",
+                            True,
+                        )
+                    )
+                    form.addWidget(label(item["device"], "sub", True))
+                    for sample in item["items"]:
+                        form.addWidget(label(sample["task"] + "  ·  " + sample["source"], "sub", True))
+                        form.addWidget(label(sample["answer"], "", True))
+                        if sample["flags"]:
+                            form.addWidget(label("、".join(sample["flags"]), "warning", True))
+                lay.addWidget(panel)
+        lay.addStretch()
+
+        def use():
+            self.runtime.choose(best)
+            d.accept()
+            self.host.toast("已选择 " + RUNTIMES[best] + "。模型和量化版本未更改。")
+
+        def run():
+            d.accept()
+            self.submit(dict(op="compare", settings=prefs))
+
+        extra = (
+            button("采用 " + RUNTIMES[best], use) if best in RUNTIMES and status(best) == "已安装" else None
+        )
+        d.actions("重新测速" if result else "开始测速", run, extra, cancel="关闭")
+        d.exec()
 
     def try_it(self):
         key = self.key()

@@ -123,3 +123,59 @@ def test_no_acceptance_of_partial_generations(reason, truncated, monkeypatch):
         with pytest.raises(ValueError, match="长度限制|未完成"):
             engine.translate("The measurements were compared.")
         assert engine.calls == 1
+
+
+def test_profile_does_not_leak_into_local_benchmarks(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from studio import trial
+
+    opts = dict(
+        engine="hy-3-7", runtime="llama-vulkan", gpu_layers=99, source="auto", target="de", cpu_fallback=True
+    )
+    seen = []
+
+    class Local:
+        tokens = calls = 0
+
+        def __init__(self, prefs, emit, stop):
+            assert (
+                prefs["strict_offline"]
+                and prefs["source"] == "en"
+                and prefs["target"] == "zh"
+                and not prefs["cpu_fallback"]
+            )
+            self.server = SimpleNamespace(label=prefs["runtime"])
+            seen.append(self.server.label)
+            if self.server.label == "llama-cuda":
+                raise ValueError("不可用")
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def translate(self, src, terms, context=""):
+            self.calls += 1
+            if self.server.label == "llama-cpu":
+                return "数据 999"
+            return (
+                "比较了两种晶体的光学性质。结果与早先的观察相符。",
+                "结果显示 Fe²⁺ 在 25 °C 时未发生变化。",
+                "堇青石晶体透明。",
+                "压力",
+            )[self.calls - 1]
+
+    monkeypatch.setattr(trial, "Engine", Local)
+    monkeypatch.setattr(trial, "HOME", tmp_path)
+    monkeypatch.setattr(trial, "status", lambda key: "已安装")
+    result = trial.compare(opts, lambda *a: None, lambda: False)
+    assert seen == list(trial.RUNTIMES)
+    assert result["best"] == "llama-vulkan" and result["rows"][2]["flags"] == 4
+    assert opts["target"] == "de" and opts["cpu_fallback"]
+    assert trial.history(opts) == result and trial.history(dict(opts, gpu_layers=8)) == {}
+    with pytest.raises(InterruptedError):
+        trial.compare(opts, lambda *a: None, lambda: True)
+    with pytest.raises(ValueError):
+        trial.compare(dict(opts, engine="openai"), lambda *a: None, lambda: False)

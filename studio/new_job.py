@@ -298,8 +298,11 @@ class Fields(QFrame):
                 and status(self.prefs["runtime"]) != "已安装"
             ):
                 state = "还需安装对应的 llama.cpp 运行程序"
+            from .trial import brief
+
+            note = brief(self.prefs) if key.startswith("hy-") else ""
             self.engine_note.setText(
-                "本机离线运行，文档内容留在本机。"
+                "本机离线运行，文档内容留在本机。" + note
                 if state in ("已安装", "已登记")
                 else state + "  ·  可在引擎中心下载或从本地安装。"
             )
@@ -809,6 +812,15 @@ class Home(QWidget):
                         self.host.go("engines")
                         self.host.toast("请先安装 " + "、".join(missing) + "。已保留待译文档。", True)
                         return
+                reviewer = data.get("review_engine")
+                if reviewer and reviewer != key:
+                    required = [reviewer, data["runtime"]]
+                    if "llama-cuda" in required:
+                        required.append("cuda-libs")
+                    if any(k not in CATALOG or status(k) != "已安装" for k in required):
+                        raise ValueError(
+                            "所选本地复核模型或运行组件未安装。请先在引擎中心安装，或在设置中关闭高风险段复核。"
+                        )
                 items.append((rec["path"], data))
         except ValueError as exc:
             warn(self, exc)

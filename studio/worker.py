@@ -224,26 +224,22 @@ def execute(data, emit, stop):
         from .engines import model_list
 
         return model_list(data["endpoint"])
+    if op == "compare":
+        from .trial import compare
+
+        return compare(data["settings"], emit, stop)
     if op == "inference":
         from .engines import Engine
 
         with Engine(data["settings"], emit, stop) as e:
             sample = "样品厚度为 0.25 mm。" if e.target == "en" else "The sample thickness is 0.25 mm."
             if e.key not in ("openai", "ollama", "lmstudio", "deepseek") and e.target == "zh":
-                import time
+                from .trial import measure
 
-                t = time.monotonic()
-                items = [
-                    (sample, [], ""),
-                    ("The results show no change in Fe²⁺ at 25 °C.", [], ""),
-                    ("Cordierite crystals are transparent.", [("Cordierite", "堇青石")], ""),
-                    ("Pressure", [], "Specimen A | kPa"),
-                ]
-                answers = [e.translate(text, terms, context=context) for text, terms, context in items]
+                r = measure(e, emit, stop)
                 return dict(
-                    src=f"四项实测 · {time.monotonic() - t:.1f} 秒 · "
-                    + (e.server.label if e.server else "CPU"),
-                    answer=" / ".join(answers),
+                    src=f"四项实测 · {r['seconds']:.1f} 秒 · {r['flags']} 项提示 · {r['device']}",
+                    answer=" / ".join(item["answer"] for item in r["items"]),
                     calls=e.calls,
                     tokens=e.tokens,
                 )
