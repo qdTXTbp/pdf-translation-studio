@@ -146,7 +146,10 @@ def main():
     p.add_argument("--profiles", nargs="+", choices=PROFILES, default=["argos", "small", "large"])
     p.add_argument("--trials", type=int, default=3)
     p.add_argument("--result", type=Path, default=Path(".scratch/local-engines.json"))
+    p.add_argument("--allow-load", action="store_true", help="Allow running real local model benchmarks")
     args = p.parse_args()
+    if not args.allow_load:
+        p.error("This benchmark runs real models. Use --allow-load only on an idle test computer.")
     if not os.getenv("PTS_HOME") or not 1 <= args.trials <= 20:
         p.error("Use an isolated PTS_HOME and 1-20 trials")
     store.initialize()

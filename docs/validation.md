@@ -57,7 +57,7 @@
 
 ```powershell
 $env:PTS_HOME = 'D:\StudioQA'
-.\.venv-build\Scripts\python.exe -X utf8 tools/benchmark_engines.py --profiles argos small large small-cpu --trials 3
+.\.venv-build\Scripts\python.exe -X utf8 tools/benchmark_engines.py --allow-load --profiles argos small large small-cpu --trials 3
 ```
 
 ## 使用边界

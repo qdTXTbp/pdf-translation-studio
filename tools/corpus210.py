@@ -296,7 +296,7 @@ if __name__ == "__main__":
         help="Permit a sustained local model benchmark on a dedicated machine",
     )
     args = parser.parse_args()
-    if not args.allow_load:
+    if args.translate and not args.allow_load:
         parser.error("This run loads translation models. Use --allow-load only on an idle test computer.")
     if (
         not __debug__
