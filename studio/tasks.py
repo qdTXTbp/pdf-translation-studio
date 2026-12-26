@@ -113,6 +113,9 @@ class Process(QObject):
         self.deleteLater()
 
 
+COMPUTE = {"translate", "retry", "read", "structure", "export", "inference", "compare"}
+
+
 class Queue(QObject):
     changed = Signal()
     progress = Signal(dict, dict)
@@ -196,6 +199,8 @@ class Queue(QObject):
     def _complete(self, data, result):
         self.active = None
         self.last_progress = {}
+        if result.get("pressure"):
+            self.pause_compute()
         self.completed.emit(data, result)
         self.changed.emit()
         QTimer.singleShot(0, self, self.advance)
@@ -207,6 +212,25 @@ class Queue(QObject):
         elif key and self.busy(key):
             self.waiting = deque(d for d in self.waiting if d.get("job") != key)
             store.set_state(key, "已暂停", "尚未开始，可继续")
+        self.changed.emit()
+
+    def computing(self):
+        return bool(
+            (self.active and self.active.data["op"] in COMPUTE)
+            or any(d["op"] in COMPUTE for d in self.waiting)
+        )
+
+    def pause_compute(self):
+        """Pause all document work, without interrupting unrelated maintenance."""
+        queued = [d for d in self.waiting if d["op"] in COMPUTE]
+        self.waiting = deque(d for d in self.waiting if d["op"] not in COMPUTE)
+        if self.active and self.active.data["op"] in COMPUTE:
+            self.cancel(self.active.data.get("job"))
+        for item in queued:
+            if key := item.get("job"):
+                store.set_state(key, "已暂停", "尚未开始，可继续")
+            else:
+                self.completed.emit(item, dict(ok=False, canceled=True, message="已取消排队的试译或测速。"))
         self.changed.emit()
 
     def promote(self, key):

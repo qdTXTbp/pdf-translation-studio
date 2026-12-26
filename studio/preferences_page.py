@@ -6,7 +6,7 @@ import json
 
 from PySide6.QtWidgets import QCheckBox, QFileDialog, QPlainTextEdit, QWidget
 
-from . import VERSION, migration, settings
+from . import VERSION, migration, performance, settings
 from .paths import HOME, PRIVATE, save
 from .ui import (
     Combo,
@@ -99,6 +99,18 @@ class Preferences(QWidget):
         body = QWidget()
         lay = box(body, pad=(27, 24, 27, 25), gap=15)
         lay.addWidget(label("偏好设置", "h1"))
+        resources, rl = frame(pad=20, gap=10)
+        self.resource_note = label("", "sub", True)
+        mode = Combo(performance.MODES, self.p["performance"], "资源占用")
+        mode.setMinimumWidth(205)
+        self.options = {"performance": mode}
+        self.option_labels = {}
+        rl.addLayout(row(label("资源占用", "h2"), None, mode))
+        rl.addWidget(self.resource_note)
+        rl.addWidget(
+            label("新任务和继续时生效。按 Ctrl+Shift+P 暂停翻译。外部服务需单独限制资源占用。", "sub", True)
+        )
+        lay.addWidget(resources)
         skin, sl = frame(pad=20, gap=10)
         sl.addWidget(label("外观与阅读", "h2"))
         self.theme = Combo(
@@ -151,7 +163,6 @@ class Preferences(QWidget):
         )
         self.strict.toggled.connect(self.save)
         self.limit.valueChanged.connect(self.save)
-        self.options = {}
         for name, title, items in [
             (
                 "gpu_index",
@@ -176,8 +187,13 @@ class Preferences(QWidget):
         ]:
             control = Combo(items, self.p[name], title)
             self.options[name] = control
-            tl.addLayout(row(label(title, "smalltitle"), None, control))
+            control.setMinimumWidth(205)
+            self.option_labels[name] = label(title, "smalltitle")
+            self.option_labels[name].setBuddy(control)
+            tl.addLayout(row(self.option_labels[name], None, control))
             control.currentIndexChanged.connect(self.save)
+        mode.currentIndexChanged.connect(self.save)
+        self.resource_state()
         tl.addWidget(
             label("并发和较长上下文将增加显存使用。启用复核需安装所选模型，仅生成本地对照意见。", "sub", True)
         )
@@ -317,7 +333,17 @@ class Preferences(QWidget):
         self.save()
         self.host.apply_theme()
 
+    def resource_state(self):
+        mode = self.options["performance"].value()
+        self.resource_note.setText(performance.NOTES[mode])
+        for key in ("gpu_index", "gpu_layers", "cpu_fallback", "parallel"):
+            applicable = mode == "full" if key == "parallel" else mode != "quiet"
+            self.options[key].setEnabled(applicable)
+            self.options[key].setVisible(applicable)
+            self.option_labels[key].setVisible(applicable)
+
     def save(self, *args):
+        self.resource_state()
         self.p.update({name: widget.value() for name, widget in self.options.items()})
         self.p.update(
             strict_offline=self.strict.isChecked(),

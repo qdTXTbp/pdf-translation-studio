@@ -15,6 +15,7 @@ from .audit import inspect
 from .documents import boxlist
 from .flow import paginate, transfer_toc
 from .paths import digest, save
+from .performance import trim_pdf
 from .quality import needs_review
 from .typesetting import note_text, place_copy, replace
 from .visibility import measure
@@ -88,6 +89,7 @@ def _check(path, origins, mapping, blocks, stop, emit):
             emit(i, len(pdf), "回读检查")
             scale = min(0.14, 1800 / max(page.rect.width, page.rect.height, 1))
             page.get_pixmap(matrix=fitz.Matrix(scale, scale), annots=False)
+            trim_pdf(fitz, page.number)
             tp = page.get_textpage()
             # Text extraction also returns invisible OCR. Check paint opacity on
             # pages that carry such a layer so it cannot stand in for a translation.
@@ -215,6 +217,7 @@ def render(
         fixed_map = {}
         origins = list(range(len(src)))
         for i, page in enumerate(fixed):
+            trim_pdf(fitz, i)
             if stop():
                 raise InterruptedError()
             emit(i, len(src), "原版试排")
@@ -280,6 +283,7 @@ def render(
                 raise InterruptedError()
             path = tmp / (name + ".pdf")
             emit(num, 2, "写出单语 PDF" if name == "mono" else "写出双语 PDF")
+            trim_pdf(fitz, release=True)
             _write(doc, path)
             issues = _check(path, seq, lookup, index, stop, emit)
             audit = inspect(

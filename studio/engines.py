@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from . import credentials
+from . import credentials, performance
 from .device import DeviceError
 from .inference import LocalServer, Pair
 from .quality import CHEM, TARGETS, is_chemical
@@ -192,7 +192,7 @@ def _recover(s, objects):
 
 class Engine(AbstractContextManager):
     def __init__(self, settings, emit=lambda *a: None, stop=lambda: False):
-        self.settings = settings
+        self.settings = performance.effective(settings)
         self.key = settings["engine"]
         self.source = settings.get("source", "auto")
         self.target = settings["target"]
@@ -213,7 +213,7 @@ class Engine(AbstractContextManager):
     def __enter__(self):
         try:
             if self.key.startswith("argos-"):
-                self.pair = Pair(self.key, self.source, self.target, self.emit, self.stop)
+                self.pair = Pair(self.key, self.source, self.target, self.emit, self.stop, self.settings)
                 return self
             if self.key in PROVIDERS:
                 if offline(self.settings):
@@ -249,7 +249,9 @@ class Engine(AbstractContextManager):
                 self.auth = self.server.auth
                 self.model = "studio"
             self.client = httpx.Client(
-                timeout=httpx.Timeout(120, connect=12),
+                timeout=httpx.Timeout(
+                    600 if self.server and self.settings["performance"] == "quiet" else 120, connect=12
+                ),
                 headers=_headers(self.auth),
                 trust_env=urlsplit(self.url).hostname not in LOCAL_HOSTS,
             )

@@ -155,7 +155,14 @@ def main():
         "--runtime", choices=["llama-cpu", "llama-vulkan", "llama-cuda"], default="llama-vulkan"
     )
     parser.add_argument("--parallel", choices=(1, 2), type=int, default=1)
+    parser.add_argument(
+        "--allow-load",
+        action="store_true",
+        help="Permit a sustained local model benchmark on a dedicated machine",
+    )
     args = parser.parse_args()
+    if not args.allow_load:
+        parser.error("This run loads translation models. Use --allow-load only on an idle test computer.")
     if not os.environ.get("PTS_HOME") or not os.environ.get("PTS_PRIVATE_BASE") or not __debug__:
         raise SystemExit("Provide PTS_HOME (test only) and PTS_PRIVATE_BASE (read-only local resources)")
     if not HOME.is_relative_to(Path(__file__).resolve().parents[1] / ".scratch"):
@@ -181,6 +188,7 @@ def main():
             genre="学术论文",
             parallel=args.parallel,
             strict_offline=True,
+            performance="full",
             vocabulary="auto",
         )
         try:

@@ -209,6 +209,8 @@ def pretty(n):
 
 
 def hardware():
+    from .performance import current
+
     ram = free = 0
     gpu = ""
     vram = 0
@@ -220,6 +222,16 @@ def hardware():
         if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(memory)):
             ram = memory[2] + (memory[3] << 32)
             free = memory[4] + (memory[5] << 32)
+        if current().name == "quiet":
+            return dict(
+                ram=ram,
+                free=free,
+                gpu="",
+                vram=0,
+                disk=shutil.disk_usage(HOME).free,
+                cpu=platform.machine(),
+                recommend="argos-en-zh",
+            )
         try:
             cmd = ["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"]
             line = subprocess.check_output(
@@ -315,7 +327,7 @@ def verify(key, emit=lambda *a: None, stop=lambda: False):
             raise InterruptedError()
         emit(i, len(files), "验证 " + item.name)
         p = path / name
-        if not p.resolve().is_relative_to(path.resolve()) or not p.is_file() or digest(p) != info[1]:
+        if not p.resolve().is_relative_to(path.resolve()) or not p.is_file() or digest(p, stop) != info[1]:
             raise ValueError(item.name + " 校验失败，请在引擎中心修复。")
     if main_file(key, path).relative_to(path).as_posix() not in files:
         raise ValueError("资源清单不完整。")
@@ -362,7 +374,7 @@ def install(key, archive, emit=lambda *a: None, stop=lambda: False):
     item = CATALOG[key]
     archive = Path(archive)
     emit(0, 1, "检查文件大小和 SHA-256")
-    if archive.stat().st_size != item.size or digest(archive) != item.sha:
+    if archive.stat().st_size != item.size or digest(archive, stop) != item.sha:
         raise ValueError("文件长度或 SHA-256 不匹配，未启用此文件。请重新下载官方版本。")
     if stop():
         raise InterruptedError()
@@ -384,7 +396,7 @@ def install(key, archive, emit=lambda *a: None, stop=lambda: False):
             if "argos-" + data["from_code"] + "-" + data["to_code"] != key:
                 raise ValueError("语言包与语种不一致。")
         entries = {
-            p.relative_to(folder).as_posix(): [p.stat().st_size, digest(p)]
+            p.relative_to(folder).as_posix(): [p.stat().st_size, digest(p, stop)]
             for p in folder.rglob("*")
             if p.is_file()
         }
@@ -428,14 +440,14 @@ def external_models():
     return read(HOME / "models" / "external.json", {})
 
 
-def register(path):
+def register(path, stop=None):
     if PRIVATE:
         raise ValueError("请前往普通窗口管理模型。")
     path = Path(path).resolve()
     if path.suffix.lower() != ".gguf":
         raise ValueError("请选择 .gguf 模型文件。")
     check_gguf(path)
-    sha = digest(path)
+    sha = digest(path, stop)
     key = "external-" + sha
     models = external_models()
     models[key] = dict(name=path.stem, path=str(path), size=path.stat().st_size, sha=sha)

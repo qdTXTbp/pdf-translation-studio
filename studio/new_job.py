@@ -287,7 +287,7 @@ class Fields(QFrame):
             note = (
                 "文本将发给 " + p["endpoint"]
                 if remote({**p, "engine": key})
-                else "本机外部服务可能转发 · " + p["endpoint"]
+                else "本机外部服务可能转发，需单独限速 · " + p["endpoint"]
             )
             self.engine_note.setText(msg + "  ·  " + note)
         else:
@@ -298,9 +298,13 @@ class Fields(QFrame):
                 and status(self.prefs["runtime"]) != "已安装"
             ):
                 state = "还需安装对应的 llama.cpp 运行程序"
+            from . import performance
             from .trial import brief
 
-            note = brief(self.prefs) if key.startswith("hy-") else ""
+            mode = performance.current(self.prefs).name
+            note = performance.MODES[mode] + (" · 仅 CPU" if mode == "quiet" else "")
+            if key.startswith("hy-") and mode == "full":
+                note += " " + brief(self.prefs)
             self.engine_note.setText(
                 "本机离线运行，文档内容留在本机。" + note
                 if state in ("已安装", "已登记")

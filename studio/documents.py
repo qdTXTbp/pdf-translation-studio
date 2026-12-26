@@ -6,6 +6,7 @@ import re
 
 import pymupdf as fitz
 
+from . import performance
 from .analysis import FLAGS, analyze, math_font, recognize, uncovered, undecoded
 from .paths import fingerprint
 from .quality import display_equation, keep
@@ -53,13 +54,14 @@ def joined(parts):
 
 
 def _ocr(page, clip=None):
+    performance.require_memory(512)
     import numpy as np
 
     global _rapid
     if "_rapid" not in globals():
         from rapidocr_onnxruntime import RapidOCR
 
-        _rapid = RapidOCR(intra_op_num_threads=4, inter_op_num_threads=1)
+        _rapid = RapidOCR(intra_op_num_threads=performance.current().threads or 4, inter_op_num_threads=1)
     sc = min(2.6, 2500 / max(page.rect.width, page.rect.height))
     px = page.get_pixmap(
         matrix=fitz.Matrix(sc, sc),
@@ -68,14 +70,14 @@ def _ocr(page, clip=None):
         alpha=False,
         annots=False,
     )
-    data = np.frombuffer(px.samples, dtype=np.uint8).reshape(px.height, px.width, 3)[:, :, ::-1].copy()
+    data = np.frombuffer(px.samples_mv, dtype=np.uint8).reshape(px.height, px.width, 3)[:, :, ::-1].copy()
+    dx, dy = px.x, px.y
+    del px
     rows, _ = _rapid(data)
     lines = []
     for poly, txt, score in rows or []:
         xx, yy = zip(*poly)
-        rect = fitz.Rect(
-            (min(xx) + px.x) / sc, (min(yy) + px.y) / sc, (max(xx) + px.x) / sc, (max(yy) + px.y) / sc
-        )
+        rect = fitz.Rect((min(xx) + dx) / sc, (min(yy) + dy) / sc, (max(xx) + dx) / sc, (max(yy) + dy) / sc)
         rect = rect * page.derotation_matrix
         if not txt.strip():
             continue
@@ -90,6 +92,13 @@ def _ocr(page, clip=None):
             )
         )
     return lines
+
+
+def release_ocr():
+    """Do not keep the ONNX sessions resident when the translator starts."""
+    if performance.current().name == "quiet":
+        globals().pop("_rapid", None)
+        performance.trim_pdf(fitz, release=True)
 
 
 def _grid(page):
@@ -393,6 +402,8 @@ def extract(page, ocr_mode="auto", *, cache=None, refresh=False):
                 clip = boxlist((fitz.Rect(line["rect"]) + (-2, -1, 2, 1)) & fitz.Rect(0, 0, w, h))
                 try:
                     candidates = recognize(page, _ocr, ocr_mode, cache, clip, refresh)
+                except InterruptedError:
+                    raise
                 except (RuntimeError, ValueError, OSError, ImportError):
                     candidates = []
                 if (
@@ -438,6 +449,8 @@ def extract(page, ocr_mode="auto", *, cache=None, refresh=False):
                         protected_insets.append(boxlist(region))
                 if protected_insets:
                     warns.append(f"{len(protected_insets)} 处图内标签或未确认扫描内容已保留，可框选识别")
+            except InterruptedError:
+                raise
             except Exception as exc:
                 warns.append("混合图文识别未完成：" + type(exc).__name__)
     if ocr:
@@ -447,6 +460,8 @@ def extract(page, ocr_mode="auto", *, cache=None, refresh=False):
                 lines = scans.combine_layers(lines, detected) if layered and not unreadable else detected
             else:
                 warns.append("OCR 未识别出可编辑文字")
+        except InterruptedError:
+            raise
         except Exception as e:
             warns.append("OCR 不可用：" + type(e).__name__)
     elif need and image_rects and not unreadable:
@@ -667,6 +682,7 @@ def parse(path, ocr_mode="auto", emit=lambda *args: None, stop=lambda: False, *,
             b, meta = extract(page, ocr_mode if page.number in selected else "off", cache=cache)
             blocks.extend(b)
             pages.append(meta)
+            performance.trim_pdf(fitz, page.number)
         toc = doc.get_toc()
         title = doc.metadata.get("title") or ""
         match = re.search(

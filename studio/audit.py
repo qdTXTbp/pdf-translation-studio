@@ -5,6 +5,8 @@ from collections import defaultdict
 import numpy as np
 import pymupdf as fitz
 
+from .performance import trim_pdf
+
 
 def pixels(page, scale):
     pix = page.get_pixmap(matrix=fitz.Matrix(scale, scale), colorspace=fitz.csGRAY, annots=False)
@@ -24,6 +26,7 @@ def inspect(path, original, metadata, blocks, origins, mapping, paired, stop):
     audit = []
     with fitz.open(path) as doc:
         for i, page in enumerate(doc):
+            trim_pdf(fitz, i)
             if stop():
                 raise InterruptedError()
             p = origins[i]

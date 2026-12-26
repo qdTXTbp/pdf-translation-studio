@@ -105,6 +105,7 @@ def test_size(n, exe):
         vocabulary="manual",
         selected=[],
         strict_offline=True,
+        performance="full",
     )
     uid = store.create(src, opts)
     paused = run(uid, exe, True)
@@ -166,7 +167,14 @@ if __name__ == "__main__":
     parser.add_argument("result", type=Path)
     parser.add_argument("--exe", type=Path)
     parser.add_argument("--pages", nargs="+", type=int, default=[100, 300])
+    parser.add_argument(
+        "--allow-load",
+        action="store_true",
+        help="Permit a sustained local model benchmark on a dedicated machine",
+    )
     args = parser.parse_args()
+    if not args.allow_load:
+        parser.error("This run loads translation models. Use --allow-load only on an idle test computer.")
     if (
         not PRIVATE
         or not __debug__

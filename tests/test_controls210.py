@@ -131,7 +131,13 @@ def test_profile_does_not_leak_into_local_benchmarks(tmp_path, monkeypatch):
     from studio import trial
 
     opts = dict(
-        engine="hy-3-7", runtime="llama-vulkan", gpu_layers=99, source="auto", target="de", cpu_fallback=True
+        engine="hy-3-7",
+        runtime="llama-vulkan",
+        gpu_layers=99,
+        source="auto",
+        target="de",
+        cpu_fallback=True,
+        performance="full",
     )
     seen = []
 

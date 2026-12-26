@@ -2,7 +2,7 @@
 
 import time
 
-from . import VERSION
+from . import VERSION, performance
 from .engines import TEMPLATE_VERSION, Engine
 from .paths import HOME, fingerprint, read, save
 from .quality import diagnose
@@ -33,7 +33,10 @@ def identity(prefs):
             SAMPLES,
             CATALOG[key].sha,
             [(name, CATALOG[name].sha) for name in (*RUNTIMES, "cuda-libs")],
-            [prefs.get(k) for k in ("gpu_index", "gpu_layers", "context_size", "kv_type", "parallel")],
+            [
+                prefs.get(k)
+                for k in ("gpu_index", "gpu_layers", "context_size", "kv_type", "parallel", "performance")
+            ],
         ]
     )
 
@@ -79,6 +82,8 @@ def measure(engine, emit, stop):
 
 
 def compare(prefs, emit, stop):
+    if performance.current(prefs).name != "full":
+        raise ValueError("跨设备测速会连续加载模型，请在资源占用设置中选择性能优先后再手动测速。")
     token = identity(prefs)
     if not token or status(prefs["engine"]) != "已安装":
         raise ValueError("请选择已安装的托管 HY-MT 模型。")

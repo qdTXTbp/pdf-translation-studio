@@ -61,16 +61,32 @@ assert store.history(s["key"],s["bid"])
 assert library.collect(s["key"])[0]==1
 key=s["partial"]
 assert store.job(key)["state"]=="已暂停"
-done=run(key,exe)
-assert done["saved"]==done["total"] and done["calls"]>s["calls"]
+no_inference=sys.argv[3]=="smoke"
+if no_inference:
+ import os
+ from upgrade_lab import worker
+ assert p["performance"]=="quiet"
+ test_job=s["key"]
+ before=store.job(test_job)["calls"]
+ worker(exe.parent,HOME,os.environ.copy(),dict(op="export",mode="smart",dual="repeat",job=test_job,attempt=store.start(test_job,"试排")))
+ assert store.job(test_job)["calls"]==before
+ assert store.job(key)["state"]=="已暂停" and store.job(key)["calls"]==s["calls"]
+else:
+ done=run(key,exe)
+ assert done["saved"]==done["total"] and done["calls"]>s["calls"]
 final={v["id"]:v for v in store.record(key)["blocks"]}
 assert all(final[k]["text"]==text for k,text in s["old"].items())
-folder,report=store.products(key)
-assert len(report["outputs"])==2 and all(len(pdf["origins"])==18 for pdf in report["outputs"].values())
+folder,report=store.products(s["key"] if no_inference else key)
+assert len(report["outputs"])==2 and all(len(pdf["origins"])==(2 if no_inference else 18) for pdf in report["outputs"].values())
 with store.db()as db:
  assert db.execute("PRAGMA quick_check").fetchone()[0]=="ok"
  assert db.execute("PRAGMA user_version").fetchone()[0]==2
-save(HOME/"done.json",dict(retained=len(s["old"]),translated=done["saved"],total=done["total"],calls=done["calls"],verified_revision=s["rev"],new_pdfs=2))
+result=dict(retained=len(s["old"]),verified_revision=s["rev"],new_pdfs=2)
+if no_inference:
+ result.update(performance=p["performance"],new_translation_calls=0,checked_existing_partial=True)
+else:
+ result.update(translated=done["saved"],total=done["total"],calls=done["calls"])
+save(HOME/"done.json",result)
 """
 
 
@@ -111,7 +127,7 @@ def environment(home):
     return env
 
 
-def run(root, lab, stage, kind):
+def run(root, lab, stage, kind, inference=False):
     root.mkdir()
     home = root / (".pts-update-" + uuid.uuid4().hex) / "probe"
     old = lab / "legacy203"
@@ -155,7 +171,7 @@ def run(root, lab, stage, kind):
     )
     assert read(home / "health.json")["version"] == VERSION
     worker(app, home, env, dict(op="verify", key="argos-en-zh"))
-    seed(home, stage, NEW, env, ROOT / "tools", exe)
+    seed(home, stage, NEW, env, ROOT / "tools", exe, "resume" if inference else "smoke")
     after = inventory(home)
     original = read(old / "profile" / "settings.json")
     current = read(home / "settings.json")
@@ -173,7 +189,8 @@ def run(root, lab, stage, kind):
         preserved=["preferences", "theme", "engine", "vocabulary", "revision", "copy", "old PDFs", "history"],
         same_directory_overlay=kind == "setup",
         registered=False,
-        offline_argos=True,
+        checked_argos_files=True,
+        offline_argos=inference,
         **read(home / "done.json"),
     )
 
@@ -183,7 +200,12 @@ if __name__ == "__main__":
     parser.add_argument("lab", type=Path)
     parser.add_argument("--stage", type=Path)
     parser.add_argument("--prepare", action="store_true")
+    parser.add_argument(
+        "--allow-load", action="store_true", help="Allow translating the fixture with real Argos"
+    )
     args = parser.parse_args()
+    if args.prepare and not args.allow_load:
+        parser.error("Creating the old fixture runs a model. Supply --allow-load on an idle test machine.")
     lab = args.lab.resolve()
     if os.name != "nt" or not lab.is_relative_to(ROOT / ".scratch") or not __debug__:
         raise SystemExit("Isolated Windows lab with assertions required")
@@ -195,7 +217,7 @@ if __name__ == "__main__":
         print(dest, flush=True)
         results = []
         for kind in ("portable", "setup"):
-            result = run(dest / kind, lab, args.stage.resolve(), kind)
+            result = run(dest / kind, lab, args.stage.resolve(), kind, args.allow_load)
             results.append(result)
             save(dest / "result.json", results)
             print(result, flush=True)

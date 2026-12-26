@@ -242,12 +242,20 @@ class EnginePage(QWidget):
                 + (h["gpu"] or h["cpu"])
                 + ("  " + pretty(h["vram"]) if h["vram"] else "")
             )
-            self.recommended.setText("建议  " + CATALOG[h["recommend"]].name)
+            self.recommended.setText(
+                "低占用 · 仅 CPU"
+                if self.host.prefs.get("performance", "quiet") == "quiet"
+                else "建议  " + CATALOG[h["recommend"]].name
+            )
         else:
             self.machine.setText("无法读取显卡信息，可选择 CPU 运行。")
 
     def refresh(self):
         self.runtime.choose(self.host.prefs["runtime"])
+        quiet = self.host.prefs.get("performance", "quiet") == "quiet"
+        self.runtime.setToolTip("低占用仅使用选定程序的 CPU 模式" if quiet else "选择本机运行程序")
+        if getattr(self, "info", None):
+            self.identify({"ok": True, "data": self.info})
         keep = self.key()
         more = external_models()
         self.keys = [*CATALOG, *more]
@@ -325,6 +333,13 @@ class EnginePage(QWidget):
         )
         self.test.setEnabled(bool(ready and not runtime))
         self.compare_btn.setVisible(bool(ready and key.startswith("hy-")))
+        can_compare = self.host.prefs.get("performance") == "full"
+        self.compare_btn.setEnabled(can_compare)
+        self.compare_btn.setToolTip(
+            "用同一模型和四项固定材料比较已安装的 CUDA、Vulkan 和 CPU"
+            if can_compare
+            else "请先在设置中将资源占用切换为性能优先。普通试译仍可用。"
+        )
         self.use_btn.setText("设为运行程序" if runtime else "用于翻译")
         self.use_btn.setEnabled(ready and not (spec and spec.kind == "library"))
         self.use_btn.setProperty("tone", "primary" if ready else "")
@@ -491,6 +506,8 @@ class EnginePage(QWidget):
     def compare(self):
         from .trial import RUNTIMES, history
 
+        if self.host.prefs.get("performance") != "full":
+            return
         key = self.key()
         if not key or not key.startswith("hy-"):
             return

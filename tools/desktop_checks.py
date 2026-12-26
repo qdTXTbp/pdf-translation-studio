@@ -162,6 +162,11 @@ def walk(target):
     w.resize(1366, 768)
     w.go("settings")
     grab("prefs")
+    prefs = w.pages["settings"]
+    mode = prefs.options["performance"]
+    assert mode.isVisible() and mode.width() > mode.fontMetrics().horizontalAdvance(mode.currentText()) + 52
+    assert mode.value() == "quiet" and not prefs.options["parallel"].isVisible()
+    grab("resource-settings")
     w.setScreen(app.screens()[1])
     w.go("home")
     w.move(app.screens()[1].availableGeometry().topLeft())
@@ -178,6 +183,8 @@ if __name__ == "__main__":
         raise SystemExit("use an isolated profile under .scratch")
     store.initialize()
     if "--seed" in sys.argv:
+        if "--allow-load" not in sys.argv:
+            raise SystemExit("Seeding runs a model. Use --allow-load on an idle test machine.")
         seed_sample()
     else:
         walk(HOME / ("widgets-" + os.getenv("QT_SCALE_FACTOR", "1")))

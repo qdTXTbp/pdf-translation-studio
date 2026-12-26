@@ -51,9 +51,27 @@ def read(path, default=None):
         return default
 
 
-def digest(path):
+def digest(path, stop=None):
     with open(path, "rb") as f:
-        return hashlib.file_digest(f, "sha256").hexdigest()
+        if stop is None:
+            return hashlib.file_digest(f, "sha256").hexdigest()
+        import time
+
+        from .performance import io_limit
+
+        limit = io_limit()
+        h = hashlib.sha256()
+        buf = memoryview(bytearray(2 * 1024**2))
+        while True:
+            if stop():
+                raise InterruptedError()
+            started = time.monotonic()
+            size = f.readinto(buf)
+            if not size:
+                return h.hexdigest()
+            h.update(buf[:size])
+            if limit and (delay := size / limit - (time.monotonic() - started)) > 0:
+                time.sleep(delay)
 
 
 def fingerprint(data):

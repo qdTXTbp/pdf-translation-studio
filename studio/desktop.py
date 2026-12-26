@@ -136,6 +136,7 @@ class Window(QMainWindow):
         self.first_open = not settings.FILE.exists()
         self.side_folded = False
         self._build()
+        self.queue_status()
         self.home = Home(self)
         self.pages["home"] = self.home
         self.stack.addWidget(self.home)
@@ -209,6 +210,14 @@ class Window(QMainWindow):
                     True,
                 )
             )
+        self.compute_bar, actions = frame("bar", pad=(12, 3, 12, 3), gap=8, axis="h")
+        self.compute_label = Elided("", "sub")
+        actions.addWidget(self.compute_label, 1)
+        self.pause_compute = button("暂停全部翻译", self.queue.pause_compute, "flat", "pause")
+        self.pause_compute.setToolTip("暂停当前和排队中的文档任务、试译与测速，保留进度。Ctrl+Shift+P")
+        actions.addWidget(self.pause_compute)
+        self.compute_bar.hide()
+        content.addWidget(self.compute_bar)
         self.notice, nb = frame("bar", pad=(12, 5, 12, 5), gap=8, axis="h")
         self.notice_text = label("", "sub", True)
         nb.addWidget(self.notice_text, 1)
@@ -223,6 +232,7 @@ class Window(QMainWindow):
     def _shortcuts(self):
         short(self, "Ctrl+O", self.open_files)
         short(self, "Ctrl+K", self.command)
+        short(self, "Ctrl+Shift+P", self.queue.pause_compute)
         short(self, "Ctrl+,", lambda: self.go("settings"))
         short(self.home, "Ctrl+Return", self.home.start)
         for i, k in enumerate(NAV):
@@ -334,8 +344,17 @@ class Window(QMainWindow):
 
     def event_progress(self, data, evt):
         self.live.setText(evt["label"])
+        self.compute_label.setText(self.compute_mode + " · " + evt["label"])
 
     def queue_status(self):
+        from .performance import MODES, current
+
+        active = self.queue.active
+        if active is not getattr(self, "_shown_process", None) or not hasattr(self, "compute_mode"):
+            self._shown_process = active
+            self.compute_mode = MODES[current(self.prefs).name]
+            self.compute_label.setText(self.compute_mode + " · 正在准备")
+        self.compute_bar.setVisible(self.queue.computing())
         self.live.setText("后台运行中" if self.queue.active else "")
         self.live.setVisible(bool(self.queue.active))
 

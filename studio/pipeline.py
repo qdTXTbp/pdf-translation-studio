@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import re
+from contextlib import ExitStack, contextmanager, nullcontext
 
-from . import store
-from .documents import parse
+from . import performance, store
+from .documents import parse, release_ocr
 from .engines import TEMPLATE_VERSION, Engine
 from .layout import render
 from .local_guard import repair
@@ -175,6 +176,7 @@ def _cache_key(b, settings):
                 "gpu_index",
                 "active_device",
                 "parallel",
+                "performance",
                 "auto_fix",
                 "review_engine",
             )
@@ -227,7 +229,7 @@ def _translate(b, settings, engine):
 
 def _parallel(engine, work, settings, cache, stop):
     """One verified server, bounded slots. Only the caller writes checkpoints."""
-    from concurrent.futures import ThreadPoolExecutor
+    from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
     from copy import copy
 
     def translate(block):
@@ -241,38 +243,87 @@ def _parallel(engine, work, settings, cache, stop):
 
     slots = min(4, max(1, int(settings.get("parallel", 1))))
     with ThreadPoolExecutor(max_workers=slots) as pool:
-        for pos in range(0, len(work), slots):
-            futures = {}
-            group = work[pos : pos + slots]
-            for block in group:
-                if stop():
-                    raise InterruptedError()
-                key = block["cache"] = _cache_key(block, settings)
-                if key not in cache and key not in futures:
-                    futures[key] = pool.submit(translate, block)
-            for block in group:
-                if stop():
-                    raise InterruptedError()
-                key = block["cache"]
-                if key in cache:
-                    block["initial"] = cache[key]
-                    block.pop("error", None)
-                    review_result(
-                        block, cache[key], settings["target"], auto_fix=settings.get("auto_fix", True)
-                    )
-                    block["reused"] = True
-                    calls = tokens = 0
-                else:
-                    future = futures.pop(key, None)
-                    calls, tokens = future.result() if future else translate(block)
-                    if (
-                        not block.get("error")
-                        and not block.get("pending")
-                        and not block["issues"]
-                        and not block.get("auto")
-                    ):
-                        cache[key] = block["initial"]
-                yield block, calls, tokens
+        # At most one extra window of completed but not yet saved work. A long
+        # first paragraph need not keep the second slot idle behind a batch barrier.
+        running = {}
+        claimed = set()
+        next_key = 0
+        pos = 0
+        while pos < len(work):
+            if stop():
+                raise InterruptedError()
+            end = min(len(work), pos + 2 * slots)
+            while next_key < end:
+                row = work[next_key]
+                row["cache"] = _cache_key(row, settings)
+                next_key += 1
+            active = {f for f in running.values() if not f.done()}
+            for i in range(pos, end):
+                if len(active) >= slots:
+                    break
+                row = work[i]
+                key = row["cache"]
+                if key not in cache and key not in claimed:
+                    if stop():
+                        raise InterruptedError()
+                    claimed.add(key)
+                    running[i] = pool.submit(translate, row)
+                    active.add(running[i])
+            block = work[pos]
+            key = block["cache"]
+            if key in cache:
+                block["initial"] = cache[key]
+                block.pop("error", None)
+                review_result(block, cache[key], settings["target"], auto_fix=settings.get("auto_fix", True))
+                block["reused"] = True
+                calls = tokens = 0
+            else:
+                if pos not in running or not running[pos].done():
+                    wait(active, timeout=0.2, return_when=FIRST_COMPLETED)
+                    continue
+                calls, tokens = running.pop(pos).result()
+                claimed.remove(key)
+                if not any(block.get(k) for k in ("error", "pending", "issues", "auto")):
+                    cache[key] = block["initial"]
+            if stop():
+                raise InterruptedError()
+            yield block, calls, tokens
+            pos += 1
+
+
+@contextmanager
+def _warmup(job, stop):
+    """Overlap only a managed model's verified startup with a fresh analysis.
+
+    PDF work and writes stay on the caller thread. No provider, local service,
+    untrusted external model, read-only operation, or resumed job is prefetched.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    prefs = performance.effective(job["settings"])
+    key = prefs.get("engine", "")
+    if (
+        prefs["performance"] != "full"
+        or job["readonly"]
+        or job["revision"]
+        or key not in CATALOG
+        or not key.startswith("hy-")
+        or prefs.get("runtime") not in ("llama-cuda", "llama-vulkan")
+        or prefs.get("parallel", 1) <= 1
+        or prefs.get("tm_scope") == "global"
+        or stop()
+    ):
+        yield None
+        return
+    end = Event()
+    with ExitStack() as session, ThreadPoolExecutor(max_workers=1) as host:
+        handle = Engine(dict(prefs), lambda *_: None, lambda: end.is_set() or stop())
+        worker = host.submit(session.enter_context, handle)
+        try:
+            yield worker
+        finally:
+            end.set()
 
 
 class JobRun:
@@ -307,15 +358,28 @@ class JobRun:
             cache=(taskdir(self.key) / "ocr", value["sha"]),
             spec=self.settings.get("pages", ""),
         )
+        release_ocr()
         self.emit(0, 1, "选择专业术语")
         configure(record, self.settings)
         store.seed(self.key, record, self.settings, self.attempt)
         return record
 
     def run(self):
+        with _warmup(store.job(self.key), self.stop) as startup:
+            blocks, rev = self._translate_document(startup)
+        if blocks is None:
+            return
+        self.second_pass(blocks, rev)
+        self.export(
+            skip_review=self.settings.get("skip_review", False),
+            use_candidates=self.settings.get("use_candidates", False),
+        )
+
+    def _translate_document(self, startup):
         record = self.prepare()
         if not record:
-            return
+            return None, None
+        self.settings = performance.effective(self.settings)
         blocks = record["blocks"]
         work = [
             b
@@ -342,9 +406,16 @@ class JobRun:
             work = pending
         if work:
             self.phase("翻译", "检查翻译引擎")
-            with Engine(
-                dict(self.settings, _job=self.key, _attempt=self.attempt), self.emit, self.stop
-            ) as engine:
+            if startup is not None:
+                prepared = startup.result()
+                prepared.settings.update(self.settings)
+                prepared.emit = self.emit
+                resource = nullcontext(prepared)
+            else:
+                resource = Engine(
+                    dict(self.settings, _job=self.key, _attempt=self.attempt), self.emit, self.stop
+                )
+            with resource as engine:
                 if getattr(getattr(engine, "server", None), "label", None):
                     store.backend_label(self.key, self.attempt, engine.server.label)
                     self.settings["active_device"] = engine.server.device
@@ -414,11 +485,7 @@ class JobRun:
                         0 if getattr(engine, "reserved", False) else engine.calls - calls,
                         0 if getattr(engine, "reserved", False) else engine.tokens - tokens,
                     )
-        self.second_pass(blocks, rev)
-        self.export(
-            skip_review=self.settings.get("skip_review", False),
-            use_candidates=self.settings.get("use_candidates", False),
-        )
+        return blocks, rev
 
     def second_pass(self, work, rev):
         key = self.settings.get("review_engine")

@@ -12,9 +12,10 @@ from pathlib import Path
 
 import httpx
 
+from . import performance
 from .device import DeviceError, plan
 from .paths import digest
-from .resources import check_gguf, external_models, verify
+from .resources import CATALOG, check_gguf, external_models, verify
 
 
 def _bind(proc):
@@ -39,7 +40,16 @@ def _bind(proc):
 
 class LocalServer:
     def __init__(self, key, runtime, emit, stop, settings=None):
-        settings = settings or {}
+        settings = performance.effective(settings or {})
+        p = performance.current(settings)
+        context = max(4096, min(int(settings.get("context_size", 4096)), 16384))
+
+        def check_space(size):
+            weights = (size + performance.MIB - 1) // performance.MIB
+            performance.require_memory(weights + 512 + context // 16, settings)
+
+        if key in CATALOG:
+            check_space(CATALOG[key].size)
         self.proc = None
         self.job = None
         self.endpoint = ""
@@ -50,7 +60,9 @@ class LocalServer:
             if not info:
                 raise ValueError("请在引擎中心重新登记 GGUF 文件。")
             model = Path(info["path"])
-            if not model.is_file() or digest(model) != info["sha"]:
+            if model.is_file():
+                check_space(model.stat().st_size)
+            if not model.is_file() or digest(model, stop) != info["sha"]:
                 raise ValueError("外部模型已移动或更改，请重新登记。")
         else:
             model = verify(key, emit, stop) / "model.gguf"
@@ -60,7 +72,7 @@ class LocalServer:
             port = s.getsockname()[1]
         self.endpoint = f"http://127.0.0.1:{port}/v1"
         parallel = max(1, min(int(settings.get("parallel", 1)), 4))
-        context = max(4096, min(int(settings.get("context_size", 4096)), 16384))
+        check_space(model.stat().st_size)
         self.capacity = context
         layers = max(0, min(int(settings.get("gpu_layers", 99)), 99))
         kv = settings.get("kv_type", "f16")
@@ -113,6 +125,10 @@ class LocalServer:
                 "PROGRAMFILES(X86)",
             )
         }
+        if p.threads:
+            threads = str(p.threads)
+            params += ["-t", threads, "-tb", threads, "-b", "256", "-ub", "128", "--poll", "0"]
+            env.update(performance.thread_env(p))
         if runtime == "llama-cuda":
             libs = verify("cuda-libs", emit, stop)
             if not (executable.parent / "ggml-cuda.dll").is_file():
@@ -124,6 +140,8 @@ class LocalServer:
             executable, env, runtime, settings, model, layers, context, parallel, kv
         )
         params.extend(extra)
+        if p.threads:
+            self.label += f" · {performance.MODES[p.name]} · {p.threads} 线程"
         emit(0, 1, self.label)
         env["LLAMA_API_KEY"] = self.auth
         try:
@@ -134,14 +152,14 @@ class LocalServer:
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
-                creationflags=0x08000000 if os.name == "nt" else 0,
+                creationflags=(0x08000000 | (0x4000 if p.threads else 0)) if os.name == "nt" else 0,
             )
             self.job = _bind(self.proc)
             start = time.monotonic()
             with httpx.Client(
                 timeout=0.9, trust_env=False, headers={"Authorization": "Bearer " + self.auth}
             ) as test:
-                while time.monotonic() - start < 150:
+                while time.monotonic() - start < (360 if p.threads else 150):
                     if stop():
                         raise InterruptedError()
                     if self.proc.poll() is not None:
@@ -179,17 +197,22 @@ class LocalServer:
 class Pair:
     """The packaged OPUS models use SentencePiece and a CTranslate2 decoder."""
 
-    def __init__(self, key, source, target, emit, stop):
+    def __init__(self, key, source, target, emit, stop, settings=None):
         _, fr, to = key.split("-")
         if source not in ("auto", fr) or target != to:
             raise ValueError(f"该语言包只支持 {fr} → {to}，请选择对应的语言和引擎。")
+        performance.require_memory(320, settings)
         folder = verify(key, emit, stop)
         import ctranslate2
         import sentencepiece
 
         self.sp = sentencepiece.SentencePieceProcessor(model_file=str(folder / "sentencepiece.model"))
         self.engine = ctranslate2.Translator(
-            str(folder / "model"), device="cpu", compute_type="int8", inter_threads=1, intra_threads=4
+            str(folder / "model"),
+            device="cpu",
+            compute_type="int8",
+            inter_threads=1,
+            intra_threads=performance.current(settings).threads or 4,
         )
         self.stop = stop
         self.target = target

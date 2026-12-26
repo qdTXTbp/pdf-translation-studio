@@ -4,7 +4,6 @@ from copy import deepcopy
 
 from .engines import PROVIDERS
 from .paths import HOME, PRIVATE, read, save
-from .resources import status
 
 FILE = HOME / "settings.json"
 
@@ -40,6 +39,7 @@ def defaults():
         remind_after=0,
         call_limit=0,
         tm_scope="document",
+        performance="quiet",
         gpu_layers=99,
         gpu_index=-1,
         cpu_fallback=False,
@@ -64,8 +64,9 @@ def preferences():
             value["providers"][k].update(
                 {v: obj["providers"][k][v] for v in ("endpoint", "model") if v in obj["providers"][k]}
             )
-    if not FILE.exists() and status("llama-vulkan") == "已安装":
-        value["runtime"] = "llama-vulkan"
+    from .performance import policy
+
+    value["performance"] = policy(value["performance"]).name
     if PRIVATE:
         value.update(strict_offline=True, local_only=True, auto_check=False, auto_download=False)
     return value
@@ -101,6 +102,7 @@ def snapshot(prefs):
                 "strict_offline",
                 "call_limit",
                 "tm_scope",
+                "performance",
                 "gpu_layers",
                 "gpu_index",
                 "cpu_fallback",

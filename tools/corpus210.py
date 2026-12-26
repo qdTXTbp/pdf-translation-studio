@@ -153,6 +153,7 @@ def run(out, examples, key):
         engine=key,
         runtime="llama-vulkan",
         strict_offline=True,
+        performance="full",
         source="en",
         target="zh",
         genre="学术论文",
@@ -289,7 +290,14 @@ if __name__ == "__main__":
     parser.add_argument("xml", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--translate", action="store_true")
+    parser.add_argument(
+        "--allow-load",
+        action="store_true",
+        help="Permit a sustained local model benchmark on a dedicated machine",
+    )
     args = parser.parse_args()
+    if not args.allow_load:
+        parser.error("This run loads translation models. Use --allow-load only on an idle test computer.")
     if (
         not __debug__
         or not PRIVATE

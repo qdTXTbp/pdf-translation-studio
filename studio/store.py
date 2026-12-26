@@ -153,6 +153,7 @@ def _safe(settings):
         "strict_offline",
         "call_limit",
         "tm_scope",
+        "performance",
         "gpu_layers",
         "gpu_index",
         "cpu_fallback",

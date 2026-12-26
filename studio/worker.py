@@ -96,6 +96,8 @@ def inspect_files(paths, target="zh", emit=lambda *a: None, stop=lambda: False):
                         size=Path(p).stat().st_size,
                     )
                 )
+        except InterruptedError:
+            raise
         except Exception as exc:
             out.append(
                 dict(path=p, error=str(exc) if isinstance(exc, ValueError) else "页结构异常或文件无法打开")
@@ -107,11 +109,15 @@ def preview(data):
     import pymupdf as fitz
 
     file = Path(data["file"])
-    w = min(3200, max(260, int(data.get("width", 850))))
+    from . import performance
+
+    info = performance.memory()
+    low = performance.current().name == "quiet" and info and info[1] < 2048
+    w = min(1500 if low else 3200, max(260, int(data.get("width", 850))))
     idx = int(data["page"])
     name = (
         "p-"
-        + fingerprint([str(file.resolve()), file.stat().st_mtime_ns, file.stat().st_size, w, idx])
+        + fingerprint([str(file.resolve()), file.stat().st_mtime_ns, file.stat().st_size, w, idx, bool(low)])
         + ".png"
     )
     target = HOME / "cache" / name
@@ -122,7 +128,7 @@ def preview(data):
             raise ValueError("预览页码超出范围。")
         page = doc[idx]
         if not target.is_file():
-            scale = min(w / max(1, page.rect.width), 4600 / max(1, page.rect.height))
+            scale = min(w / max(1, page.rect.width), (2100 if low else 4600) / max(1, page.rect.height))
             pix = page.get_pixmap(
                 matrix=fitz.Matrix(scale, scale), alpha=False, colorspace=fitz.csRGB, annots=True
             )
@@ -218,7 +224,7 @@ def execute(data, emit, stop):
         if op == "verify":
             verify(data["key"], emit, stop)
         if op == "register":
-            return dict(key=register(data["file"]))
+            return dict(key=register(data["file"], stop))
         return {}
     if op == "providers":
         from .engines import model_list
@@ -262,6 +268,12 @@ def execute(data, emit, stop):
 def main(ticket):
     init_dirs()
     data = read(request_path(ticket, "request"))
+    from . import performance
+
+    # Read the current global setting even for a job saved by an older release.
+    prefs = read(HOME / "settings.json", {}) or {}
+    limits = performance.policy(prefs.get("performance"))
+    limited = performance.constrain(limits)
     key = data.get("job")
     sequence = 0
     last = 0.0
@@ -290,13 +302,32 @@ def main(ticket):
 
     response = {"ok": False}
     try:
+        if data["op"] in {
+            "read",
+            "inspect",
+            "translate",
+            "retry",
+            "export",
+            "structure",
+            "inference",
+            "compare",
+        }:
+            if not limited:
+                emit(0, 1, "系统不支持 CPU 百分比上限，仍按线程数限制运行")
+            stop = performance.guard(stop)
+            if stop():
+                raise InterruptedError()
         result = execute(data, emit, stop)
         response = {"ok": True, "data": result}
     except InterruptedError as e:
         from .engines import BudgetExhausted
 
         response.update(
-            canceled=True, message=str(e) if isinstance(e, BudgetExhausted) else "已停止，保留已保存的进度"
+            canceled=True,
+            pressure=isinstance(e, performance.ResourcePause),
+            message=str(e)
+            if isinstance(e, (BudgetExhausted, performance.ResourcePause))
+            else "已停止，保留已保存的进度",
         )
     except Exception as exc:
         msg = str(exc) if isinstance(exc, ValueError) and not isinstance(exc, json.JSONDecodeError) else ""

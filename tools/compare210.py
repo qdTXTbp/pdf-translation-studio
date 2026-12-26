@@ -41,6 +41,7 @@ def benchmark(root, path, key, backend, n):
         mode="smart",
         genre="学术论文",
         strict_offline=True,
+        performance="full",
         parallel=n,
         gpu_index=int(os.environ.get("PTS_BENCH_DEVICE", "-1")),
         gpu_layers=int(os.environ.get("PTS_BENCH_LAYERS", "99")),
@@ -151,7 +152,14 @@ if __name__ == "__main__":
     )
     parser.add_argument("--runtime", default="llama-vulkan")
     parser.add_argument("--slots", nargs="+", type=int, default=[1, 2])
+    parser.add_argument(
+        "--allow-load",
+        action="store_true",
+        help="Permit a sustained local model benchmark on a dedicated machine",
+    )
     args = parser.parse_args()
+    if not args.allow_load:
+        parser.error("This run loads translation models. Use --allow-load only on an idle test computer.")
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
         src = root / "optics.pdf"
