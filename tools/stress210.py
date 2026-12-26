@@ -105,7 +105,7 @@ def test_size(n, exe):
         vocabulary="manual",
         selected=[],
         strict_offline=True,
-        performance="full",
+        performance=settings.preferences()["performance"],
     )
     uid = store.create(src, opts)
     paused = run(uid, exe, True)
@@ -148,6 +148,8 @@ def test_size(n, exe):
     return dict(
         version=VERSION,
         entry="frozen" if exe else "source",
+        resource_mode=opts["performance"],
+        strict_offline=True,
         engine=opts["engine"],
         pages=n,
         input_sha=before,

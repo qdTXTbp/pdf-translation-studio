@@ -1,0 +1,611 @@
+{
+  "model_calls": 0,
+  "network_allowed": false,
+  "source_revision": "9d388fae95375da5382361e678f20d9d6c0b23ff",
+  "human_reviews": 0,
+  "checked": [
+    {
+      "filename": "ocr-example-tagged.pdf",
+      "sha256": "99fc320c2fe78e9aea09dcecdf39aa788697beca2410dd85d82ca5819674df14",
+      "pages": 1,
+      "native": {
+        "blocks": 22,
+        "cells": 0,
+        "protected_art": 0,
+        "raw_unknown": 0,
+        "raw_control_or_pua": 0,
+        "font_recovered": 0,
+        "tagged_glyphs": 0,
+        "scripts": 0,
+        "fragments": 0,
+        "uncertain": 0,
+        "unlocated": 0,
+        "references": 0,
+        "protected_math": 0
+      },
+      "original_unchanged": true,
+      "preview_matches": true,
+      "auto": [
+        {
+          "page": 1,
+          "scan": true,
+          "ocr": true,
+          "blocks": 22,
+          "warnings": 0,
+          "unlocated": 0,
+          "protected_art": 0,
+          "low_confidence": 0,
+          "original_only": false
+        }
+      ]
+    },
+    {
+      "filename": "ocr-example.pdf",
+      "sha256": "7a161be656c7e82986a1959890eadbdcd0876e15e01b28fd00900190de15eed5",
+      "pages": 1,
+      "native": {
+        "blocks": 22,
+        "cells": 0,
+        "protected_art": 0,
+        "raw_unknown": 0,
+        "raw_control_or_pua": 0,
+        "font_recovered": 0,
+        "tagged_glyphs": 0,
+        "scripts": 0,
+        "fragments": 0,
+        "uncertain": 0,
+        "unlocated": 0,
+        "references": 0,
+        "protected_math": 0
+      },
+      "original_unchanged": true,
+      "preview_matches": true,
+      "auto": [
+        {
+          "page": 1,
+          "scan": true,
+          "ocr": true,
+          "blocks": 22,
+          "warnings": 0,
+          "unlocated": 0,
+          "protected_art": 0,
+          "low_confidence": 0,
+          "original_only": false
+        }
+      ]
+    },
+    {
+      "filename": "page-numbers.pdf",
+      "sha256": "a680a8e52b4a9a3df0ed9b45eefb0d116d8b9384d468b662e71a902e7a29f51a",
+      "pages": 5,
+      "native": {
+        "blocks": 10,
+        "cells": 0,
+        "protected_art": 0,
+        "raw_unknown": 0,
+        "raw_control_or_pua": 0,
+        "font_recovered": 0,
+        "tagged_glyphs": 0,
+        "scripts": 0,
+        "fragments": 0,
+        "uncertain": 0,
+        "unlocated": 0,
+        "references": 0,
+        "protected_math": 0
+      },
+      "original_unchanged": true,
+      "preview_matches": true,
+      "auto": [
+        {
+          "page": 1,
+          "scan": false,
+          "ocr": false,
+          "blocks": 2,
+          "warnings": 0,
+          "unlocated": 0,
+          "protected_art": 0,
+          "low_confidence": 0,
+          "original_only": false
+        },
+        {
+          "page": 2,
+          "scan": false,
+          "ocr": false,
+          "blocks": 2,
+          "warnings": 0,
+          "unlocated": 0,
+          "protected_art": 0,
+          "low_confidence": 0,
+          "original_only": false
+        },
+        {
+          "page": 3,
+          "scan": false,
+          "ocr": false,
+          "blocks": 2,
+          "warnings": 0,
+          "unlocated": 0,
+          "protected_art": 0,
+          "low_confidence": 0,
+          "original_only": false
+        },
+        {
+          "page": 4,
+          "scan": false,
+          "ocr": false,
+          "blocks": 2,
+          "warnings": 0,
+          "unlocated": 0,
+          "protected_art": 0,
+          "low_confidence": 0,
+          "original_only": false
+        },
+        {
+          "page": 5,
+          "scan": false,
+          "ocr": false,
+          "blocks": 2,
+          "warnings": 0,
+          "unlocated": 0,
+          "protected_art": 0,
+          "low_confidence": 0,
+          "original_only": false
+        }
+      ]
+    },
+    {
+      "filename": "lang-of-phrase.pdf",
+      "sha256": "dad1cbf0a8ded8e4a267838dbe918361cb3bba8394d641f0a5760d47dbab9dfd",
+      "pages": 1,
+      "native": {
+        "blocks": 11,
+        "cells": 0,
+        "protected_art": 0,
+        "raw_unknown": 0,
+        "raw_control_or_pua": 0,
+        "font_recovered": 0,
+        "tagged_glyphs": 0,
+        "scripts": 0,
+        "fragments": 0,
+        "uncertain": 0,
+        "unlocated": 0,
+        "references": 0,
+        "protected_math": 0
+      },
+      "original_unchanged": true,
+      "preview_matches": true,
+      "auto": [
+        {
+          "page": 1,
+          "scan": false,
+          "ocr": false,
+          "blocks": 11,
+          "warnings": 0,
+          "unlocated": 0,
+          "protected_art": 0,
+          "low_confidence": 0,
+          "original_only": false
+        }
+      ]
+    },
+    {
+      "filename": "complex-table.pdf",
+      "sha256": "c0bd0fc65103f2528e2fd6ece4c2529cce9dbbbdc0d333dc0d7e538550cd46c7",
+      "pages": 1,
+      "native": {
+        "blocks": 35,
+        "cells": 33,
+        "protected_art": 33,
+        "raw_unknown": 0,
+        "raw_control_or_pua": 0,
+        "font_recovered": 0,
+        "tagged_glyphs": 0,
+        "scripts": 0,
+        "fragments": 0,
+        "uncertain": 0,
+        "unlocated": 0,
+        "references": 0,
+        "protected_math": 0
+      },
+      "original_unchanged": true,
+      "preview_matches": true,
+      "auto": [
+        {
+          "page": 1,
+          "scan": false,
+          "ocr": false,
+          "blocks": 35,
+          "warnings": 0,
+          "unlocated": 0,
+          "protected_art": 33,
+          "low_confidence": 0,
+          "original_only": false
+        }
+      ]
+    },
+    {
+      "filename": "lists.pdf",
+      "sha256": "4fc127b16ce756cea30e9db30897a4387349ba7499281c7bf64c9671e3d3f9ae",
+      "pages": 1,
+      "native": {
+        "blocks": 16,
+        "cells": 0,
+        "protected_art": 0,
+        "raw_unknown": 0,
+        "raw_control_or_pua": 0,
+        "font_recovered": 0,
+        "tagged_glyphs": 0,
+        "scripts": 0,
+        "fragments": 0,
+        "uncertain": 0,
+        "unlocated": 0,
+        "references": 0,
+        "protected_math": 0
+      },
+      "original_unchanged": true,
+      "preview_matches": true,
+      "auto": [
+        {
+          "page": 1,
+          "scan": false,
+          "ocr": false,
+          "blocks": 16,
+          "warnings": 0,
+          "unlocated": 0,
+          "protected_art": 0,
+          "low_confidence": 0,
+          "original_only": false
+        }
+      ]
+    },
+    {
+      "filename": "decorative-image.pdf",
+      "sha256": "0baeb326dc11f60c77eff4bbc87db8c5baffb9ff7e23e5462c520273280c7c9f",
+      "pages": 1,
+      "native": {
+        "blocks": 2,
+        "cells": 0,
+        "protected_art": 0,
+        "raw_unknown": 0,
+        "raw_control_or_pua": 0,
+        "font_recovered": 0,
+        "tagged_glyphs": 0,
+        "scripts": 0,
+        "fragments": 0,
+        "uncertain": 0,
+        "unlocated": 0,
+        "references": 0,
+        "protected_math": 0
+      },
+      "original_unchanged": true,
+      "preview_matches": true,
+      "auto": [
+        {
+          "page": 1,
+          "scan": false,
+          "ocr": false,
+          "blocks": 2,
+          "warnings": 0,
+          "unlocated": 0,
+          "protected_art": 0,
+          "low_confidence": 0,
+          "original_only": false
+        }
+      ]
+    },
+    {
+      "filename": "pdf-abbreviation-definitions.pdf",
+      "sha256": "6ea4d9c08e36077c67a28ff01eeb25196141720f98b1f14f9d677aec94de8b1e",
+      "pages": 1,
+      "native": {
+        "blocks": 24,
+        "cells": 0,
+        "protected_art": 0,
+        "raw_unknown": 0,
+        "raw_control_or_pua": 0,
+        "font_recovered": 0,
+        "tagged_glyphs": 0,
+        "scripts": 0,
+        "fragments": 0,
+        "uncertain": 0,
+        "unlocated": 0,
+        "references": 0,
+        "protected_math": 0
+      },
+      "original_unchanged": true,
+      "preview_matches": true,
+      "auto": [
+        {
+          "page": 1,
+          "scan": false,
+          "ocr": false,
+          "blocks": 24,
+          "warnings": 0,
+          "unlocated": 0,
+          "protected_art": 0,
+          "low_confidence": 0,
+          "original_only": false
+        }
+      ]
+    },
+    {
+      "filename": "links.pdf",
+      "sha256": "2ddbca838061520aefe7d1deb87e33426ced0c28b7a282a9e658603610037c13",
+      "pages": 1,
+      "native": {
+        "blocks": 6,
+        "cells": 0,
+        "protected_art": 0,
+        "raw_unknown": 0,
+        "raw_control_or_pua": 0,
+        "font_recovered": 0,
+        "tagged_glyphs": 0,
+        "scripts": 0,
+        "fragments": 0,
+        "uncertain": 0,
+        "unlocated": 0,
+        "references": 0,
+        "protected_math": 0
+      },
+      "original_unchanged": true,
+      "preview_matches": true,
+      "auto": [
+        {
+          "page": 1,
+          "scan": false,
+          "ocr": false,
+          "blocks": 6,
+          "warnings": 0,
+          "unlocated": 0,
+          "protected_art": 0,
+          "low_confidence": 0,
+          "original_only": false
+        }
+      ]
+    },
+    {
+      "filename": "alt-entry-to-an-image.pdf",
+      "sha256": "c3f07fb8c50d8e14568352d35f33bda80adf630acb97b3bd260ee36adb3de82b",
+      "pages": 1,
+      "native": {
+        "blocks": 1,
+        "cells": 0,
+        "protected_art": 0,
+        "raw_unknown": 0,
+        "raw_control_or_pua": 0,
+        "font_recovered": 0,
+        "tagged_glyphs": 0,
+        "scripts": 0,
+        "fragments": 0,
+        "uncertain": 0,
+        "unlocated": 0,
+        "references": 0,
+        "protected_math": 0
+      },
+      "original_unchanged": true,
+      "preview_matches": true,
+      "auto": [
+        {
+          "page": 1,
+          "scan": false,
+          "ocr": false,
+          "blocks": 1,
+          "warnings": 0,
+          "unlocated": 0,
+          "protected_art": 0,
+          "low_confidence": 0,
+          "original_only": false
+        }
+      ]
+    },
+    {
+      "filename": "bookmarks.pdf",
+      "sha256": "579cce2e241f7cad78e67edc1e0756a2e316cb5916fc44c9f897018a6a355969",
+      "pages": 2,
+      "native": {
+        "blocks": 32,
+        "cells": 0,
+        "protected_art": 0,
+        "raw_unknown": 0,
+        "raw_control_or_pua": 0,
+        "font_recovered": 0,
+        "tagged_glyphs": 0,
+        "scripts": 0,
+        "fragments": 0,
+        "uncertain": 0,
+        "unlocated": 0,
+        "references": 0,
+        "protected_math": 0
+      },
+      "original_unchanged": true,
+      "preview_matches": true,
+      "auto": [
+        {
+          "page": 1,
+          "scan": false,
+          "ocr": false,
+          "blocks": 7,
+          "warnings": 0,
+          "unlocated": 0,
+          "protected_art": 0,
+          "low_confidence": 0,
+          "original_only": false
+        },
+        {
+          "page": 2,
+          "scan": false,
+          "ocr": false,
+          "blocks": 25,
+          "warnings": 0,
+          "unlocated": 0,
+          "protected_art": 0,
+          "low_confidence": 0,
+          "original_only": false
+        }
+      ]
+    },
+    {
+      "filename": "link-text-oo.pdf",
+      "sha256": "a5176056c466398f2cff7f270448e14baaade8309ce57109f26e9576a16eaa20",
+      "pages": 1,
+      "native": {
+        "blocks": 3,
+        "cells": 0,
+        "protected_art": 0,
+        "raw_unknown": 0,
+        "raw_control_or_pua": 0,
+        "font_recovered": 0,
+        "tagged_glyphs": 0,
+        "scripts": 0,
+        "fragments": 0,
+        "uncertain": 0,
+        "unlocated": 0,
+        "references": 0,
+        "protected_math": 0
+      },
+      "original_unchanged": true,
+      "preview_matches": true,
+      "auto": [
+        {
+          "page": 1,
+          "scan": false,
+          "ocr": false,
+          "blocks": 3,
+          "warnings": 0,
+          "unlocated": 0,
+          "protected_art": 0,
+          "low_confidence": 0,
+          "original_only": false
+        }
+      ]
+    },
+    {
+      "filename": "headers-footers-oo.pdf",
+      "sha256": "7b1e220d5a3032a96f04bff6dba0b9460d7d1542f8248577ead90a9207a2832e",
+      "pages": 5,
+      "native": {
+        "blocks": 32,
+        "cells": 0,
+        "protected_art": 0,
+        "raw_unknown": 0,
+        "raw_control_or_pua": 0,
+        "font_recovered": 0,
+        "tagged_glyphs": 0,
+        "scripts": 0,
+        "fragments": 0,
+        "uncertain": 0,
+        "unlocated": 0,
+        "references": 0,
+        "protected_math": 0
+      },
+      "original_unchanged": true,
+      "preview_matches": true,
+      "auto": [
+        {
+          "page": 1,
+          "scan": false,
+          "ocr": false,
+          "blocks": 3,
+          "warnings": 0,
+          "unlocated": 0,
+          "protected_art": 0,
+          "low_confidence": 0,
+          "original_only": false
+        },
+        {
+          "page": 2,
+          "scan": false,
+          "ocr": false,
+          "blocks": 8,
+          "warnings": 0,
+          "unlocated": 0,
+          "protected_art": 0,
+          "low_confidence": 0,
+          "original_only": false
+        },
+        {
+          "page": 3,
+          "scan": false,
+          "ocr": false,
+          "blocks": 9,
+          "warnings": 0,
+          "unlocated": 0,
+          "protected_art": 0,
+          "low_confidence": 0,
+          "original_only": false
+        },
+        {
+          "page": 4,
+          "scan": false,
+          "ocr": false,
+          "blocks": 7,
+          "warnings": 0,
+          "unlocated": 0,
+          "protected_art": 0,
+          "low_confidence": 0,
+          "original_only": false
+        },
+        {
+          "page": 5,
+          "scan": false,
+          "ocr": false,
+          "blocks": 5,
+          "warnings": 0,
+          "unlocated": 0,
+          "protected_art": 0,
+          "low_confidence": 0,
+          "original_only": false
+        }
+      ]
+    },
+    {
+      "filename": "headers-footers-word.pdf",
+      "sha256": "e49e847ab707bdbc05d4044d8e157d6f397a1e22397e9556cc60fc8615e61e7b",
+      "pages": 2,
+      "native": {
+        "blocks": 17,
+        "cells": 0,
+        "protected_art": 0,
+        "raw_unknown": 0,
+        "raw_control_or_pua": 0,
+        "font_recovered": 0,
+        "tagged_glyphs": 0,
+        "scripts": 0,
+        "fragments": 0,
+        "uncertain": 0,
+        "unlocated": 0,
+        "references": 0,
+        "protected_math": 0
+      },
+      "original_unchanged": true,
+      "preview_matches": true,
+      "auto": [
+        {
+          "page": 1,
+          "scan": false,
+          "ocr": false,
+          "blocks": 8,
+          "warnings": 0,
+          "unlocated": 0,
+          "protected_art": 0,
+          "low_confidence": 0,
+          "original_only": false
+        },
+        {
+          "page": 2,
+          "scan": false,
+          "ocr": false,
+          "blocks": 9,
+          "warnings": 0,
+          "unlocated": 0,
+          "protected_art": 0,
+          "low_confidence": 0,
+          "original_only": false
+        }
+      ]
+    }
+  ],
+  "missing": [],
+  "failed": [],
+  "duplicates": []
+}

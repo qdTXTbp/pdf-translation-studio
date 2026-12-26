@@ -14,7 +14,7 @@ import psutil
 import pymupdf as fitz
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from studio import VERSION, pipeline, resources, settings, store
+from studio import VERSION, artwork, pipeline, resources, settings, store
 from studio.paths import HOME, digest, save
 
 
@@ -126,6 +126,17 @@ def measure(src, opts, attempts, output=None):
     return dict(
         source=src.stem,
         sha=before,
+        source_unchanged=True,
+        protected_art=manifest["protected_art"],
+        art_modified=sum(
+            bool(b["src"] != b.get("text") or b.get("pending"))
+            for b in record["blocks"]
+            if artwork.protected(b)
+        ),
+        missing_reasons=dict(Counter(v["reason"] for v in manifest["coverage"]["details"])),
+        warnings_by_reason=dict(Counter(v["reason"] for v in manifest["warnings"])),
+        failed=sum(bool(b.get("error")) for b in record["blocks"]),
+        resource_mode=opts["performance"],
         version=VERSION,
         engine=opts["engine"],
         runtime=opts["runtime"],
@@ -155,6 +166,7 @@ def main():
         "--runtime", choices=["llama-cpu", "llama-vulkan", "llama-cuda"], default="llama-vulkan"
     )
     parser.add_argument("--parallel", choices=(1, 2), type=int, default=1)
+    parser.add_argument("--resource-mode", choices=("quiet", "balanced", "full"), default="quiet")
     parser.add_argument(
         "--allow-load",
         action="store_true",
@@ -188,7 +200,7 @@ def main():
             genre="学术论文",
             parallel=args.parallel,
             strict_offline=True,
-            performance="full",
+            performance=args.resource_mode,
             vocabulary="auto",
         )
         try:
@@ -202,7 +214,9 @@ def main():
             traceback.print_exc()
         results.append(row)
         save(args.destination, results)
-    if attempts or any("error" in r for r in results):
+    if attempts or any(
+        "error" in r or r["art_modified"] or r["scientific_diffs_not_flagged"] for r in results
+    ):
         raise SystemExit(1)
 
 

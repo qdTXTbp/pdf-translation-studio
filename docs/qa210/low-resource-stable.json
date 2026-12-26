@@ -1,0 +1,28 @@
+{
+  "mode": "quiet",
+  "entry": "final packaged worker",
+  "document": "1 synthetic page, 2 repeated segments, 1 formula",
+  "translation": "fixed local mock, no model",
+  "external_requests": 0,
+  "mock_calls": 1,
+  "visible": 2,
+  "pdfs": 2,
+  "original_unchanged": true,
+  "outer_cpu_limit": 10,
+  "observations": [
+    {
+      "op": "inspect",
+      "max_rss_mib": 61.6,
+      "below_normal": true,
+      "logical_processors": 1,
+      "seconds": 0.41
+    },
+    {
+      "op": "translate",
+      "max_rss_mib": 87.1,
+      "below_normal": true,
+      "logical_processors": 1,
+      "seconds": 0.86
+    }
+  ]
+}

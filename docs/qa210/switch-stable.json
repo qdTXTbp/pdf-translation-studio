@@ -1,0 +1,72 @@
+[
+  {
+    "kind": "portable",
+    "profile_from": "2.0.3",
+    "release_key": true,
+    "package_sha256": "f553980d336c0960132e0db6244d6ad3898ac3b26283772cba1ca03c17e03e7b",
+    "migration": "simulated job + confirmed human edit",
+    "install": {
+      "version": "2.1.0",
+      "kind": "portable",
+      "phase": "healthy",
+      "backup": true,
+      "restarted": true,
+      "probe": "2.1.0",
+      "existing_preferences": 40,
+      "additions": {
+        "continuation": true
+      },
+      "all_database_rows_preserved": true
+    },
+    "rollback": {
+      "version": "2.1.0-rc.1",
+      "kind": "rollback",
+      "phase": "healthy",
+      "backup": true,
+      "restarted": true,
+      "probe": "2.1.0-rc.1",
+      "existing_preferences": 40,
+      "additions": {},
+      "all_database_rows_preserved": true
+    },
+    "original_and_export_files": 3,
+    "verified_profile_files": 8,
+    "verified_notes_and_memory": true,
+    "simulated_installer_marker": false
+  },
+  {
+    "kind": "setup",
+    "profile_from": "2.0.3",
+    "release_key": true,
+    "package_sha256": "c5f3e350bc8810ca9ef336f48036aff4618b3a30a77ea69194b0f4dcc5655523",
+    "migration": "simulated job + confirmed human edit",
+    "install": {
+      "version": "2.1.0",
+      "kind": "setup",
+      "phase": "healthy",
+      "backup": true,
+      "restarted": true,
+      "probe": "2.1.0",
+      "existing_preferences": 40,
+      "additions": {
+        "continuation": true
+      },
+      "all_database_rows_preserved": true
+    },
+    "rollback": {
+      "version": "2.1.0-rc.1",
+      "kind": "rollback",
+      "phase": "healthy",
+      "backup": true,
+      "restarted": true,
+      "probe": "2.1.0-rc.1",
+      "existing_preferences": 40,
+      "additions": {},
+      "all_database_rows_preserved": true
+    },
+    "original_and_export_files": 3,
+    "verified_profile_files": 8,
+    "verified_notes_and_memory": true,
+    "simulated_installer_marker": true
+  }
+]

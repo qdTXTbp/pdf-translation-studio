@@ -63,6 +63,10 @@ def walk(target):
     )
     os.environ["QT_QPA_PLATFORM"] = "offscreen:configfile=" + config.as_posix()
     app = QApplication([])
+    from studio.scientific_fonts import NAMES, register_ui
+
+    loaded = register_ui()
+    assert all(n in loaded for n in NAMES)
     assert len(app.screens()) == 2
     geometry = app.primaryScreen().availableGeometry()
     assert abs(geometry.width() * factor - width) < 2
@@ -118,6 +122,8 @@ def walk(target):
                 tabs = d.findChild(QTabWidget)
                 tabs.setCurrentIndex(1)
                 grab("structure", d)
+                tabs.setCurrentIndex(tabs.count() - 2)
+                grab("notebook", d)
                 tabs.setCurrentIndex(tabs.count() - 1)
                 grab("outline", d)
         finally:

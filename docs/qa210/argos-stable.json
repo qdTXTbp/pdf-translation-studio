@@ -1,0 +1,38 @@
+{
+  "date": "2026-12-26",
+  "samples": [
+    {
+      "profile": "argos",
+      "model": "argos-en-zh",
+      "runtime": "cpu",
+      "trial": 1,
+      "seconds": 15.14,
+      "first_response_s": 11.06,
+      "peak_working_set_MiB": 478,
+      "gpu_device_delta_MiB": 285,
+      "output_KiB": 177,
+      "blocks": 52,
+      "calls": 29,
+      "tokens": 0,
+      "review": 1,
+      "layout_warnings": 0,
+      "pending_candidates": 0,
+      "exact_term_matches": 5,
+      "term_occurrences": 13,
+      "uniform": "Uniform",
+      "protected_art": 21,
+      "expected": 26,
+      "visible": 26,
+      "low": [],
+      "gaps": [],
+      "source_pages": 3,
+      "pages": 3,
+      "continuation_blocks": 0,
+      "auto_repairs": 5,
+      "failed": 0
+    }
+  ],
+  "median_seconds": {
+    "argos": 15.14
+  }
+}
