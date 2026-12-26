@@ -117,6 +117,7 @@ ALIASES = {
     "欧姆": "Ω",
 }
 WORD_UNIT = re.compile(r"(?<=\d)\s*(" + "|".join(sorted(ALIASES, key=len, reverse=True)) + ")")
+NANOMATERIAL = re.compile(rf"({CHEM})\s*纳米(?=材料|结构|线|粒子|颗粒|片|棒|管|膜|带)")
 QUANTITY_UNIT = re.compile(
     r"(?<=\d)\s*(?:[fpnumμmkMG]?mol|[fpnumμckMG]?m|[μmk]?g|[μmkMG]?Hz|Å|[kMGh]?Pa|°[CF]|[μmk]?V|[μm]?L|[μmn]?s|min|h|K|[km]?J|dB|rpm|wt\.?%|vol\.?%|at\.?%|%|Ω|[μm]?A|mAh|[mkM]?W|[kμm]?N|eV|bar|ppm|mg|psi|mmHg)(?![A-Za-z])"
 )
@@ -126,6 +127,9 @@ EQUATION = re.compile(
 
 
 def unit_forms(s):
+    # In WO3纳米颗粒, 3 is a chemical subscript. A measured 3纳米颗粒 still has a length unit.
+    if "纳米" in s:
+        s = NANOMATERIAL.sub(lambda m: m[1] + "·纳米" if is_chemical(m[1]) else m[0], s)
     supplied = WORD_UNIT.sub(lambda m: " " + ALIASES[m[1]], s)
     names = [m.group(1) for m in WORD_UNIT.finditer(s)]
     for name, symbol in ALIASES.items():
@@ -146,7 +150,8 @@ def unit_forms(s):
         # Citation initials and a plural suffix in a copyright line are not
         # unscaled energy or time units. Quantities above remain unaffected.
         supplied = re.sub(r"(?i)\b(?:author|editor|holder)\(s\)", " ", supplied)
-        supplied = re.sub(r"(?<![A-Za-z])[A-Z]\.(?=\s+[A-Z])", " ", supplied)
+        supplied = re.sub(r"(?<![A-Za-z])[A-Z]\.(?=\s+[A-Z]|\s*[:：])", " ", supplied)
+        supplied = re.sub(r"(?<![A-Za-z])(?:[a-z]\.){2,}(?![A-Za-z])", " ", supplied)
         units = [
             m[0]
             for m in UNITS.finditer(supplied)

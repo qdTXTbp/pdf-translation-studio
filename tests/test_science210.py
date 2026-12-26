@@ -123,3 +123,18 @@ def test_unlisted_mineral_is_not_replaced_by_an_unrelated_name():
     review_result(rows[2], "获得了 exampleite。")
     assert not rows[2].get("pending")
     assert any("待审定" in w for w in rows[2]["issues"])
+
+
+def test_physical_qualifiers_and_nanomaterial_nouns():
+    from studio.quality import changes
+
+    assert not changes("The irregular sample is disordered.", "不规则的样品是无序的。")
+    assert not changes("The asymmetric peak was unchanged.", "不对称峰保持不变。")
+    assert "否定关系" in changes("The asymmetric peak was unchanged.", "对称峰保持不变。")
+    assert "否定关系" in changes("No material was present.", "存在材料。")
+    assert "否定关系" in changes("No.", "是。")
+    assert not changes("No. of reflections", "反射数")
+    assert not changes("WO3 nanoparticles", "WO3纳米颗粒")
+    assert "单位" in changes("Size of particles 3", "3纳米颗粒")
+    assert "单位译名" in changes("3 nm particles", "3纳米颗粒")
+    assert "单位" in changes("Energy 2 J.", "能量 2。")
