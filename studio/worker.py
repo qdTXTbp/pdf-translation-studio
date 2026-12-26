@@ -9,13 +9,28 @@ import sys
 import time
 from pathlib import Path
 
-from .paths import HOME, fingerprint, init_dirs, read, save
+from .paths import HOME, PRIVATE, fingerprint, init_dirs, read, save
 
 
 def request_path(ticket, suffix):
     if not re.fullmatch("[a-f0-9]{32}", ticket):
         raise ValueError("无效的请求编号。")
     return HOME / "cache" / (ticket + "." + suffix)
+
+
+def thumbnail(page):
+    import base64
+
+    import pymupdf as fitz
+
+    try:
+        scale = min(144 / max(1, page.rect.height), 104 / max(1, page.rect.width))
+        pix = page.get_pixmap(
+            matrix=fitz.Matrix(scale, scale), colorspace=fitz.csRGB, alpha=False, annots=False
+        )
+        return base64.b64encode(pix.tobytes("png")).decode("ascii")
+    except (ValueError, RuntimeError, MemoryError):
+        return ""
 
 
 def inspect_files(paths, target="zh", emit=lambda *a: None, stop=lambda: False):
@@ -48,7 +63,11 @@ def inspect_files(paths, target="zh", emit=lambda *a: None, stop=lambda: False):
                     risks.append(evidence.public())
                     chars += evidence.chars
                     scan += int(evidence.route != "native")
-                    if i in points and not (evidence.unknown or evidence.suspect or evidence.hidden):
+                    if (
+                        i in points
+                        and not evidence.hidden
+                        and (not (evidence.unknown or evidence.suspect) or evidence.route == "region")
+                    ):
                         sample.append(page.get_text("text", flags=FLAGS)[:2000])
                 content = "\n".join(sample)
                 jp = len(re.findall("[ぁ-ヿ]", content))
@@ -66,6 +85,7 @@ def inspect_files(paths, target="zh", emit=lambda *a: None, stop=lambda: False):
                     dict(
                         path=p,
                         pages=len(pdf),
+                        thumb=thumbnail(pdf[0]) if idx < 60 else "",
                         scans=scan,
                         risks=risks,
                         chars=chars,
@@ -123,6 +143,8 @@ def preview(data):
 
 def execute(data, emit, stop):
     op = data["op"]
+    if PRIVATE and op in {"software", "migration", "providers", "download", "install", "register"}:
+        raise ValueError("临时离线工作区不支持此操作。")
     if op == "software":
         from .updates import operation
 
@@ -219,7 +241,8 @@ def execute(data, emit, stop):
                 ]
                 answers = [e.translate(text, terms, context=context) for text, terms, context in items]
                 return dict(
-                    src=f"四项实测 · {time.monotonic() - t:.1f} 秒",
+                    src=f"四项实测 · {time.monotonic() - t:.1f} 秒 · "
+                    + (e.server.label if e.server else "CPU"),
                     answer=" / ".join(answers),
                     calls=e.calls,
                     tokens=e.tokens,

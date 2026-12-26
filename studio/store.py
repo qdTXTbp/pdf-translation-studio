@@ -154,6 +154,9 @@ def _safe(settings):
         "call_limit",
         "tm_scope",
         "gpu_layers",
+        "gpu_index",
+        "cpu_fallback",
+        "backend_label",
         "context_size",
         "kv_type",
         "parallel",
@@ -293,6 +296,11 @@ def seed(key, record, settings, attempt):
         check_attempt(c, key, attempt)
         if c.execute("SELECT revision FROM jobs WHERE id=?", (key,)).fetchone()[0]:
             raise ValueError("此任务已有修订，不能覆盖。")
+        if record.get("title") or record.get("doi"):
+            c.execute(
+                "INSERT OR IGNORE INTO bookshelf VALUES(?,?,?,?)",
+                (key, record.get("title", ""), record.get("doi", ""), ""),
+            )
         c.executemany(
             "INSERT INTO blocks VALUES(?,?,?,?,?,?)",
             [(key, b["id"], i, encode(b), *_flags(b)) for i, b in enumerate(seq)],
@@ -368,6 +376,14 @@ def set_limit(key, limit):
         c.execute(
             "UPDATE jobs SET settings=? WHERE id=?", (encode({**job["settings"], "call_limit": limit}), key)
         )
+
+
+def backend_label(key, attempt, label):
+    with db(True) as c:
+        check_attempt(c, key, attempt)
+        data = json.loads(c.execute("SELECT settings FROM jobs WHERE id=?", (key,)).fetchone()[0])
+        data["backend_label"] = label[:210]
+        c.execute("UPDATE jobs SET settings=? WHERE id=?", (encode(data), key))
 
 
 def next_pass(key, attempt):
@@ -464,6 +480,18 @@ def undo(key):
         ).fetchone()
         if not row:
             raise ValueError("暂无可撤销的修订。")
+        if row["action"] == "术语统一建议":
+            group = c.execute(
+                "SELECT * FROM edits WHERE job=? AND rev=? AND action=? AND undone=0",
+                (key, row["rev"], row["action"]),
+            ).fetchall()
+            for e in group:
+                before = _load(c, key, e["bid"])
+                store_old = json.loads(e["before"])
+                _store(c, key, before, store_old, value["revision"] + 1, "撤销")
+                c.execute("UPDATE edits SET undone=1 WHERE number=?", (e["number"],))
+            c.execute("UPDATE jobs SET state='已修订',message='已撤销一批术语建议' WHERE id=?", (key,))
+            return row["bid"]
         if row["bid"].startswith("@page:"):
             from .structure import write_page
 

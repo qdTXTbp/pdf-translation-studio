@@ -12,7 +12,7 @@ import zipfile
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
-from .paths import HOME, digest, read, save
+from .paths import HOME, PRIVATE, RESOURCE_HOME, digest, read, save
 
 
 @dataclass(frozen=True)
@@ -264,7 +264,7 @@ def base(key):
 
 
 def active(key):
-    root = base(key)
+    root = (RESOURCE_HOME / base(key).relative_to(HOME)) if PRIVATE else base(key)
     meta = read(root / "active.json", {}) or {}
     ident = meta.get("id", "")
     if len(ident) != 32 or set(ident) - set("abcdef0123456789"):
@@ -357,6 +357,8 @@ def _unpack(item, archive, folder):
 
 
 def install(key, archive, emit=lambda *a: None, stop=lambda: False):
+    if PRIVATE:
+        raise ValueError("临时窗口只读取已安装的本地组件。")
     item = CATALOG[key]
     archive = Path(archive)
     emit(0, 1, "检查文件大小和 SHA-256")
@@ -401,6 +403,8 @@ def install(key, archive, emit=lambda *a: None, stop=lambda: False):
 
 
 def remove(key):
+    if PRIVATE:
+        raise ValueError("临时工作区不允许移除组件。")
     # Registered third-party model files never live in this owned resource tree.
     root = base(key)
     if root.is_dir() and root.resolve() == root and root.parent.parent == HOME:
@@ -425,6 +429,8 @@ def external_models():
 
 
 def register(path):
+    if PRIVATE:
+        raise ValueError("请前往普通窗口管理模型。")
     path = Path(path).resolve()
     if path.suffix.lower() != ".gguf":
         raise ValueError("请选择 .gguf 模型文件。")

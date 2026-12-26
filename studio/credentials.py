@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 import hashlib
+import os
 from ctypes import wintypes as w
 from urllib.parse import urlsplit
 
@@ -31,6 +32,8 @@ def _target(url):
 
 
 def put(url, key):
+    if os.environ.get("PTS_PRIVATE_BASE"):
+        raise ValueError("临时工作区不读写系统凭据。")
     lib = ctypes.WinDLL("Advapi32.dll", use_last_error=True)
     key = key.strip()
     if not key:
@@ -54,6 +57,8 @@ def put(url, key):
 
 
 def get(url):
+    if os.environ.get("PTS_PRIVATE_BASE"):
+        return ""
     lib = ctypes.WinDLL("Advapi32.dll", use_last_error=True)
     p = ctypes.POINTER(_Credential)()
     if not lib.CredReadW(_target(url), 1, 0, ctypes.byref(p)):

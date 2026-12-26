@@ -168,6 +168,8 @@ def _cache_key(b, settings):
                 "context_size",
                 "kv_type",
                 "gpu_layers",
+                "gpu_index",
+                "active_device",
                 "parallel",
                 "auto_fix",
                 "review_engine",
@@ -319,6 +321,9 @@ class JobRun:
             with Engine(
                 dict(self.settings, _job=self.key, _attempt=self.attempt), self.emit, self.stop
             ) as engine:
+                if getattr(getattr(engine, "server", None), "label", None):
+                    store.backend_label(self.key, self.attempt, engine.server.label)
+                    self.settings["active_device"] = engine.server.device
                 rev = store.next_pass(self.key, self.attempt)
                 cache = {}
                 for b in blocks:

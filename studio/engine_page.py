@@ -470,7 +470,7 @@ class EnginePage(QWidget):
             return
         if spec and spec.kind == "pair":
             self.host.prefs.update(target=key.split("-")[-1], source="auto")
-        self.host.prefs["engine"] = key
+        self.host.prefs.update(engine=key, profile="custom")
         self.host.persist()
         self.host.go("home")
 
@@ -512,6 +512,6 @@ class EnginePage(QWidget):
             self.configure()
             if not self.host.prefs["providers"][key]["model"]:
                 return
-        self.host.prefs["engine"] = key
+        self.host.prefs.update(engine=key, profile="custom")
         self.host.persist()
         self.host.go("home")

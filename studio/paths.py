@@ -17,6 +17,8 @@ HOME = Path(
     or (Path(os.environ.get("LOCALAPPDATA", Path.home())) / "PDFTranslationStudio" / "v2")
 )
 HOME = HOME.resolve()
+PRIVATE = bool(os.environ.get("PTS_PRIVATE_BASE"))
+RESOURCE_HOME = Path(os.environ["PTS_PRIVATE_BASE"]).resolve() if PRIVATE else HOME
 
 
 def init_dirs():

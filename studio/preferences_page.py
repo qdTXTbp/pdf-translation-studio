@@ -7,7 +7,7 @@ import json
 from PySide6.QtWidgets import QCheckBox, QFileDialog, QPlainTextEdit, QWidget
 
 from . import VERSION, migration, settings
-from .paths import HOME, save
+from .paths import HOME, PRIVATE, save
 from .ui import (
     Combo,
     Dialog,
@@ -137,6 +137,8 @@ class Preferences(QWidget):
 
         self.strict = QCheckBox("严格离线 · 禁用外部 API、本机外部服务及所有在线下载和更新")
         self.strict.setChecked(self.p["strict_offline"])
+        self.strict.setDisabled(PRIVATE)
+        self.local_only.setDisabled(PRIVATE)
         self.limit = QSpinBox()
         self.limit.setRange(0, 1000000)
         self.limit.setSpecialValueText("不限制")
@@ -151,6 +153,12 @@ class Preferences(QWidget):
         self.limit.valueChanged.connect(self.save)
         self.options = {}
         for name, title, items in [
+            (
+                "gpu_index",
+                "显卡编号",
+                {-1: "自动选择单张显卡", 0: "设备 0", 1: "设备 1", 2: "设备 2", 3: "设备 3"},
+            ),
+            ("cpu_fallback", "显卡不可用时", {False: "停止并提示", True: "使用本机 CPU"}),
             (
                 "gpu_layers",
                 "GPU 卸载层数",
@@ -186,6 +194,14 @@ class Preferences(QWidget):
         )
         fl.addWidget(line())
         self.import_btn = button("从 v1 迁移", self.migrate, "", "upload")
+        self.import_btn.setDisabled(PRIVATE)
+        if not PRIVATE:
+            fl.addLayout(
+                row(
+                    (label("临时窗口可读取已安装的模型。退出时清除临时译稿和缓存。", "sub", True), 1),
+                    button("临时离线窗口", self.private_window, "flat"),
+                )
+            )
         fl.addLayout(
             row((label("可分别导入设置、密钥、自定义词库与原有 PDF 成品。", "sub", True), 1), self.import_btn)
         )
@@ -220,7 +236,9 @@ class Preferences(QWidget):
         lay.addWidget(files)
         from .update_page import panel
 
-        lay.addWidget(panel(self))
+        updates = panel(self)
+        updates.setVisible(not PRIVATE)
+        lay.addWidget(updates)
         lay.addWidget(label(f"PDF Translation Studio  ·  {VERSION}     Windows x64", "sub"))
         lay.addStretch()
         outer.addWidget(scroll(body))
@@ -231,6 +249,21 @@ class Preferences(QWidget):
         self.qps.currentIndexChanged.connect(self.save)
         self.cache.currentIndexChanged.connect(self.save)
         self.host.queue.completed.connect(self.finish)
+
+    def private_window(self):
+        from .private import start
+
+        if not ask(
+            self,
+            "打开一次性工作区？",
+            "使用独立任务库，禁用外部服务和凭据。正常关闭后删除本窗口创建的任务副本、笔记、词库与缓存。保留原件、已安装模型及另存的文件。异常关机可能留下临时文件。",
+            "打开临时窗口",
+        ):
+            return
+        try:
+            start()
+        except (ValueError, OSError) as exc:
+            warn(self, exc)
 
     def choose_output(self):
         folder = QFileDialog.getExistingDirectory(self, "默认导出位置", self.p["output"])

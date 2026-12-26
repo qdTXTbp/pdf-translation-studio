@@ -12,6 +12,7 @@ from pathlib import Path
 
 import httpx
 
+from .device import DeviceError, plan
 from .paths import digest
 from .resources import check_gguf, external_models, verify
 
@@ -116,6 +117,13 @@ class LocalServer:
             if not (executable.parent / "ggml-cuda.dll").is_file():
                 raise ValueError("CUDA 后端缺失，请重新安装运行程序。")
             env["PATH"] = str(libs) + os.pathsep + env.get("PATH", "")
+        if stop():
+            raise InterruptedError()
+        extra, self.device, self.label = plan(
+            executable, env, runtime, settings, model, layers, context, parallel, kv
+        )
+        params.extend(extra)
+        emit(0, 1, self.label)
         env["LLAMA_API_KEY"] = self.auth
         try:
             self.proc = subprocess.Popen(
@@ -136,7 +144,7 @@ class LocalServer:
                     if stop():
                         raise InterruptedError()
                     if self.proc.poll() is not None:
-                        raise ValueError("本地运行程序退出。请检查模型架构、显存或改选 CPU。")
+                        raise DeviceError("本地运行程序退出。请检查模型架构、显存或改选 CPU。")
                     try:
                         reply = test.get(self.endpoint + "/models")
                         if reply.status_code == 200 and any(
@@ -145,7 +153,7 @@ class LocalServer:
                             return
                     except (httpx.HTTPError, ValueError):
                         pass
-                    emit(0, 1, "加载本地模型")
+                    emit(0, 1, "加载本地模型 · " + self.label)
                     time.sleep(0.22)
             raise ValueError("加载模型超时，请检查可用内存与运行程序。")
         except BaseException:

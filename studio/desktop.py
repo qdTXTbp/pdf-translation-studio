@@ -33,7 +33,7 @@ from . import VERSION, settings, store, theme
 from .engine_page import EnginePage
 from .history_page import History
 from .new_job import Home
-from .paths import HOME, fingerprint, init_dirs, save
+from .paths import HOME, PRIVATE, fingerprint, init_dirs, save
 from .preferences_page import Preferences
 from .review import Review
 from .tasks import Process, Queue
@@ -151,7 +151,7 @@ class Window(QMainWindow):
         self.resize(min(1370, max(500, area.width() - 96)), min(855, max(480, area.height() - 80)))
         self.go("home")
         self._shortcuts()
-        if self.first_open:
+        if self.first_open and not PRIVATE:
             from .migration import suggest
 
             if suggest():
@@ -200,6 +200,15 @@ class Window(QMainWindow):
         mini.addWidget(ib("search", "快速操作  Ctrl+K", self.command))
         mini.addWidget(ib("sun", "切换明暗主题", self.toggle_theme))
         content.addWidget(self.mini)
+        if PRIVATE:
+            self.setWindowTitle("PDF 翻译工作台  ·  临时离线窗口")
+            content.addWidget(
+                label(
+                    "  临时工作区   ·   严格离线   ·   关闭后清除窗口内资料，请先导出需要的内容。",
+                    "warning",
+                    True,
+                )
+            )
         self.notice, nb = frame("bar", pad=(12, 5, 12, 5), gap=8, axis="h")
         self.notice_text = label("", "sub", True)
         nb.addWidget(self.notice_text, 1)

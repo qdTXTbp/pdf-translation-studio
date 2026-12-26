@@ -15,12 +15,21 @@ def main():
         from studio.worker import main as worker
 
         return worker(sys.argv[2])
+    if sys.argv[1:] == ["--private-session"]:
+        from studio.private import session
+
+        with session():
+            return gui()
     if getattr(sys, "frozen", False) and len(sys.argv) == 1:
         from studio.updater import recover_if_needed
 
         recovered = recover_if_needed()
         if recovered is not None:
             return recovered
+    return gui()
+
+
+def gui():
     if os.name == "nt":
         import ctypes
 

@@ -42,6 +42,9 @@ def benchmark(root, path, key, backend, n):
         genre="学术论文",
         strict_offline=True,
         parallel=n,
+        gpu_index=int(os.environ.get("PTS_BENCH_DEVICE", "-1")),
+        gpu_layers=int(os.environ.get("PTS_BENCH_LAYERS", "99")),
+        kv_type=os.environ.get("PTS_BENCH_KV", "f16"),
         vocabulary="manual",
         selected=[],
         auto_fix=True,
@@ -73,6 +76,7 @@ def benchmark(root, path, key, backend, n):
     try:
         with Engine(options) as engine:
             load = time.monotonic() - start
+            device_name = getattr(engine.server, "label", "legacy automatic")
             for run in range(4):
                 t = time.monotonic() if run else start
                 rec = pipeline.configure(pipeline.parse(path), options)
@@ -128,6 +132,9 @@ def benchmark(root, path, key, backend, n):
         parallel=n,
         model=CATALOG[key].sha,
         source=digest(path),
+        device=device_name,
+        layers=options["gpu_layers"],
+        kv_type=options["kv_type"],
         load_s=round(load, 3),
         hot_p50=statistics.median(hot),
         hot_p95=max(hot),

@@ -3,7 +3,7 @@
 from copy import deepcopy
 
 from .engines import PROVIDERS
-from .paths import HOME, read, save
+from .paths import HOME, PRIVATE, read, save
 from .resources import status
 
 FILE = HOME / "settings.json"
@@ -40,6 +40,8 @@ def defaults():
         call_limit=0,
         tm_scope="document",
         gpu_layers=99,
+        gpu_index=-1,
+        cpu_fallback=False,
         context_size=4096,
         kv_type="f16",
         parallel=1,
@@ -63,6 +65,8 @@ def preferences():
             )
     if not FILE.exists() and status("llama-vulkan") == "已安装":
         value["runtime"] = "llama-vulkan"
+    if PRIVATE:
+        value.update(strict_offline=True, local_only=True, auto_check=False, auto_download=False)
     return value
 
 
@@ -97,6 +101,8 @@ def snapshot(prefs):
                 "call_limit",
                 "tm_scope",
                 "gpu_layers",
+                "gpu_index",
+                "cpu_fallback",
                 "context_size",
                 "kv_type",
                 "parallel",

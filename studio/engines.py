@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from . import credentials
+from .device import DeviceError
 from .inference import LocalServer, Pair
 from .quality import CHEM, TARGETS, is_chemical
 from .resources import CATALOG, external_models
@@ -233,7 +234,15 @@ class Engine(AbstractContextManager):
                 runtime = self.settings.get("runtime", "llama-cpu")
                 if runtime not in ("llama-cpu", "llama-vulkan", "llama-cuda"):
                     raise ValueError("需要选择 llama.cpp 运行程序。")
-                self.server = LocalServer(self.key, runtime, self.emit, self.stop, self.settings)
+                try:
+                    self.server = LocalServer(self.key, runtime, self.emit, self.stop, self.settings)
+                except DeviceError as exc:
+                    if runtime == "llama-cpu" or not self.settings.get("cpu_fallback") or self.stop():
+                        raise
+                    self.emit(0, 1, "按设置回退至本机 CPU · " + str(exc))
+                    self.server = LocalServer(self.key, "llama-cpu", self.emit, self.stop, self.settings)
+                    self.server.label = "已回退至本机 CPU · " + str(exc)
+                self.settings["active_device"] = self.server.device
                 self.url = self.server.endpoint
                 self.auth = self.server.auth
                 self.model = "studio"
