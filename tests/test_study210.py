@@ -262,3 +262,48 @@ def test_local_citations_are_staged_and_scoped(tmp_path):
     p.write_text("null")
     with pytest.raises(ValueError):
         library.citations(p)
+
+
+def test_navigation_uses_original_outline_and_lazy_source_evidence(qtbot):
+    from types import SimpleNamespace
+
+    from PySide6.QtWidgets import QTreeWidget, QVBoxLayout, QWidget
+
+    from studio import outline
+
+    src = "XRD at 2θ = 25°. Compare Fig. 2."
+    b = dict(
+        id="k",
+        src=src,
+        page=0,
+        kind="caption",
+        source_rows=[dict(text=src, rect=[0, 1, 2, 3], origin="ocr", confidence=0.97)],
+    )
+    info = dict(page=1, id="next", src="Pressure", cell=(2, 1, 3), kind="cell", repeat_header=True)
+    record = dict(pages=[{}, {}], toc=[[1, "Methods", 1], [2, "Results", 2], [1, "Wrong destination", 7]])
+    assert list(outline.chapters(record)) == [(0, ("Methods",)), (1, ("Methods", "Results"))]
+    assert "XRD" in outline.label_for(b) and "跨页表头" in outline.label_for(info)
+    assert [k for k, v in outline.regions([b, info])] == ["图表题注", "表 2"]
+    parts, lines = outline.evidence(b)
+    assert len(parts) == 2 and "25" in parts[0]["protected"]["数值"] and lines[0][0] == "OCR 97%"
+    assert all(src[x["start"] : x["end"]] == x["text"] for x in parts)
+    r = SimpleNamespace(
+        data=record,
+        value=dict(name="sample", revision=3),
+        idx=0,
+        by_page={0: ["k"], 1: ["next"]},
+        blocks={"k": b, "next": info},
+        current="k",
+    )
+    w = QWidget()
+    qtbot.addWidget(w)
+    events = []
+    outline.populate(QVBoxLayout(w), r, lambda *a: events.append(a))
+    tree = w.findChild(QTreeWidget)
+    node = tree.currentItem()
+    assert node.text(1) == src and not node.childCount()
+    node.setExpanded(True)
+    assert node.childCount() == 3
+    tree.setCurrentItem(node.child(0))
+    tree.itemActivated.emit(node.child(0), 0)
+    assert events == [(0, "k")]

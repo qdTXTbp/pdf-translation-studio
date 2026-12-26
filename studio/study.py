@@ -508,6 +508,9 @@ def study_dialog(r):
             label("笔记随 Markdown 和 HTML 导出", "sub"), None, fmt, button("导出双语文本", export, "primary")
         )
     )
+    from .outline import populate
+
+    populate(tab("文献结构树"), r, jump)
     d.outer.addWidget(button("返回阅读", d.reject, "flat"))
     d.exec()
 

@@ -118,6 +118,8 @@ def walk(target):
                 tabs = d.findChild(QTabWidget)
                 tabs.setCurrentIndex(1)
                 grab("structure", d)
+                tabs.setCurrentIndex(tabs.count() - 1)
+                grab("outline", d)
         finally:
             if d:
                 d.accept()
