@@ -12,7 +12,7 @@ import pymupdf as fitz
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from studio import VERSION, settings, store
-from studio.paths import HOME, PRIVATE, digest, read, save
+from studio.paths import HOME, digest, read, save
 from studio.worker import request_path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -160,6 +160,8 @@ def test_size(n, exe):
 
 
 if __name__ == "__main__":
+    from studio.paths import PRIVATE
+
     parser = argparse.ArgumentParser()
     parser.add_argument("result", type=Path)
     parser.add_argument("--exe", type=Path)
