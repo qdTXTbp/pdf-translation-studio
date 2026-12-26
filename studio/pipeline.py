@@ -176,7 +176,7 @@ def _cache_key(b, settings):
             )
         ]
         + [
-            "science210.1",
+            "science210.2",
             b.get("cell"),
             b["src"],
             b["terms"],
@@ -327,7 +327,11 @@ class JobRun:
                 rev = store.next_pass(self.key, self.attempt)
                 cache = {}
                 for b in blocks:
-                    if b.get("cache") and b.get("initial") and not b.get("error") and not b.get("pending"):
+                    if (
+                        b.get("cache")
+                        and b.get("initial")
+                        and not any(b.get(k) for k in ("error", "pending", "auto", "confirmed", "issues"))
+                    ):
                         cache[b["cache"]] = b["initial"]
                 concurrent = getattr(engine, "server", None) and self.settings.get("parallel", 1) > 1
                 if concurrent:

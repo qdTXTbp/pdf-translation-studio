@@ -11,12 +11,12 @@ CRYSTAL = re.compile(
     r"(?<![a-zA-Z])(?:[PIFCRAB](?:[-]?\d+[a-z]?/?[a-z]*|[abcmnd]{2,3}))(?![a-zA-Z])|(?:\(|\[)\s*(?:[-]?[0-9hkluvw]\s*){3,4}[\])]|\[[0-9 ,;\-–]+\]|2θ|Å|[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻₀-₉]+|[<>≤≥≠]"
 )
 NEG = re.compile(
-    r"\b(?:not|never|without|neither|no(?!\.\s*\d)|cannot|absent|lacks?)\b|没有|并非|未(?!来|知)|不(?!同|仅|断|均)|无(?!机|色|定形)|缺乏",
+    r"\b(?:not(?!\s+only\b)|never|without|neither|no(?!\.\s*\d)|cannot|absent|lacks?)\b|没有|并非|未(?!来|知)|不(?!同|仅|断|均)|无(?!机|色|定形)|缺乏",
     re.I,
 )
 DIRECTIONS = [
-    r"\b(?:increase[ds]?|increasing|rose|rises?|higher|larger|greater|exceeds?|above)\b|增加|增大|上升|提高|高于|大于|超过|升高",
-    r"\b(?:decrease[ds]?|decreasing|fell|lower|smaller|less|below|reduced?)\b|减少|减小|下降|降低|低于|小于|减弱",
+    r"\b(?:increase[ds]?|increasing|rose|rises?|rising|higher|larger|greater|exceeds?|above|stronger)\b|增加|增大|上升|提高|高于|大于|超过|升高|增强|更高|更大|更强",
+    r"\b(?:decrease[ds]?|decreasing|fell|falls?|falling|lower|smaller|less|below|reduced?|weaker)\b|减少|减小|下降|降低|低于|小于|减弱|更低|更小|更弱",
 ]
 LANG = {
     "en": "the a an in from with are is this was and as that of for by to on were between",
@@ -40,7 +40,16 @@ def language_risk(text, target):
 
 
 def sentences(s):
-    return [p.strip() for p in re.split(r"(?<=[。！？])|(?<=[.!?])\s+(?=[A-ZÀ-Þ0-9])", s) if p.strip()]
+    # Do not count references to figures or author initials as omitted sentences.
+    starts = [0]
+    for m in re.finditer(r"[。！？]+|[.!?](?=\s+[A-ZÀ-Þ0-9]|\s*[\u3400-\u9fff])", s):
+        if m[0] == "." and re.search(
+            r"(?:\b(?i:figs?|eqs?|refs?|dr|prof|vol|no|et al|e\.g|i\.e)|\b[A-Z])$",
+            s[max(0, m.start() - 10) : m.start()],
+        ):
+            continue
+        starts.append(m.end())
+    return [s[a:b].strip() for a, b in zip(starts, starts[1:] + [len(s)]) if s[a:b].strip()]
 
 
 def anchors(s):
@@ -50,10 +59,40 @@ def anchors(s):
     return {"实体与数值": values, "晶体符号、上下标或引文": tokens}
 
 
+TERMS = {
+    "拉曼": r"\braman\b|拉曼|拉姆[安恩]",
+    "X 射线衍射": r"\bxrd\b|\bx[\s‐-]?ray\s+diffraction\b|[xＸ][\s‐-]?(?:射线|光)衍射",
+    "红外": r"\b(?:infrared|ftir|ft-ir)\b|红外",
+    "不确定度": r"\buncertaint(?:y|ies)\b|不确定[度性]|不確定[度性]",
+}
+DIRECTION_ANCHOR = re.compile(
+    r"(?<![A-Za-z0-9])([A-Z]\d{0,3}|[α-ω])(?![A-Za-z0-9])\s*(?:(?:was|is|had|became|has|were|are|significantly|slightly)\s+|的|明显|显著|略有|有所|会|已)*"
+)
+
+
+def directed_entities(s):
+    found = []
+    for match in DIRECTION_ANCHOR.finditer(s):
+        for direction, pattern in enumerate(DIRECTIONS):
+            if re.match(pattern, s[match.end() :], re.I):
+                found.append((match[1], direction))
+                break
+    return sorted(found)
+
+
+def _negations(s):
+    s = re.sub(r"不[确確]定[度性]|不锈钢", "", s)
+    return len(NEG.findall(s))
+
+
+def _urls(s):
+    return sorted(u.rstrip(".,);") for u in re.findall(r"https?://[a-zA-Z0-9_./%:\-?=+#&~]+", s, re.I))
+
+
 def risks(src, txt):
     a, b = anchors(src), anchors(txt)
     diff = [k for k in a if a[k] != b[k]]
-    if bool(NEG.search(src)) != bool(NEG.search(txt)) and (
+    if _negations(src) != _negations(txt) and (
         re.search("[一-龥]", txt + src) or src.isascii() and txt.isascii()
     ):
         diff.append("否定关系")
@@ -64,4 +103,29 @@ def risks(src, txt):
     left, right = directions(src), directions(txt)
     if left and right and left.keys() != right.keys():
         diff.append("比较方向")
+    entities, other = directed_entities(src), directed_entities(txt)
+    if entities and other and entities != other:
+        diff.append("实体与比较方向")
+    if re.search("[一-龥]", src + txt) and re.search("[A-Za-z]{3,}", src + txt):
+        missing = [
+            term
+            for term, pattern in TERMS.items()
+            if bool(re.search(pattern, src, re.I)) != bool(re.search(pattern, txt, re.I))
+        ]
+        if missing:
+            diff.append("关键词（" + "、".join(missing) + "）")
+    if _urls(src) != _urls(txt):
+        diff.append("链接")
+    if re.search(r"(?i)<\s*(?:unk|pad|think|eos)\s*>|⟦F\d+⟧|\[UNK\]|\ufffd", txt) and not re.search(
+        r"(?i)<\s*(?:unk|pad|think|eos)\s*>|⟦F\d+⟧|\[UNK\]|\ufffd", src
+    ):
+        diff.append("未知词或残留标记")
+    if re.search(
+        r"(?:原始内容存档于|互联网档案馆|作为(?:一名|一个)?(?:人工智能|语言模型)|我无法(?:提供|翻译)|As an AI language model)",
+        txt,
+        re.I,
+    ) and not re.search(
+        r"(?:archived?|wayback machine|AI language model|原始内容存档于|互联网档案馆|我无法)", src, re.I
+    ):
+        diff.append("疑似无关增译")
     return diff

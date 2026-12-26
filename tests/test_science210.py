@@ -60,3 +60,32 @@ def test_blank_overpaint_and_figure(tmp_path):
             lambda: False,
         )
         assert rows[0]["protected_checked"] == 1 and len(rows[0]["issues"]) == 3
+
+
+@pytest.mark.parametrize(
+    ("src", "txt", "reason"),
+    [
+        ("Sample A rose, and B fell.", "样品 A 下降，B 上升。", "实体与比较方向"),
+        ("A did not change. B was not measured.", "A 没有变化。B 已测量。", "否定关系"),
+        ("We analyzed the Raman spectrum.", "分析了光谱。", "关键词"),
+        ("The mineral was identified.", "发现了<unk>矿石。", "未知词"),
+        ("The mineral was identified.", "发现了该矿石。原始内容存档于网页。", "增译"),
+        ("Further reading.", "延伸阅读见 https://example.org/resource", "链接"),
+    ],
+)
+def test_review_high_risk_holds_proposal(src, txt, reason):
+    proposal = review_result(dict(src=src, text=""), txt)
+    assert proposal["text"] == src and proposal["pending"] == txt and reason in proposal["reason"]
+
+
+def test_uncertainty_is_not_a_negation():
+    from studio.quality import changes
+    from studio.science import sentences
+
+    assert not changes("The measurement uncertainty increased.", "测量不确定度增加。")
+    assert not changes("The uncertainties were not measured.", "没有测量不确定性。")
+    assert "否定关系" in changes("The uncertainty did not increase.", "不确定度上升。")
+    assert sentences("See Fig. 2 from Li et al. (2022). Compare results.") == [
+        "See Fig. 2 from Li et al. (2022).",
+        "Compare results.",
+    ]
