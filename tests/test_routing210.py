@@ -125,3 +125,32 @@ def test_recheck_legacy_science_without_mutating_text_or_history(tmp_path, monke
     assert after["blocks"][1]["pending"] == "矿物的空间群为 P 4/纳米米。"
     with pytest.raises(InterruptedError):
         for_delivery(before, stop=lambda: True)
+
+
+@pytest.mark.parametrize(
+    ("english", "zh"),
+    [
+        ("The sample was collected in May.", "样本于5月采集."),
+        ("Samples collected during March weighed 13 g.", "3月采集的样本重 13 g。"),
+        ("In November an additional reading was taken.", "11月又读了一次。"),
+    ],
+)
+def test_calendar_month_is_an_equivalent_not_an_extra_measurement(english, zh):
+    assert not changes(english, zh)
+    assert not changes(zh, english)
+
+
+@pytest.mark.parametrize(
+    ("english", "zh"),
+    [
+        ("The sample was collected in May.", "于6月采集。"),
+        ("The sample was collected in May.", "于5月采集 5 枚。"),
+        ("The sample was collected in May.", "样本值为 5。"),
+        ("In May 3 samples were taken.", "3月采集了5个样本。"),
+        ("May temperatures vary?", "5月气温变化吗？"),
+        ("In May measure 5 mm.", "5月测量 6 mm。"),
+        ("In May measure 5 mm.", "5月测量 5 μm。"),
+    ],
+)
+def test_calendar_never_hides_changed_or_invented_number(english, zh):
+    assert changes(english, zh)

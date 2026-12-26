@@ -1,4 +1,4 @@
-"""Exercise two *test-only* signed Windows builds in fresh profiles, never a real install.
+"""Exercise signed Windows builds in fresh profiles, never a real install.
 The parent runs the staging UI action without displaying a window. The two runners,
 workers, SQLite probes and restarted workspaces are the actual PyInstaller executables.
 """
@@ -148,7 +148,7 @@ def cycle(home, env, app, code, version, reverse):
     raise TimeoutError("background update did not finish")
 
 
-def run(root, base, first, second, kind):
+def run(root, base, first, second, kind, *, stable=False):
     root.mkdir()
     home = root / "profile"
     env = dict(
@@ -164,7 +164,7 @@ def run(root, base, first, second, kind):
     seed(home, first, PREPARE, env)
     before = profile_check(home)
     app = root / updater.BUNDLE
-    v1, v2 = "2.1.0-rc.1", "2.1.0-rc.2"
+    v1, v2 = "2.1.0-rc.1", "2.1.0" if stable else "2.1.0-rc.2"
     path = first / "release" / updates.artifact(v1, kind)[0]
     if kind == "setup":
         subprocess.run(
@@ -204,6 +204,8 @@ def run(root, base, first, second, kind):
     return dict(
         kind=kind,
         profile_from="2.0.3",
+        release_key=stable,
+        package_sha256=digest(package),
         migration="simulated job + confirmed human edit",
         install=one,
         rollback=two,
@@ -218,22 +220,49 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("lab", type=Path)
     parser.add_argument("--kind", choices=["setup", "portable", "both"], default="both")
+    parser.add_argument(
+        "--stable-stage",
+        help="Subdirectory of lab with the signed stable build. Source is the signed RC in final1.",
+    )
     args = parser.parse_args()
     lab = args.lab.resolve()
     if os.name != "nt" or not lab.is_relative_to(REPO / ".scratch") or not __debug__:
         raise SystemExit("Windows lab under .scratch and assertions required")
-    first, second = lab / "lab1", lab / "lab2"
-    assert (
-        digest(first / "studio/trust.py")
-        == digest(second / "studio/trust.py")
-        != digest(REPO / "studio/trust.py")
-    )
+    stable = bool(args.stable_stage)
+    if stable:
+        first, second = (lab / "final1").resolve(), (lab / args.stable_stage).resolve()
+        assert first.parent == second.parent == lab and first != second
+        assert (
+            digest(first / "studio/trust.py")
+            == digest(second / "studio/trust.py")
+            == digest(REPO / "studio/trust.py")
+        )
+        updater.authenticate(first / "dist" / updater.BUNDLE, "2.1.0-rc.1")
+        updater.authenticate(second / "dist" / updater.BUNDLE, "2.1.0")
+        for build, v, current, channel in [
+            (first, "2.1.0-rc.1", "2.0.3", "preview"),
+            (second, "2.1.0", "2.1.0-rc.1", "stable"),
+        ]:
+            package = read(build / "release" / f"update-{v}.json")
+            info = updates.verify_manifest(package, channel, current)
+            assert info["version"] == v
+            for kind in ("portable", "setup"):
+                updates.validate_binary(
+                    build / "release" / updates.artifact(v, kind)[0], info["artifacts"][kind]
+                )
+    else:
+        first, second = lab / "lab1", lab / "lab2"
+        assert (
+            digest(first / "studio/trust.py")
+            == digest(second / "studio/trust.py")
+            != digest(REPO / "studio/trust.py")
+        )
     assert "not Staging" in (first / "packaging/installer.iss").read_text("utf8")
     target = lab / ("upgrade-" + uuid.uuid4().hex[:8])
     target.mkdir()
     print(target, flush=True)
     result = []
     for kind in ["portable", "setup"] if args.kind == "both" else [args.kind]:
-        result.append(run(target / kind, lab / "base203", first, second, kind))
+        result.append(run(target / kind, lab / "base203", first, second, kind, stable=stable))
         save(target / "result.json", result)
         print(result[-1], flush=True)

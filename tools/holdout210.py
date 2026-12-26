@@ -16,8 +16,8 @@ import pymupdf as fitz
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from studio.paths import digest, read, save
-from tools.source_checks210 import check
+from studio.paths import digest, read, save  # noqa: E402
+from tools.source_checks210 import check  # noqa: E402
 
 JOURNAL = "https://ejm.copernicus.org/articles/36/"
 LICENSE = "https://creativecommons.org/licenses/by/4.0/"

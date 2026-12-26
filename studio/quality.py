@@ -204,8 +204,35 @@ def symbols(s):
     }
 
 
+_MONTHS = "January February March April May June July August September October November December".split()
+_IN_MONTH = re.compile(r"\b(?i:in|during|since|until|from|by)\s+(" + "|".join(_MONTHS) + r")\b")
+_ZH_MONTH = re.compile(r"(?<![\d.+\-−±])([1-9]|1[0-2])\s*月(?!份?度)")
+
+
+def _calendar_pair(src, tgt):
+    """Only align explicit calendar expressions. 'May' as a modal is not a date."""
+
+    def pair(en, zh):
+        months = [_MONTHS.index(m[1]) + 1 for m in _IN_MONTH.finditer(en)]
+        if not months or months != [int(m[1]) for m in _ZH_MONTH.finditer(zh)]:
+            return None
+        return _IN_MONTH.sub(lambda m: f" {_MONTHS.index(m[1]) + 1} ", en)
+
+    if "月" in tgt and (value := pair(src, tgt)):
+        return value, tgt
+    if "月" in src and (value := pair(tgt, src)):
+        return src, value
+    return src, tgt
+
+
 def changes(src, tgt):
     a, b = symbols(src), symbols(tgt)
+    if a["数值"] != b["数值"] and "月" in src + tgt:
+        left, right = _calendar_pair(src, tgt)
+        if left != src:
+            a["数值"] = symbols(left)["数值"]
+        if right != tgt:
+            b["数值"] = symbols(right)["数值"]
     diff = [(k + "顺序" if Counter(a[k]) == Counter(b[k]) else k) for k in a if a[k] != b[k]]
     if "单位" not in diff and unit_forms(src)[0] != unit_forms(tgt)[0]:
         diff.append("单位译名")

@@ -18,7 +18,7 @@ import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from studio import store
+from studio import artwork, store
 from studio.paths import HOME, read, save, worker_cmd
 from studio.resources import status
 from studio.worker import request_path
@@ -133,10 +133,21 @@ def measure(name, src, number):
         exact_term_matches=sum(term in text for term, text in terms),
         term_occurrences=len(terms),
         uniform=marker.get("pending") or marker["text"],
+        protected_art=sum(artwork.protected(b) for b in blocks),
+        expected=manifest["coverage"]["expected"],
+        visible=manifest["coverage"]["visible"],
+        low=manifest["coverage"]["low"],
+        gaps=manifest["coverage"]["gaps"],
+        source_pages=meta["page_count"],
+        pages=len(manifest["outputs"]["mono"]["origins"]),
+        continuation_blocks=len(manifest.get("overflow_blocks", [])),
         auto_repairs=sum(len(b.get("auto", [])) for b in blocks),
         failed=sum(bool(b.get("error")) for b in blocks),
     )
-    assert len(manifest["outputs"]["mono"]["origins"]) == 3
+    assert meta["page_count"] == 3
+    for output in manifest["outputs"].values():
+        assert sorted(set(output["origins"])) == [0, 1, 2]
+    assert all(b["src"] == b["text"] and not b.get("pending") for b in blocks if artwork.protected(b))
     assert all(b["text"] == b["src"] for b in blocks if b.get("pending"))
     return result
 
