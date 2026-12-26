@@ -1,0 +1,242 @@
+[
+  {
+    "id": "ejm-32-101-2020",
+    "doi": "10.5194/ejm-32-101-2020",
+    "url": "https://ejm.copernicus.org/articles/32/101/2020/",
+    "pdf": "https://ejm.copernicus.org/articles/32/101/2020/ejm-32-101-2020.pdf",
+    "xml": "https://ejm.copernicus.org/articles/32/101/2020/ejm-32-101-2020.xml",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "authors": [
+      "Nadezhda V. Shchipalkina",
+      "Igor V. Pekov",
+      "Natalia N. Koshlyakova",
+      "Sergey N. Britvin",
+      "Natalia V. Zubkova",
+      "Dmitry A. Varlamov",
+      "Eugeny G. Sidorov"
+    ],
+    "title": "Unusual silicate mineralization in fumarolic sublimates of the Tolbachik volcano, Kamchatka, Russia – Part 1: Neso-, cyclo-, ino- and phyllosilicates",
+    "language": "en",
+    "published_pages": [
+      101,
+      119
+    ],
+    "xml_sha256": "8f4f1de1d226b6bb34eeeb2d520a6d6540d703fc86374c654382c95cbbe2da93",
+    "eligible": 45
+  },
+  {
+    "id": "ejm-35-479-2023",
+    "doi": "10.5194/ejm-35-479-2023",
+    "url": "https://ejm.copernicus.org/articles/35/479/2023/",
+    "pdf": "https://ejm.copernicus.org/articles/35/479/2023/ejm-35-479-2023.pdf",
+    "xml": "https://ejm.copernicus.org/articles/35/479/2023/ejm-35-479-2023.xml",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "authors": [
+      "Jan Schönig",
+      "Carsten Benner",
+      "Guido Meinhold",
+      "Hilmar von Eynatten",
+      "N. Keno Lünsdorf"
+    ],
+    "title": "Detrital garnet petrology challenges Paleoproterozoic ultrahigh-pressure metamorphism in western Greenland",
+    "language": "en",
+    "published_pages": [
+      479,
+      498
+    ],
+    "xml_sha256": "795d45d2b18abf0e3c041c11141f6a62777db78a59fac41cb973d41a5a853bb8",
+    "eligible": 17
+  },
+  {
+    "id": "ejm-35-523-2023",
+    "doi": "10.5194/ejm-35-523-2023",
+    "url": "https://ejm.copernicus.org/articles/35/523/2023/",
+    "pdf": "https://ejm.copernicus.org/articles/35/523/2023/ejm-35-523-2023.pdf",
+    "xml": "https://ejm.copernicus.org/articles/35/523/2023/ejm-35-523-2023.xml",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "authors": [
+      "Michael Brown"
+    ],
+    "title": "Some thoughts about eclogites and related rocks",
+    "language": "en",
+    "published_pages": [
+      523,
+      547
+    ],
+    "xml_sha256": "003dbb58a7350403d72f41efe570e408884ca2b87360ec68f97cc8a15874ab6e",
+    "eligible": 26
+  },
+  {
+    "id": "ejm-35-569-2023",
+    "doi": "10.5194/ejm-35-569-2023",
+    "url": "https://ejm.copernicus.org/articles/35/569/2023/",
+    "pdf": "https://ejm.copernicus.org/articles/35/569/2023/ejm-35-569-2023.pdf",
+    "xml": "https://ejm.copernicus.org/articles/35/569/2023/ejm-35-569-2023.xml",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "authors": [
+      "Pan Tang",
+      "Shun Guo"
+    ],
+    "title": "Corundum-bearing and spinel-bearing symplectites in ultrahigh-pressure eclogites record high-temperature overprint and partial melting during slab exhumation",
+    "language": "en",
+    "published_pages": [
+      569,
+      588
+    ],
+    "xml_sha256": "e9bbb6ecbed4dc8d956614bcf5597b22f4de72000a7eef6a13309077722b443c",
+    "eligible": 25
+  },
+  {
+    "id": "ejm-35-679-2023",
+    "doi": "10.5194/ejm-35-679-2023",
+    "url": "https://ejm.copernicus.org/articles/35/679/2023/",
+    "pdf": "https://ejm.copernicus.org/articles/35/679/2023/ejm-35-679-2023.pdf",
+    "xml": "https://ejm.copernicus.org/articles/35/679/2023/ejm-35-679-2023.xml",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "authors": [
+      "Julien Reynes",
+      "Jörg Hermann",
+      "Pierre Lanari",
+      "Thomas Bovay"
+    ],
+    "title": "OH incorporation and retention in eclogite-facies garnets from the Zermatt–Saas area (Switzerland) and their contribution to the deep water cycle",
+    "language": "en",
+    "published_pages": [
+      679,
+      701
+    ],
+    "xml_sha256": "e61075d3fb33a4033190e375da8bef031740da74e5160b07e7ca8e54720dd91a",
+    "eligible": 13
+  },
+  {
+    "id": "ejm-35-737-2023",
+    "doi": "10.5194/ejm-35-737-2023",
+    "url": "https://ejm.copernicus.org/articles/35/737/2023/",
+    "pdf": "https://ejm.copernicus.org/articles/35/737/2023/ejm-35-737-2023.pdf",
+    "xml": "https://ejm.copernicus.org/articles/35/737/2023/ejm-35-737-2023.xml",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "authors": [
+      "Khulan Berkh",
+      "Juraj Majzlan",
+      "Jeannet A. Meima",
+      "Jakub Plášil",
+      "Dieter Rammlmair"
+    ],
+    "title": "The effect of chemical variability and weathering on Raman spectra of enargite and fahlore",
+    "language": "en",
+    "published_pages": [
+      737,
+      754
+    ],
+    "xml_sha256": "3f5d48e5d5b439e0400f76eda955d25ae5e84ed7188c2d5b23a04ce024360d56",
+    "eligible": 42
+  },
+  {
+    "id": "ejm-35-1125-2023",
+    "doi": "10.5194/ejm-35-1125-2023",
+    "url": "https://ejm.copernicus.org/articles/35/1125/2023/",
+    "pdf": "https://ejm.copernicus.org/articles/35/1125/2023/ejm-35-1125-2023.pdf",
+    "xml": "https://ejm.copernicus.org/articles/35/1125/2023/ejm-35-1125-2023.xml",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "authors": [
+      "Dirk Spengler",
+      "Adam Włodek",
+      "Xin Zhong",
+      "Anselm Loges",
+      "Simon J. Cuthbert"
+    ],
+    "title": "Retrogression of ultrahigh-pressure eclogite, Western Gneiss Region, Norway",
+    "language": "en",
+    "published_pages": [
+      1125,
+      1147
+    ],
+    "xml_sha256": "5a3b8d390675ce71c126a911c679412cae9f37f6724285eeec3f23940446087a",
+    "eligible": 26
+  },
+  {
+    "id": "ejm-37-13-2025",
+    "doi": "10.5194/ejm-37-13-2025",
+    "url": "https://ejm.copernicus.org/articles/37/13/2025/",
+    "pdf": "https://ejm.copernicus.org/articles/37/13/2025/ejm-37-13-2025.pdf",
+    "xml": "https://ejm.copernicus.org/articles/37/13/2025/ejm-37-13-2025.xml",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "authors": [
+      "Benedetta Chrappan Soldavini",
+      "Marco Merlini",
+      "Mauro Gemmi",
+      "Paola Parlanti",
+      "Patrizia Fumagalli",
+      "Sula Milani",
+      "Boby Joseph",
+      "Giorgio Bais",
+      "Maurizio Polentarutti",
+      "Alexander Kurnosov",
+      "Stefano Poli"
+    ],
+    "title": "Crystal structure and elastic properties of parabreyite: a new high-pressure ring silicate in the CaSiO₃ system",
+    "language": "en",
+    "published_pages": [
+      13,
+      24
+    ],
+    "xml_sha256": "b311cfdc27df1b8c01259aef5dde44e58e82913e8f4db135bef3ba3125dffe2b",
+    "eligible": 22
+  },
+  {
+    "id": "ejm-37-437-2025",
+    "doi": "10.5194/ejm-37-437-2025",
+    "url": "https://ejm.copernicus.org/articles/37/437/2025/",
+    "pdf": "https://ejm.copernicus.org/articles/37/437/2025/ejm-37-437-2025.pdf",
+    "xml": "https://ejm.copernicus.org/articles/37/437/2025/ejm-37-437-2025.xml",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "authors": [
+      "Giovanni B. Andreozzi",
+      "Dario Di Giuseppe",
+      "Alessandro F. Gualtieri",
+      "Valentina Scognamiglio",
+      "Laura Fornasini",
+      "Danilo Bersani",
+      "Tommaso Giovanardi",
+      "Federico Lugli",
+      "Federico Pezzotta"
+    ],
+    "title": "Fibrous tourmaline from San Piero in Campo (Elba, Italy)",
+    "language": "en",
+    "published_pages": [
+      437,
+      453
+    ],
+    "xml_sha256": "8ce7714bb407450e47ed3f4861bda37ad1f0f7e29a5e5c4cd503d3a18d8f7cd3",
+    "eligible": 26
+  },
+  {
+    "id": "ejm-37-829-2025",
+    "doi": "10.5194/ejm-37-829-2025",
+    "url": "https://ejm.copernicus.org/articles/37/829/2025/",
+    "pdf": "https://ejm.copernicus.org/articles/37/829/2025/ejm-37-829-2025.pdf",
+    "xml": "https://ejm.copernicus.org/articles/37/829/2025/ejm-37-829-2025.xml",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "authors": [
+      "Oleg S. Vereshchagin",
+      "Sergey N. Britvin",
+      "Aleksey I. Brusnitsyn",
+      "Anastasiia K. Shagova",
+      "Elena N. Perova",
+      "Igor V. Pekov",
+      "Vladimir V. Shilovskikh",
+      "Natalia S. Vlasenko",
+      "Evgeniya Y. Avdontseva",
+      "Natalia V. Platonova",
+      "Vladimir N. Bocharov"
+    ],
+    "title": "Kayupovaite, Na₂Mn₁₀[(Si₁₄Al₂)O₃₈(OH)₈]⋅7H₂O – a new stilpnomelane-related mineral from the Ushkatyn-III deposit, Kazakhstan",
+    "language": "en",
+    "published_pages": [
+      829,
+      840
+    ],
+    "xml_sha256": "b1b619021f77ee90eacc989822cd85deb0a0888269093036ba7037ba6336fa47",
+    "eligible": 11
+  }
+]

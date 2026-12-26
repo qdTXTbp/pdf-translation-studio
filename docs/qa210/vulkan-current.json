@@ -1,0 +1,1298 @@
+[
+  {
+    "version": "2.1.0-rc.1",
+    "engine": "hy-18",
+    "runtime": "llama-vulkan",
+    "parallel": 1,
+    "model": "4383ac0c3c8e476de98ff979c2a3f069f8c4fb385e7860cf2d28da896cc477c7",
+    "source": "7e6db98fbc9d059c06164dbe7642853b4b3e00b92d6781a74fcd01ad1852bb58",
+    "device": "Vulkan0 · NVIDIA GeForce RTX 5070 Ti Laptop GPU · 加载前可用 11176 MiB · 请求卸载 全部 层",
+    "layers": 99,
+    "kv_type": "f16",
+    "load_s": 4.203,
+    "hot_p50": 1.047,
+    "hot_p95": 1.047,
+    "runs": [
+      {
+        "cold": true,
+        "seconds": 6.172,
+        "first_s": 5.016,
+        "calls": 9,
+        "paragraphs_s": 1.296,
+        "visible": 7,
+        "failed": 0,
+        "pending": 1,
+        "prompt_tps": 375.61,
+        "generation_tps": 178.22,
+        "outputs": [
+          "研究人员使用光学显微镜对堇青石和绿柱石进行了观察。",
+          "样本A的厚度为0.25毫米，而样本B的厚度为25毫米。",
+          "在25°C的温度下，并未检测到压力的显著增加。",
+          "这两种晶体的拉曼光谱被进行了比较。",
+          "表1. 在室温下测得的折射率值。",
+          "在所有样品中均观察到了(110)晶面的衍射峰。",
+          "第二个样本的折射率更高。",
+          "光学性质取决于化学组成。"
+        ]
+      },
+      {
+        "cold": false,
+        "seconds": 1.047,
+        "first_s": 0.125,
+        "calls": 9,
+        "paragraphs_s": 7.641,
+        "visible": 7,
+        "failed": 0,
+        "pending": 1,
+        "prompt_tps": 496.16,
+        "generation_tps": 199.82,
+        "outputs": [
+          "研究人员使用光学显微镜对堇青石和绿柱石进行了观察。",
+          "样本A的厚度为0.25毫米，而样本B的厚度为25毫米。",
+          "在25°C的温度下，并未检测到压力的显著增加。",
+          "这两种晶体的拉曼光谱被进行了比较。",
+          "表1. 在室温下测得的折射率值。",
+          "在所有样品中均观察到了(110)晶面的衍射峰。",
+          "第二个样本的折射率更高。",
+          "光学性质取决于化学组成。"
+        ]
+      },
+      {
+        "cold": false,
+        "seconds": 0.953,
+        "first_s": 0.109,
+        "calls": 9,
+        "paragraphs_s": 8.395,
+        "visible": 7,
+        "failed": 0,
+        "pending": 1,
+        "prompt_tps": 512.79,
+        "generation_tps": 219.32,
+        "outputs": [
+          "研究人员使用光学显微镜对堇青石和绿柱石进行了观察。",
+          "样本A的厚度为0.25毫米，而样本B的厚度为25毫米。",
+          "在25°C的温度下，并未检测到压力的显著增加。",
+          "这两种晶体的拉曼光谱被进行了比较。",
+          "表1. 在室温下测得的折射率值。",
+          "在所有样品中均观察到了(110)晶面的衍射峰。",
+          "第二个样本的折射率更高。",
+          "光学性质取决于化学组成。"
+        ]
+      },
+      {
+        "cold": false,
+        "seconds": 1.047,
+        "first_s": 0.141,
+        "calls": 9,
+        "paragraphs_s": 7.641,
+        "visible": 7,
+        "failed": 0,
+        "pending": 1,
+        "prompt_tps": 284.58,
+        "generation_tps": 204.33,
+        "outputs": [
+          "研究人员使用光学显微镜对堇青石和绿柱石进行了观察。",
+          "样本A的厚度为0.25毫米，而样本B的厚度为25毫米。",
+          "在25°C的温度下，并未检测到压力的显著增加。",
+          "这两种晶体的拉曼光谱被进行了比较。",
+          "表1. 在室温下测得的折射率值。",
+          "在所有样品中均观察到了(110)晶面的衍射峰。",
+          "第二个样本的光学折射率更高。",
+          "光学性质取决于化学组成。"
+        ]
+      }
+    ],
+    "peak": {
+      "rss_bytes": 1533583360,
+      "device_mib": 4151
+    }
+  },
+  {
+    "version": "2.1.0-rc.1",
+    "engine": "hy-18",
+    "runtime": "llama-vulkan",
+    "parallel": 2,
+    "model": "4383ac0c3c8e476de98ff979c2a3f069f8c4fb385e7860cf2d28da896cc477c7",
+    "source": "7e6db98fbc9d059c06164dbe7642853b4b3e00b92d6781a74fcd01ad1852bb58",
+    "device": "Vulkan0 · NVIDIA GeForce RTX 5070 Ti Laptop GPU · 加载前可用 11176 MiB · 请求卸载 全部 层",
+    "layers": 99,
+    "kv_type": "f16",
+    "load_s": 4.203,
+    "hot_p50": 0.937,
+    "hot_p95": 1.016,
+    "runs": [
+      {
+        "cold": true,
+        "seconds": 6.828,
+        "first_s": 4.703,
+        "calls": 9,
+        "paragraphs_s": 1.172,
+        "visible": 7,
+        "failed": 0,
+        "pending": 1,
+        "prompt_tps": 274.37,
+        "generation_tps": 137.24,
+        "outputs": [
+          "研究人员使用光学显微镜对堇青石和绿柱石进行了观察。",
+          "样本A的厚度为0.25毫米，而样本B的厚度为25毫米。",
+          "在25°C的温度下，并未检测到压力的显著增加。",
+          "这两种晶体的拉曼光谱被进行了比较。",
+          "表1. 在室温下测得的折射率值。",
+          "在所有样品中均观察到了(110)晶面的衍射峰。",
+          "第二个样本的光学折射率更高。",
+          "光学性质取决于化学组成。"
+        ]
+      },
+      {
+        "cold": false,
+        "seconds": 1.016,
+        "first_s": 0.172,
+        "calls": 9,
+        "paragraphs_s": 7.874,
+        "visible": 7,
+        "failed": 0,
+        "pending": 1,
+        "prompt_tps": 173.78,
+        "generation_tps": 144.53,
+        "outputs": [
+          "研究人员使用光学显微镜对堇青石和绿柱石进行了观察。",
+          "样本A的厚度为0.25毫米，而样本B的厚度为25毫米。",
+          "在25°C的温度下，并未检测到压力的显著增加。",
+          "这两种晶体的拉曼光谱被进行了比较。",
+          "表1. 在室温下测得的折射率值。",
+          "在所有样品中均观察到了(110)晶面的衍射峰。",
+          "第二个样本的折射率更高。",
+          "光学性质取决于化学组成。"
+        ]
+      },
+      {
+        "cold": false,
+        "seconds": 0.937,
+        "first_s": 0.109,
+        "calls": 9,
+        "paragraphs_s": 8.538,
+        "visible": 7,
+        "failed": 0,
+        "pending": 1,
+        "prompt_tps": 178.15,
+        "generation_tps": 160.5,
+        "outputs": [
+          "科迪瑞石和绿柱石是通过光学显微镜进行鉴定的。",
+          "样本A的厚度为0.25毫米，而样本B的厚度为25毫米。",
+          "在25°C的温度下，并未检测到压力的显著增加。",
+          "这两种晶体的拉曼光谱被进行了比较。",
+          "表1. 在室温下测得的折射率值。",
+          "在所有样品中均观察到了(110)晶面的衍射峰。",
+          "第二个样本的光学折射率更高。",
+          "光学性质取决于化学组成。"
+        ]
+      },
+      {
+        "cold": false,
+        "seconds": 0.907,
+        "first_s": 0.141,
+        "calls": 9,
+        "paragraphs_s": 8.82,
+        "visible": 7,
+        "failed": 0,
+        "pending": 1,
+        "prompt_tps": 105.39,
+        "generation_tps": 149.65,
+        "outputs": [
+          "研究人员使用光学显微镜对堇青石和绿柱石进行了观察。",
+          "样本A的厚度为0.25毫米，而样本B的厚度为25毫米。",
+          "在25°C的温度下，并未检测到压力的显著增加。",
+          "这两种晶体的拉曼光谱被进行了比较。",
+          "表1. 在室温下测得的折射率值。",
+          "在所有样品中均观察到了(110)晶面的衍射峰。",
+          "第二个样本的折射率更高。",
+          "光学性质取决于化学组成。"
+        ]
+      }
+    ],
+    "peak": {
+      "rss_bytes": 1560530944,
+      "device_mib": 4706
+    }
+  },
+  {
+    "version": "2.1.0-rc.1",
+    "engine": "hy-7",
+    "runtime": "llama-vulkan",
+    "parallel": 1,
+    "model": "fc87637e4dd29547811a28170770c2ac17725fb7690b7c4aafa4f463c3e77568",
+    "source": "7e6db98fbc9d059c06164dbe7642853b4b3e00b92d6781a74fcd01ad1852bb58",
+    "device": "Vulkan0 · NVIDIA GeForce RTX 5070 Ti Laptop GPU · 加载前可用 11176 MiB · 请求卸载 全部 层",
+    "layers": 99,
+    "kv_type": "f16",
+    "load_s": 8.906,
+    "hot_p50": 2.0,
+    "hot_p95": 2.25,
+    "runs": [
+      {
+        "cold": true,
+        "seconds": 12.281,
+        "first_s": 9.953,
+        "calls": 10,
+        "paragraphs_s": 0.651,
+        "visible": 8,
+        "failed": 0,
+        "pending": 0,
+        "prompt_tps": 318.83,
+        "generation_tps": 71.89,
+        "outputs": [
+          "人们通过光学显微镜对柯尔迪石和绿宝石进行了观察研究。",
+          "样本A的厚度为0.25 mm，样本B的厚度为25 mm。",
+          "在25 °C处未检测到压力出现显著增加。",
+          "这两种晶体的拉曼光谱进行了比较。",
+          "表1. 在室温下测得的折射率数值。",
+          "在所有样品中都观察到了衍射峰（110）。",
+          "第二种样品的折射率更高。",
+          "其光学性质取决于其化学成分。"
+        ]
+      },
+      {
+        "cold": false,
+        "seconds": 2.25,
+        "first_s": 0.25,
+        "calls": 10,
+        "paragraphs_s": 3.556,
+        "visible": 8,
+        "failed": 0,
+        "pending": 0,
+        "prompt_tps": 390.73,
+        "generation_tps": 80.78,
+        "outputs": [
+          "人们使用光学显微镜对柯尔迪石和绿宝石进行了观察研究。",
+          "样本A的厚度为0.25 mm，样本B的厚度为25 mm。",
+          "在25 °C处未检测到压力出现显著增加。",
+          "这两种晶体的拉曼光谱进行了比较。",
+          "表1. 在室温下测得的折射率数值。",
+          "在所有样品中都观察到了衍射峰（110）。",
+          "第二种样本的折射率更高。",
+          "其光学性质取决于其化学成分。"
+        ]
+      },
+      {
+        "cold": false,
+        "seconds": 1.984,
+        "first_s": 0.219,
+        "calls": 10,
+        "paragraphs_s": 4.032,
+        "visible": 8,
+        "failed": 0,
+        "pending": 0,
+        "prompt_tps": 216.99,
+        "generation_tps": 84.41,
+        "outputs": [
+          "人们使用光学显微镜对柯尔迪石和绿宝石进行了观察研究。",
+          "样本A的厚度为0.25 mm，样本B的厚度为25 mm。",
+          "在25 °C处未检测到压力出现显著增加。",
+          "这两种晶体的拉曼光谱进行了比较。",
+          "表1. 在室温下测得的折射率数值。",
+          "在所有样品中都观察到了衍射峰（110）。",
+          "第二种样本的折射率更高。",
+          "其光学性质取决于其化学成分。"
+        ]
+      },
+      {
+        "cold": false,
+        "seconds": 2.0,
+        "first_s": 0.219,
+        "calls": 10,
+        "paragraphs_s": 4.0,
+        "visible": 8,
+        "failed": 0,
+        "pending": 0,
+        "prompt_tps": 186.19,
+        "generation_tps": 85.56,
+        "outputs": [
+          "人们使用光学显微镜对柯尔迪石和绿宝石进行了观察研究。",
+          "样本A的厚度为0.25 mm，样本B的厚度为25 mm。",
+          "在25 °C处未检测到压力出现显著增加。",
+          "这两种晶体的拉曼光谱进行了比较。",
+          "表1. 在室温下测得的折射率数值。",
+          "在所有样品中都观察到了衍射峰（110）。",
+          "第二种样本的折射率更高。",
+          "其光学性质取决于其化学成分。"
+        ]
+      }
+    ],
+    "peak": {
+      "rss_bytes": 5128638464,
+      "device_mib": 8498
+    }
+  },
+  {
+    "version": "2.1.0-rc.1",
+    "engine": "hy-7",
+    "runtime": "llama-vulkan",
+    "parallel": 2,
+    "model": "fc87637e4dd29547811a28170770c2ac17725fb7690b7c4aafa4f463c3e77568",
+    "source": "7e6db98fbc9d059c06164dbe7642853b4b3e00b92d6781a74fcd01ad1852bb58",
+    "device": "Vulkan0 · NVIDIA GeForce RTX 5070 Ti Laptop GPU · 加载前可用 11176 MiB · 请求卸载 全部 层",
+    "layers": 99,
+    "kv_type": "f16",
+    "load_s": 9.484,
+    "hot_p50": 1.671,
+    "hot_p95": 1.688,
+    "runs": [
+      {
+        "cold": true,
+        "seconds": 12.391,
+        "first_s": 10.078,
+        "calls": 10,
+        "paragraphs_s": 0.646,
+        "visible": 8,
+        "failed": 0,
+        "pending": 0,
+        "prompt_tps": 247.69,
+        "generation_tps": 74.38,
+        "outputs": [
+          "人们使用光学显微镜对柯尔迪石和绿宝石进行了观察研究。",
+          "样本A的厚度为0.25 mm，样本B的厚度为25 mm。",
+          "在25 °C处未检测到压力有显著增加。",
+          "这两种晶体的拉曼光谱进行了比较。",
+          "表1. 在室温下测得的折射率数值。",
+          "在所有样品中都观察到了衍射峰（110）。",
+          "第二种样本的折射率更高。",
+          "其光学性质取决于其化学成分。"
+        ]
+      },
+      {
+        "cold": false,
+        "seconds": 1.671,
+        "first_s": 0.265,
+        "calls": 10,
+        "paragraphs_s": 4.788,
+        "visible": 8,
+        "failed": 0,
+        "pending": 0,
+        "prompt_tps": 242.87,
+        "generation_tps": 81.83,
+        "outputs": [
+          "人们使用光学显微镜对柯尔迪石和绿宝石进行了观察研究。",
+          "样本A的厚度为0.25 mm，样本B的厚度为25 mm。",
+          "在25 °C处未检测到压力出现显著增加。",
+          "这两种晶体的拉曼光谱进行了比较。",
+          "表1. 在室温下测得的折射率数值。",
+          "在所有样品中都观察到了衍射峰（110）。",
+          "第二种样本的折射率更高。",
+          "其光学性质取决于其化学成分。"
+        ]
+      },
+      {
+        "cold": false,
+        "seconds": 1.688,
+        "first_s": 0.25,
+        "calls": 10,
+        "paragraphs_s": 4.739,
+        "visible": 8,
+        "failed": 0,
+        "pending": 0,
+        "prompt_tps": 226.24,
+        "generation_tps": 74.12,
+        "outputs": [
+          "人们通过光学显微镜对柯尔迪石和绿宝石进行了观察研究。",
+          "样本A的厚度为0.25 mm，样本B的厚度为25 mm。",
+          "在25 °C处未检测到压力有显著增加。",
+          "这两种晶体的拉曼光谱进行了比较。",
+          "表1. 在室温下测得的折射率数值。",
+          "在所有样品中都观察到了衍射峰（110）。",
+          "第二种样品的折射率更高。",
+          "其光学性质取决于其化学成分。"
+        ]
+      },
+      {
+        "cold": false,
+        "seconds": 1.578,
+        "first_s": 0.234,
+        "calls": 10,
+        "paragraphs_s": 5.07,
+        "visible": 8,
+        "failed": 0,
+        "pending": 0,
+        "prompt_tps": 221.86,
+        "generation_tps": 84.1,
+        "outputs": [
+          "人们使用光学显微镜对柯尔迪石和绿宝石进行了观察研究。",
+          "样本A的厚度为0.25 mm，样本B的厚度为25 mm。",
+          "在25 °C处未检测到压力出现显著增加。",
+          "这两种晶体的拉曼光谱进行了比较。",
+          "表1. 在室温下测得的折射率数值。",
+          "在所有样品中都观察到了衍射峰（110）。",
+          "第二种样本的折射率更高。",
+          "其光学性质取决于其化学成分。"
+        ]
+      }
+    ],
+    "peak": {
+      "rss_bytes": 5138952192,
+      "device_mib": 8563
+    }
+  },
+  {
+    "version": "2.1.0-rc.1",
+    "engine": "hy-3-18",
+    "runtime": "llama-vulkan",
+    "parallel": 1,
+    "model": "bae6e591103654ff43ef0de7d1492f6e6df1f955505f6bb2cc52e86fc399a942",
+    "source": "7e6db98fbc9d059c06164dbe7642853b4b3e00b92d6781a74fcd01ad1852bb58",
+    "device": "Vulkan0 · NVIDIA GeForce RTX 5070 Ti Laptop GPU · 加载前可用 11176 MiB · 请求卸载 全部 层",
+    "layers": 99,
+    "kv_type": "f16",
+    "load_s": 3.828,
+    "hot_p50": 0.813,
+    "hot_p95": 0.828,
+    "runs": [
+      {
+        "cold": true,
+        "seconds": 5.266,
+        "first_s": 4.281,
+        "calls": 9,
+        "paragraphs_s": 1.519,
+        "visible": 8,
+        "failed": 0,
+        "pending": 0,
+        "prompt_tps": 432.34,
+        "generation_tps": 199.45,
+        "outputs": [
+          "采用光学显微镜对柯达石和绿柱石进行了观察。",
+          "样品A厚度为0.25 mm，样品B厚度为25 mm。",
+          "在25°C时未检测到压力的显著升高。",
+          "对这两种晶体的拉曼光谱进行了比较。",
+          "表1. 室温下测得的折射率。",
+          "在所有样品中均观察到了衍射峰（110）。",
+          "第二个试样的折射率更高。",
+          "光学性质取决于化学成分。"
+        ]
+      },
+      {
+        "cold": false,
+        "seconds": 0.797,
+        "first_s": 0.125,
+        "calls": 9,
+        "paragraphs_s": 10.038,
+        "visible": 8,
+        "failed": 0,
+        "pending": 0,
+        "prompt_tps": 604.33,
+        "generation_tps": 224.53,
+        "outputs": [
+          "采用光学显微镜对柯达石和绿柱石进行了观察。",
+          "样品A厚度为0.25 mm，样品B厚度为25 mm。",
+          "在25°C时未检测到压力的显著升高。",
+          "对这两种晶体的拉曼光谱进行了比较。",
+          "表1. 室温下测得的折射率。",
+          "在所有样品中均观察到了衍射峰（110）。",
+          "第二个试样的折射率更高。",
+          "光学性质取决于化学成分。"
+        ]
+      },
+      {
+        "cold": false,
+        "seconds": 0.828,
+        "first_s": 0.093,
+        "calls": 9,
+        "paragraphs_s": 9.662,
+        "visible": 8,
+        "failed": 0,
+        "pending": 0,
+        "prompt_tps": 531.74,
+        "generation_tps": 215.3,
+        "outputs": [
+          "采用光学显微镜对柯达石和绿柱石进行了观察。",
+          "样品A厚度为0.25 mm，样品B厚度为25 mm。",
+          "在25°C时未检测到压力的显著升高。",
+          "对这两种晶体的拉曼光谱进行了比较。",
+          "表1. 室温下测得的折射率。",
+          "在所有样品中均观察到了衍射峰（110）。",
+          "第二个试样的折射率更高。",
+          "光学性质取决于化学成分。"
+        ]
+      },
+      {
+        "cold": false,
+        "seconds": 0.813,
+        "first_s": 0.094,
+        "calls": 9,
+        "paragraphs_s": 9.84,
+        "visible": 8,
+        "failed": 0,
+        "pending": 0,
+        "prompt_tps": 291.05,
+        "generation_tps": 222.83,
+        "outputs": [
+          "采用光学显微镜对柯达石和绿柱石进行了观察。",
+          "样品A厚度为0.25 mm，样品B厚度为25 mm。",
+          "在25°C时未检测到压力的显著升高。",
+          "对这两种晶体的拉曼光谱进行了比较。",
+          "表1. 室温下测得的折射率。",
+          "在所有样品中均观察到了衍射峰（110）。",
+          "第二个试样的折射率更高。",
+          "光学性质取决于化学成分。"
+        ]
+      }
+    ],
+    "peak": {
+      "rss_bytes": 1788973056,
+      "device_mib": 3935
+    }
+  },
+  {
+    "version": "2.1.0-rc.1",
+    "engine": "hy-3-18",
+    "runtime": "llama-vulkan",
+    "parallel": 2,
+    "model": "bae6e591103654ff43ef0de7d1492f6e6df1f955505f6bb2cc52e86fc399a942",
+    "source": "7e6db98fbc9d059c06164dbe7642853b4b3e00b92d6781a74fcd01ad1852bb58",
+    "device": "Vulkan0 · NVIDIA GeForce RTX 5070 Ti Laptop GPU · 加载前可用 11176 MiB · 请求卸载 全部 层",
+    "layers": 99,
+    "kv_type": "f16",
+    "load_s": 4.875,
+    "hot_p50": 0.672,
+    "hot_p95": 0.781,
+    "runs": [
+      {
+        "cold": true,
+        "seconds": 6.766,
+        "first_s": 5.531,
+        "calls": 9,
+        "paragraphs_s": 1.182,
+        "visible": 8,
+        "failed": 0,
+        "pending": 0,
+        "prompt_tps": 277.94,
+        "generation_tps": 140.3,
+        "outputs": [
+          "采用光学显微镜对柯达石和绿柱石进行了观察。",
+          "样品A厚度为0.25 mm，样品B厚度为25 mm。",
+          "在25°C时未检测到压力的显著升高。",
+          "对这两种晶体的拉曼光谱进行了比较。",
+          "表1. 室温下测得的折射率。",
+          "在所有样品中均观察到了衍射峰（110）。",
+          "第二个试样的折射率更高。",
+          "光学性质取决于化学成分。"
+        ]
+      },
+      {
+        "cold": false,
+        "seconds": 0.781,
+        "first_s": 0.125,
+        "calls": 9,
+        "paragraphs_s": 10.243,
+        "visible": 8,
+        "failed": 0,
+        "pending": 0,
+        "prompt_tps": 243.91,
+        "generation_tps": 164.99,
+        "outputs": [
+          "采用光学显微镜对柯达石和绿柱石进行了观察。",
+          "样品A厚度为0.25 mm，样品B厚度为25 mm。",
+          "在25°C时未检测到压力的显著升高。",
+          "对这两种晶体的拉曼光谱进行了比较。",
+          "表1. 室温下测得的折射率。",
+          "在所有样品中均观察到了衍射峰（110）。",
+          "第二个试样的折射率更高。",
+          "光学性质取决于化学成分。"
+        ]
+      },
+      {
+        "cold": false,
+        "seconds": 0.672,
+        "first_s": 0.109,
+        "calls": 9,
+        "paragraphs_s": 11.905,
+        "visible": 8,
+        "failed": 0,
+        "pending": 0,
+        "prompt_tps": 131.61,
+        "generation_tps": 173.28,
+        "outputs": [
+          "采用光学显微镜对柯达石和绿柱石进行了观察。",
+          "样品A厚度为0.25 mm，样品B厚度为25 mm。",
+          "在25°C时未检测到压力的显著升高。",
+          "对这两种晶体的拉曼光谱进行了比较。",
+          "表1. 室温下测得的折射率。",
+          "在所有样品中均观察到了衍射峰（110）。",
+          "第二个试样的折射率更高。",
+          "光学性质取决于化学成分。"
+        ]
+      },
+      {
+        "cold": false,
+        "seconds": 0.594,
+        "first_s": 0.125,
+        "calls": 9,
+        "paragraphs_s": 13.468,
+        "visible": 8,
+        "failed": 0,
+        "pending": 0,
+        "prompt_tps": 128.72,
+        "generation_tps": 172.9,
+        "outputs": [
+          "采用光学显微镜对柯达石和绿柱石进行了观察。",
+          "样品A厚度为0.25 mm，样品B厚度为25 mm。",
+          "在25°C时未检测到压力的显著升高。",
+          "对这两种晶体的拉曼光谱进行了比较。",
+          "表1. 室温下测得的折射率。",
+          "在所有样品中均观察到了衍射峰（110）。",
+          "第二个试样的折射率更高。",
+          "光学性质取决于化学成分。"
+        ]
+      }
+    ],
+    "peak": {
+      "rss_bytes": 1773441024,
+      "device_mib": 5706
+    }
+  },
+  {
+    "version": "2.1.0-rc.1",
+    "engine": "hy-3-7",
+    "runtime": "llama-vulkan",
+    "parallel": 1,
+    "model": "e08a5098918c6615e1a84fbe714637237bfdc832e17761bdde4bb65878eb17c9",
+    "source": "7e6db98fbc9d059c06164dbe7642853b4b3e00b92d6781a74fcd01ad1852bb58",
+    "device": "Vulkan0 · NVIDIA GeForce RTX 5070 Ti Laptop GPU · 加载前可用 11176 MiB · 请求卸载 全部 层",
+    "layers": 99,
+    "kv_type": "f16",
+    "load_s": 8.828,
+    "hot_p50": 1.953,
+    "hot_p95": 2.015,
+    "runs": [
+      {
+        "cold": true,
+        "seconds": 11.562,
+        "first_s": 9.609,
+        "calls": 9,
+        "paragraphs_s": 0.692,
+        "visible": 8,
+        "failed": 0,
+        "pending": 0,
+        "prompt_tps": 363.75,
+        "generation_tps": 69.35,
+        "outputs": [
+          "通过光学显微镜对堇青石和绿柱石进行了观察。",
+          "样品A的厚度为0.25 mm，样品B的厚度为25 mm。",
+          "在25 °C下未检测到压力显著升高。",
+          "对这两种晶体的拉曼光谱进行了比较。",
+          "表1. 室温下测得的折射率。",
+          "在所有样品中均观察到了(110)衍射峰。",
+          "第二个试样的折射率更高。",
+          "光学性质取决于化学成分。"
+        ]
+      },
+      {
+        "cold": false,
+        "seconds": 1.953,
+        "first_s": 0.234,
+        "calls": 9,
+        "paragraphs_s": 4.096,
+        "visible": 8,
+        "failed": 0,
+        "pending": 0,
+        "prompt_tps": 224.66,
+        "generation_tps": 78.42,
+        "outputs": [
+          "通过光学显微镜对堇青石和绿柱石进行了观察。",
+          "样品A的厚度为0.25 mm，样品B的厚度为25 mm。",
+          "在25 °C下未检测到压力显著升高。",
+          "对这两种晶体的拉曼光谱进行了比较。",
+          "表1. 室温下测得的折射率。",
+          "在所有样品中均观察到了(110)衍射峰。",
+          "第二个试样的折射率更高。",
+          "光学性质取决于化学成分。"
+        ]
+      },
+      {
+        "cold": false,
+        "seconds": 1.86,
+        "first_s": 0.203,
+        "calls": 9,
+        "paragraphs_s": 4.301,
+        "visible": 8,
+        "failed": 0,
+        "pending": 0,
+        "prompt_tps": 114.73,
+        "generation_tps": 79.8,
+        "outputs": [
+          "通过光学显微镜对堇青石和绿柱石进行了观察。",
+          "样品A的厚度为0.25 mm，样品B的厚度为25 mm。",
+          "在25 °C下未检测到压力显著升高。",
+          "对这两种晶体的拉曼光谱进行了比较。",
+          "表1. 室温下测得的折射率。",
+          "在所有样品中均观察到了(110)衍射峰。",
+          "第二个试样的折射率更高。",
+          "光学性质取决于化学成分。"
+        ]
+      },
+      {
+        "cold": false,
+        "seconds": 2.015,
+        "first_s": 0.25,
+        "calls": 9,
+        "paragraphs_s": 3.97,
+        "visible": 8,
+        "failed": 0,
+        "pending": 0,
+        "prompt_tps": 71.94,
+        "generation_tps": 73.19,
+        "outputs": [
+          "通过光学显微镜对堇青石和绿柱石进行了观察。",
+          "样品A的厚度为0.25 mm，样品B的厚度为25 mm。",
+          "在25 °C下未检测到压力显著升高。",
+          "对这两种晶体的拉曼光谱进行了比较。",
+          "表1. 室温下测得的折射率。",
+          "在所有样品中均观察到了(110)衍射峰。",
+          "第二个试样的折射率更高。",
+          "光学性质取决于化学成分。"
+        ]
+      }
+    ],
+    "peak": {
+      "rss_bytes": 5641932800,
+      "device_mib": 9136
+    }
+  },
+  {
+    "version": "2.1.0-rc.1",
+    "engine": "hy-3-7",
+    "runtime": "llama-vulkan",
+    "parallel": 2,
+    "model": "e08a5098918c6615e1a84fbe714637237bfdc832e17761bdde4bb65878eb17c9",
+    "source": "7e6db98fbc9d059c06164dbe7642853b4b3e00b92d6781a74fcd01ad1852bb58",
+    "device": "Vulkan0 · NVIDIA GeForce RTX 5070 Ti Laptop GPU · 加载前可用 11176 MiB · 请求卸载 全部 层",
+    "layers": 99,
+    "kv_type": "f16",
+    "load_s": 8.36,
+    "hot_p50": 1.625,
+    "hot_p95": 1.641,
+    "runs": [
+      {
+        "cold": true,
+        "seconds": 10.766,
+        "first_s": 8.969,
+        "calls": 9,
+        "paragraphs_s": 0.743,
+        "visible": 8,
+        "failed": 0,
+        "pending": 0,
+        "prompt_tps": 234.46,
+        "generation_tps": 62.18,
+        "outputs": [
+          "通过光学显微镜对堇青石和绿柱石进行了观察。",
+          "样品A的厚度为0.25 mm，样品B的厚度为25 mm。",
+          "在25 °C下未检测到压力显著升高。",
+          "对这两种晶体的拉曼光谱进行了比较。",
+          "表1. 室温下测得的折射率。",
+          "在所有样品中均观察到了(110)衍射峰。",
+          "第二个试样的折射率更高。",
+          "光学性质取决于化学成分。"
+        ]
+      },
+      {
+        "cold": false,
+        "seconds": 1.641,
+        "first_s": 0.281,
+        "calls": 9,
+        "paragraphs_s": 4.875,
+        "visible": 8,
+        "failed": 0,
+        "pending": 0,
+        "prompt_tps": 95.5,
+        "generation_tps": 62.61,
+        "outputs": [
+          "通过光学显微镜对堇青石和绿柱石进行了观察。",
+          "样品A的厚度为0.25 mm，样品B的厚度为25 mm。",
+          "在25 °C下未检测到压力显著升高。",
+          "对这两种晶体的拉曼光谱进行了比较。",
+          "表1. 室温下测得的折射率。",
+          "在所有样品中均观察到了(110)衍射峰。",
+          "第二个试样的折射率更高。",
+          "光学性质取决于化学成分。"
+        ]
+      },
+      {
+        "cold": false,
+        "seconds": 1.625,
+        "first_s": 0.281,
+        "calls": 9,
+        "paragraphs_s": 4.923,
+        "visible": 8,
+        "failed": 0,
+        "pending": 0,
+        "prompt_tps": 51.71,
+        "generation_tps": 60.03,
+        "outputs": [
+          "通过光学显微镜对堇青石和绿柱石进行了观察。",
+          "样品A的厚度为0.25 mm，样品B的厚度为25 mm。",
+          "在25 °C下未检测到压力显著升高。",
+          "对这两种晶体的拉曼光谱进行了比较。",
+          "表1. 室温下测得的折射率。",
+          "在所有样品中均观察到了(110)衍射峰。",
+          "第二个试样的折射率更高。",
+          "光学性质取决于化学成分。"
+        ]
+      },
+      {
+        "cold": false,
+        "seconds": 1.531,
+        "first_s": 0.281,
+        "calls": 9,
+        "paragraphs_s": 5.225,
+        "visible": 8,
+        "failed": 0,
+        "pending": 0,
+        "prompt_tps": 51.76,
+        "generation_tps": 60.71,
+        "outputs": [
+          "通过光学显微镜对堇青石和绿柱石进行了观察。",
+          "样品A的厚度为0.25 mm，样品B的厚度为25 mm。",
+          "在25 °C下未检测到压力显著升高。",
+          "对这两种晶体的拉曼光谱进行了比较。",
+          "表1. 室温下测得的折射率。",
+          "在所有样品中均观察到了(110)衍射峰。",
+          "第二个试样的折射率更高。",
+          "光学性质取决于化学成分。"
+        ]
+      }
+    ],
+    "peak": {
+      "rss_bytes": 5694210048,
+      "device_mib": 9871
+    }
+  },
+  {
+    "version": "2.1.0-rc.1",
+    "engine": "hy-3-18-q8",
+    "runtime": "llama-vulkan",
+    "parallel": 1,
+    "model": "03e246991a57d31fe01ac203331e032eabd327ffd0098e570411b811f6119af8",
+    "source": "7e6db98fbc9d059c06164dbe7642853b4b3e00b92d6781a74fcd01ad1852bb58",
+    "device": "Vulkan0 · NVIDIA GeForce RTX 5070 Ti Laptop GPU · 加载前可用 11176 MiB · 请求卸载 全部 层",
+    "layers": 99,
+    "kv_type": "f16",
+    "load_s": 4.922,
+    "hot_p50": 0.953,
+    "hot_p95": 0.969,
+    "runs": [
+      {
+        "cold": true,
+        "seconds": 6.406,
+        "first_s": 5.265,
+        "calls": 9,
+        "paragraphs_s": 1.249,
+        "visible": 8,
+        "failed": 0,
+        "pending": 0,
+        "prompt_tps": 430.34,
+        "generation_tps": 141.63,
+        "outputs": [
+          "采用光学显微镜对柯迪石和绿柱石进行了观察。",
+          "样品A厚度为0.25 mm，样品B厚度为25 mm。",
+          "在25°C时未检测到压力的显著升高。",
+          "对这两种晶体的拉曼光谱进行了比较。",
+          "表1. 室温测得的折射率。",
+          "在所有样品中均观察到了衍射峰（110）。",
+          "第二个试样的折射率更高。",
+          "光学性质取决于化学成分。"
+        ]
+      },
+      {
+        "cold": false,
+        "seconds": 0.969,
+        "first_s": 0.141,
+        "calls": 9,
+        "paragraphs_s": 8.256,
+        "visible": 8,
+        "failed": 0,
+        "pending": 0,
+        "prompt_tps": 494.33,
+        "generation_tps": 157.88,
+        "outputs": [
+          "采用光学显微镜对柯迪石和绿柱石进行了观察。",
+          "样品A厚度为0.25 mm，样品B厚度为25 mm。",
+          "在25°C时未检测到压力的显著升高。",
+          "对这两种晶体的拉曼光谱进行了比较。",
+          "表1. 室温测得的折射率。",
+          "在所有样品中均观察到了衍射峰（110）。",
+          "第二个试样的折射率更高。",
+          "光学性质取决于化学成分。"
+        ]
+      },
+      {
+        "cold": false,
+        "seconds": 0.953,
+        "first_s": 0.109,
+        "calls": 9,
+        "paragraphs_s": 8.395,
+        "visible": 8,
+        "failed": 0,
+        "pending": 0,
+        "prompt_tps": 412.64,
+        "generation_tps": 158.12,
+        "outputs": [
+          "采用光学显微镜对柯迪石和绿柱石进行了观察。",
+          "样品A厚度为0.25 mm，样品B厚度为25 mm。",
+          "在25°C时未检测到压力的显著升高。",
+          "对这两种晶体的拉曼光谱进行了比较。",
+          "表1. 室温测得的折射率。",
+          "在所有样品中均观察到了衍射峰（110）。",
+          "第二个试样的折射率更高。",
+          "光学性质取决于化学成分。"
+        ]
+      },
+      {
+        "cold": false,
+        "seconds": 0.812,
+        "first_s": 0.109,
+        "calls": 9,
+        "paragraphs_s": 9.852,
+        "visible": 8,
+        "failed": 0,
+        "pending": 0,
+        "prompt_tps": 265.66,
+        "generation_tps": 192.09,
+        "outputs": [
+          "采用光学显微镜对柯迪石和绿柱石进行了观察。",
+          "样品A厚度为0.25 mm，样品B厚度为25 mm。",
+          "在25°C时未检测到压力的显著升高。",
+          "对这两种晶体的拉曼光谱进行了比较。",
+          "表1. 室温测得的折射率。",
+          "在所有样品中均观察到了衍射峰（110）。",
+          "第二个试样的折射率更高。",
+          "光学性质取决于化学成分。"
+        ]
+      }
+    ],
+    "peak": {
+      "rss_bytes": 2292375552,
+      "device_mib": 5701
+    }
+  },
+  {
+    "version": "2.1.0-rc.1",
+    "engine": "hy-3-18-q8",
+    "runtime": "llama-vulkan",
+    "parallel": 2,
+    "model": "03e246991a57d31fe01ac203331e032eabd327ffd0098e570411b811f6119af8",
+    "source": "7e6db98fbc9d059c06164dbe7642853b4b3e00b92d6781a74fcd01ad1852bb58",
+    "device": "Vulkan0 · NVIDIA GeForce RTX 5070 Ti Laptop GPU · 加载前可用 11176 MiB · 请求卸载 全部 层",
+    "layers": 99,
+    "kv_type": "f16",
+    "load_s": 4.218,
+    "hot_p50": 0.75,
+    "hot_p95": 0.812,
+    "runs": [
+      {
+        "cold": true,
+        "seconds": 5.609,
+        "first_s": 4.656,
+        "calls": 9,
+        "paragraphs_s": 1.426,
+        "visible": 8,
+        "failed": 0,
+        "pending": 0,
+        "prompt_tps": 308.47,
+        "generation_tps": 108.46,
+        "outputs": [
+          "采用光学显微镜对柯迪石和绿柱石进行了观察。",
+          "样品A厚度为0.25 mm，样品B厚度为25 mm。",
+          "在25°C时未检测到压力的显著升高。",
+          "对这两种晶体的拉曼光谱进行了比较。",
+          "表1. 室温测得的折射率。",
+          "在所有样品中均观察到了衍射峰（110）。",
+          "第二个试样的折射率更高。",
+          "光学性质取决于化学成分。"
+        ]
+      },
+      {
+        "cold": false,
+        "seconds": 0.812,
+        "first_s": 0.172,
+        "calls": 9,
+        "paragraphs_s": 9.852,
+        "visible": 8,
+        "failed": 0,
+        "pending": 0,
+        "prompt_tps": 185.73,
+        "generation_tps": 138.42,
+        "outputs": [
+          "采用光学显微镜对柯迪石和绿柱石进行了观察。",
+          "样品A厚度为0.25 mm，样品B厚度为25 mm。",
+          "在25°C时未检测到压力的显著升高。",
+          "对这两种晶体的拉曼光谱进行了比较。",
+          "表1. 室温测得的折射率。",
+          "在所有样品中均观察到了衍射峰（110）。",
+          "第二个试样的折射率更高。",
+          "光学性质取决于化学成分。"
+        ]
+      },
+      {
+        "cold": false,
+        "seconds": 0.75,
+        "first_s": 0.157,
+        "calls": 9,
+        "paragraphs_s": 10.667,
+        "visible": 8,
+        "failed": 0,
+        "pending": 0,
+        "prompt_tps": 84.96,
+        "generation_tps": 139.27,
+        "outputs": [
+          "采用光学显微镜对柯迪石和绿柱石进行了观察。",
+          "样品A厚度为0.25 mm，样品B厚度为25 mm。",
+          "在25°C时未检测到压力的显著升高。",
+          "对这两种晶体的拉曼光谱进行了比较。",
+          "表1. 室温测得的折射率。",
+          "在所有样品中均观察到了衍射峰（110）。",
+          "第二个试样的折射率更高。",
+          "光学性质取决于化学成分。"
+        ]
+      },
+      {
+        "cold": false,
+        "seconds": 0.735,
+        "first_s": 0.157,
+        "calls": 9,
+        "paragraphs_s": 10.884,
+        "visible": 8,
+        "failed": 0,
+        "pending": 0,
+        "prompt_tps": 94.17,
+        "generation_tps": 136.92,
+        "outputs": [
+          "采用光学显微镜对柯迪石和绿柱石进行了观察。",
+          "样品A厚度为0.25 mm，样品B厚度为25 mm。",
+          "在25°C时未检测到压力的显著升高。",
+          "对这两种晶体的拉曼光谱进行了比较。",
+          "表1. 室温测得的折射率。",
+          "在所有样品中均观察到了衍射峰（110）。",
+          "第二个试样的折射率更高。",
+          "光学性质取决于化学成分。"
+        ]
+      }
+    ],
+    "peak": {
+      "rss_bytes": 2342371328,
+      "device_mib": 6188
+    }
+  },
+  {
+    "version": "2.1.0-rc.1",
+    "engine": "hy-3-7-q8",
+    "runtime": "llama-vulkan",
+    "parallel": 1,
+    "model": "f116ef733c802630375183ba5f6c8f92506f2d354ed708f5b2b9efb7cf621849",
+    "source": "7e6db98fbc9d059c06164dbe7642853b4b3e00b92d6781a74fcd01ad1852bb58",
+    "device": "Vulkan0 · NVIDIA GeForce RTX 5070 Ti Laptop GPU · 加载前可用 11176 MiB · 请求卸载 全部 层",
+    "layers": 99,
+    "kv_type": "f16",
+    "load_s": 14.157,
+    "hot_p50": 22.219,
+    "hot_p95": 22.265,
+    "runs": [
+      {
+        "cold": true,
+        "seconds": 38.407,
+        "first_s": 17.438,
+        "calls": 9,
+        "paragraphs_s": 0.208,
+        "visible": 8,
+        "failed": 0,
+        "pending": 0,
+        "prompt_tps": 79.02,
+        "generation_tps": 5.36,
+        "outputs": [
+          "通过光学显微镜对堇青石和绿柱石进行了观察。",
+          "样品A的厚度为0.25 mm，样品B的厚度为25 mm。",
+          "在25 °C下未检测到压力显著升高。",
+          "对这两种晶体的拉曼光谱进行了比较。",
+          "表1. 室温下测得的折射率。",
+          "所有样品中均观察到了(110)衍射峰。",
+          "第二个试样的折射率更高。",
+          "光学性质取决于化学成分。"
+        ]
+      },
+      {
+        "cold": false,
+        "seconds": 22.265,
+        "first_s": 2.734,
+        "calls": 9,
+        "paragraphs_s": 0.359,
+        "visible": 8,
+        "failed": 0,
+        "pending": 0,
+        "prompt_tps": 25.06,
+        "generation_tps": 5.64,
+        "outputs": [
+          "通过光学显微镜对堇青石和绿柱石进行了观察。",
+          "样品A的厚度为0.25 mm，样品B的厚度为25 mm。",
+          "在25 °C下未检测到压力显著升高。",
+          "对这两种晶体的拉曼光谱进行了比较。",
+          "表1. 室温下测得的折射率。",
+          "所有样品中均观察到了(110)衍射峰。",
+          "第二个试样的折射率更高。",
+          "光学性质取决于化学成分。"
+        ]
+      },
+      {
+        "cold": false,
+        "seconds": 22.219,
+        "first_s": 2.672,
+        "calls": 9,
+        "paragraphs_s": 0.36,
+        "visible": 8,
+        "failed": 0,
+        "pending": 0,
+        "prompt_tps": 10.49,
+        "generation_tps": 5.64,
+        "outputs": [
+          "通过光学显微镜对堇青石和绿柱石进行了观察。",
+          "样品A的厚度为0.25 mm，样品B的厚度为25 mm。",
+          "在25 °C下未检测到压力显著升高。",
+          "对这两种晶体的拉曼光谱进行了比较。",
+          "表1. 室温下测得的折射率。",
+          "所有样品中均观察到了(110)衍射峰。",
+          "第二个试样的折射率更高。",
+          "光学性质取决于化学成分。"
+        ]
+      },
+      {
+        "cold": false,
+        "seconds": 22.078,
+        "first_s": 2.703,
+        "calls": 9,
+        "paragraphs_s": 0.362,
+        "visible": 8,
+        "failed": 0,
+        "pending": 0,
+        "prompt_tps": 5.67,
+        "generation_tps": 5.64,
+        "outputs": [
+          "通过光学显微镜对堇青石和绿柱石进行了观察。",
+          "样品A的厚度为0.25 mm，样品B的厚度为25 mm。",
+          "在25 °C下未检测到压力显著升高。",
+          "对这两种晶体的拉曼光谱进行了比较。",
+          "表1. 室温下测得的折射率。",
+          "所有样品中均观察到了(110)衍射峰。",
+          "第二个试样的折射率更高。",
+          "光学性质取决于化学成分。"
+        ]
+      }
+    ],
+    "peak": {
+      "rss_bytes": 11898875904,
+      "device_mib": 9792
+    }
+  },
+  {
+    "version": "2.1.0-rc.1",
+    "engine": "hy-3-7-q8",
+    "runtime": "llama-vulkan",
+    "parallel": 2,
+    "model": "f116ef733c802630375183ba5f6c8f92506f2d354ed708f5b2b9efb7cf621849",
+    "source": "7e6db98fbc9d059c06164dbe7642853b4b3e00b92d6781a74fcd01ad1852bb58",
+    "device": "Vulkan0 · NVIDIA GeForce RTX 5070 Ti Laptop GPU · 加载前可用 11176 MiB · 请求卸载 全部 层",
+    "layers": 99,
+    "kv_type": "f16",
+    "load_s": 13.922,
+    "hot_p50": 7.875,
+    "hot_p95": 8.281,
+    "runs": [
+      {
+        "cold": true,
+        "seconds": 23.844,
+        "first_s": 16.672,
+        "calls": 9,
+        "paragraphs_s": 0.336,
+        "visible": 8,
+        "failed": 0,
+        "pending": 0,
+        "prompt_tps": 88.27,
+        "generation_tps": 9.35,
+        "outputs": [
+          "通过光学显微镜对堇青石和绿柱石进行了观察。",
+          "样品A的厚度为0.25 mm，样品B的厚度为25 mm。",
+          "在25 °C下未检测到压力显著升高。",
+          "对这两种晶体的拉曼光谱进行了比较。",
+          "表1. 室温下测得的折射率。",
+          "所有样品中均观察到了(110)衍射峰。",
+          "第二个试样的折射率更高。",
+          "光学性质取决于化学成分。"
+        ]
+      },
+      {
+        "cold": false,
+        "seconds": 8.281,
+        "first_s": 1.687,
+        "calls": 9,
+        "paragraphs_s": 0.966,
+        "visible": 8,
+        "failed": 0,
+        "pending": 0,
+        "prompt_tps": 23.06,
+        "generation_tps": 10.19,
+        "outputs": [
+          "通过光学显微镜对堇青石和绿柱石进行了观察。",
+          "样品A的厚度为0.25 mm，样品B的厚度为25 mm。",
+          "在25 °C下未检测到压力显著升高。",
+          "对这两种晶体的拉曼光谱进行了比较。",
+          "表1. 室温下测得的折射率。",
+          "所有样品中均观察到了(110)衍射峰。",
+          "第二个试样的折射率更高。",
+          "光学性质取决于化学成分。"
+        ]
+      },
+      {
+        "cold": false,
+        "seconds": 7.875,
+        "first_s": 1.562,
+        "calls": 9,
+        "paragraphs_s": 1.016,
+        "visible": 8,
+        "failed": 0,
+        "pending": 0,
+        "prompt_tps": 9.9,
+        "generation_tps": 10.12,
+        "outputs": [
+          "通过光学显微镜对堇青石和绿柱石进行了观察。",
+          "样品A的厚度为0.25 mm，样品B的厚度为25 mm。",
+          "在25 °C下未检测到压力显著升高。",
+          "对这两种晶体的拉曼光谱进行了比较。",
+          "表1. 室温下测得的折射率。",
+          "所有样品中均观察到了(110)衍射峰。",
+          "第二个试样的折射率更高。",
+          "光学性质取决于化学成分。"
+        ]
+      },
+      {
+        "cold": false,
+        "seconds": 7.828,
+        "first_s": 1.5,
+        "calls": 9,
+        "paragraphs_s": 1.022,
+        "visible": 8,
+        "failed": 0,
+        "pending": 0,
+        "prompt_tps": 9.95,
+        "generation_tps": 10.22,
+        "outputs": [
+          "通过光学显微镜对堇青石和绿柱石进行了观察。",
+          "样品A的厚度为0.25 mm，样品B的厚度为25 mm。",
+          "在25 °C下未检测到压力显著升高。",
+          "对这两种晶体的拉曼光谱进行了比较。",
+          "表1. 室温下测得的折射率。",
+          "所有样品中均观察到了(110)衍射峰。",
+          "第二个试样的折射率更高。",
+          "光学性质取决于化学成分。"
+        ]
+      }
+    ],
+    "peak": {
+      "rss_bytes": 12284899328,
+      "device_mib": 10186
+    }
+  }
+]

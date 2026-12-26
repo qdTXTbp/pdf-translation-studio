@@ -7,6 +7,8 @@
 - [RapidOCR](https://github.com/RapidAI/RapidOCR)、[PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR)、[ONNX Runtime](https://github.com/microsoft/onnxruntime)、[OpenCV](https://github.com/opencv/opencv)、[CTranslate2](https://github.com/OpenNMT/CTranslate2) 和 [SentencePiece](https://github.com/google/sentencepiece) 用于识别和本机推理。OCR 权重随 rapidocr-onnxruntime 提供。
 - [openpyxl](https://openpyxl.readthedocs.io/)、[et_xmlfile](https://pypi.org/project/et-xmlfile/) 和 [defusedxml](https://github.com/tiran/defusedxml) 用于术语文件交换。
 - 本地执行程序和翻译权重另行下载。使用前请查看 [llama.cpp](https://github.com/ggml-org/llama.cpp)、[Argos 模型索引](https://github.com/argosopentech/argospm-index)、[腾讯 HY-MT 1.8B](https://huggingface.co/tencent/HY-MT1.5-1.8B-GGUF) 和 [7B](https://huggingface.co/tencent/HY-MT1.5-7B-GGUF) 的许可。Argos 语言包中保留 OPUS-MT 作者、出处及授权说明。
+- 发布程序使用 [cryptography](https://github.com/pyca/cryptography) 的 Ed25519 校验签名。程序文件清单与更新清单均只含公开校验信息。选择 CUDA 时还需要单独获取相应运行库。
+- [Hy-MT3 项目](https://github.com/Tencent-Hunyuan/Hy-MT3)的 1.8B、7B 和 30B-A3B GGUF 文件不随安装包提供。下载前查看引擎详情和具体版本的许可。
 - 通用许可文本来自 [SPDX License List](https://github.com/spdx/license-list-data)，仅对应相应的第三方组件。
 
 本构建用于项目所有者本地验证。公开分发可执行文件之前，需核实项目整体授权、对应版本源码提供方式、字体、模型和所有第三方库的再分发条件。项目未附加新的整体授权声明。

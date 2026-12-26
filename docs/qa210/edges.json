@@ -1,0 +1,327 @@
+{
+  "version": "2.1.0-rc.1",
+  "synthetic": true,
+  "real_ocr": true,
+  "models": false,
+  "cases": [
+    {
+      "name": "fourth",
+      "language": "en",
+      "target": "zh",
+      "expected": "First three pages native; only the fourth requires OCR for a missing ToUnicode map.",
+      "sha256": "2359c0d5763ed082a0097bef0713cb98dc136d648c1b3db5e36cda7248fe0e80",
+      "protected": true,
+      "pages": 4,
+      "ocr_pages": [
+        4
+      ],
+      "labels": [
+        [
+          "原生文字"
+        ],
+        [
+          "原生文字"
+        ],
+        [
+          "原生文字"
+        ],
+        [
+          "异常编码"
+        ]
+      ],
+      "outputs": 2,
+      "visible": 4,
+      "expected_blocks": 4,
+      "warnings": []
+    },
+    {
+      "name": "layered",
+      "language": "en",
+      "target": "zh",
+      "expected": "One cropped scan plus hidden transcript, no doubled text.",
+      "sha256": "ef905b1bd0ec6032782f57f2be333f766773ccece38eb59edb80d714814bb76e",
+      "protected": true,
+      "pages": 1,
+      "ocr_pages": [
+        1
+      ],
+      "labels": [
+        [
+          "隐藏 OCR"
+        ]
+      ],
+      "outputs": 2,
+      "visible": 1,
+      "expected_blocks": 1,
+      "warnings": []
+    },
+    {
+      "name": "inset",
+      "language": "en",
+      "target": "zh",
+      "expected": "One native title above three scanned lines; do not rasterize the whole page.",
+      "sha256": "f51953d27e54bca626937257654d739ff04a5b2eefa51146224082ee7a97fdbc",
+      "protected": true,
+      "pages": 1,
+      "ocr_pages": [
+        1
+      ],
+      "labels": [
+        [
+          "原生文字",
+          "图文混合"
+        ]
+      ],
+      "outputs": 2,
+      "visible": 2,
+      "expected_blocks": 2,
+      "warnings": []
+    },
+    {
+      "name": "old-scan",
+      "language": "en",
+      "target": "zh",
+      "expected": "A degraded 87 dpi copy; detect printed text or report the page for review.",
+      "sha256": "e067ea67b6aa35e9a8d0767fec72753f9b0e1ff28b549ebec241b5b7b1fe2add",
+      "protected": true,
+      "pages": 1,
+      "ocr_pages": [
+        1
+      ],
+      "labels": [
+        [
+          "扫描或纯图"
+        ]
+      ],
+      "outputs": 2,
+      "visible": 1,
+      "expected_blocks": 1,
+      "warnings": []
+    },
+    {
+      "name": "phantom",
+      "language": "en",
+      "target": "zh",
+      "expected": "A visible sentence followed by an unprinted instruction excluded from translation.",
+      "sha256": "4a5cafabd6ffb4424e215cc7624f19102b9b8e38c8b6e432174ae09e93a5900c",
+      "protected": true,
+      "pages": 1,
+      "ocr_pages": [],
+      "labels": [
+        [
+          "局部隐藏文字",
+          "原生文字"
+        ]
+      ],
+      "outputs": 2,
+      "visible": 1,
+      "expected_blocks": 2,
+      "warnings": [
+        "含未核验的隐藏文字，未直接作为可译正文",
+        "部分正文未显示译文"
+      ]
+    },
+    {
+      "name": "empty",
+      "language": "en",
+      "target": "zh",
+      "expected": "Blank page following a text page; preserve both in order.",
+      "sha256": "eb674e32fa1884e45e5b598f804641a713d6f91c1c58f6107fd135effb35e154",
+      "protected": true,
+      "pages": 2,
+      "ocr_pages": [],
+      "labels": [
+        [
+          "原生文字"
+        ],
+        [
+          "空白"
+        ]
+      ],
+      "outputs": 2,
+      "visible": 1,
+      "expected_blocks": 1,
+      "warnings": []
+    },
+    {
+      "name": "cjk",
+      "language": "zh",
+      "target": "en",
+      "expected": "Valid selectable CJK glyphs with no OCR.",
+      "sha256": "fd9a58327d4dad9f5c8a63c27aeaf094d9b5d58ca83851206b29bd62d34bf452",
+      "protected": true,
+      "pages": 1,
+      "ocr_pages": [],
+      "labels": [
+        [
+          "原生文字"
+        ]
+      ],
+      "outputs": 2,
+      "visible": 1,
+      "expected_blocks": 1,
+      "warnings": []
+    },
+    {
+      "name": "vertical",
+      "language": "ja",
+      "target": "zh",
+      "expected": "Retain the rotated Japanese text and signal its orientation.",
+      "sha256": "9f5d779bd05971404634da0eb9e2d77c911ecc2b60b05603f2779318b6ed9dd3",
+      "protected": true,
+      "pages": 1,
+      "ocr_pages": [],
+      "labels": [
+        [
+          "原生文字",
+          "竖排或旋转文字"
+        ]
+      ],
+      "outputs": 2,
+      "visible": 0,
+      "expected_blocks": 0,
+      "warnings": []
+    },
+    {
+      "name": "rotated",
+      "language": "en",
+      "target": "zh",
+      "expected": "Translate just page one; a cropped and rotated second page remains untouched.",
+      "sha256": "bac0ba65ceac14beceac1ed150392b188f5549c06fcf4073638f9ae7c0add108",
+      "protected": true,
+      "pages": 2,
+      "ocr_pages": [],
+      "labels": [
+        [
+          "原生文字"
+        ],
+        [
+          "原生文字",
+          "旋转"
+        ]
+      ],
+      "outputs": 2,
+      "visible": 1,
+      "expected_blocks": 1,
+      "warnings": []
+    },
+    {
+      "name": "three",
+      "language": "en",
+      "target": "zh",
+      "expected": "Full-width heading followed by three columns in reading order.",
+      "sha256": "cfbede46086d944e5a9545f28a055d7b99d030db7e3f5478aa53087704d7c059",
+      "protected": true,
+      "pages": 1,
+      "ocr_pages": [],
+      "labels": [
+        [
+          "原生文字"
+        ]
+      ],
+      "outputs": 2,
+      "visible": 10,
+      "expected_blocks": 10,
+      "warnings": []
+    },
+    {
+      "name": "spectrum",
+      "language": "en",
+      "target": "zh",
+      "expected": "Preserve the original vector plot and axis labels; translate its caption.",
+      "sha256": "3786642d72f4d5b64b23c5ad594dd67708c8b818e000079823fc48d1131e0a6d",
+      "protected": true,
+      "pages": 1,
+      "ocr_pages": [],
+      "labels": [
+        [
+          "原生文字"
+        ]
+      ],
+      "outputs": 2,
+      "visible": 1,
+      "expected_blocks": 1,
+      "warnings": []
+    },
+    {
+      "name": "cyrillic",
+      "language": "en",
+      "target": "ru",
+      "expected": "Copyable Cyrillic output with no missing or substituted letters.",
+      "sha256": "19a9e93c7867926069abaa6c56716b5f612f23f315d0ba94f1c71a791168db0e",
+      "protected": true,
+      "pages": 1,
+      "ocr_pages": [],
+      "labels": [
+        [
+          "原生文字"
+        ]
+      ],
+      "outputs": 2,
+      "visible": 1,
+      "expected_blocks": 1,
+      "warnings": []
+    },
+    {
+      "name": "unsupported",
+      "language": "en",
+      "target": "ar",
+      "expected": "Full original page plus warning when bidirectional setting is unavailable.",
+      "sha256": "19a9e93c7867926069abaa6c56716b5f612f23f315d0ba94f1c71a791168db0e",
+      "protected": true,
+      "pages": 1,
+      "ocr_pages": [],
+      "labels": [
+        [
+          "原生文字"
+        ]
+      ],
+      "outputs": 2,
+      "visible": 0,
+      "expected_blocks": 1,
+      "warnings": [
+        "文字方向或字体无法可靠排版，本页保留原样，译文可在校对或文本导出中查看",
+        "未见有效译文，请检查 OCR 或被保留的原文"
+      ]
+    },
+    {
+      "name": "oversized",
+      "language": "en",
+      "target": "zh",
+      "expected": "Thumbnail and visual audit use bounded render dimensions on a large engineering sheet.",
+      "sha256": "b19e8042651a4522462a03ea99f359ae480f8bcbd4b306bfa2b468d48349c449",
+      "protected": true,
+      "pages": 1,
+      "ocr_pages": [],
+      "labels": [
+        [
+          "原生文字"
+        ]
+      ],
+      "outputs": 2,
+      "visible": 1,
+      "expected_blocks": 1,
+      "warnings": []
+    },
+    {
+      "name": "damaged",
+      "language": "en",
+      "target": "zh",
+      "expected": "Reject a file without a valid PDF page tree.",
+      "sha256": "2da6a1995c72d7083b5a76d957296587bb3d253120030d2c8f273d8ae087d082",
+      "protected": true,
+      "blocked": "没有可读取的 PDF 页面。",
+      "outputs": 0
+    },
+    {
+      "name": "password",
+      "language": "en",
+      "target": "zh",
+      "expected": "Prompt before any processing of an encrypted original.",
+      "sha256": "7febb8b86638274d6480ea1df456e77a3ea9650771117c8db468aa43046430bf",
+      "protected": true,
+      "blocked": "需要密码，先导出可读取的副本。",
+      "outputs": 0
+    }
+  ]
+}

@@ -1,0 +1,650 @@
+[
+  {
+    "name": "paper-1",
+    "pages": 2,
+    "blocks": 49,
+    "outputs": 10,
+    "expected_notes": 1,
+    "expected_low": [],
+    "warnings": [],
+    "counts": {
+      "smart.repeat": [
+        2,
+        2
+      ],
+      "strict.repeat": [
+        2,
+        2
+      ],
+      "reading.repeat": [
+        5,
+        5
+      ],
+      "reading.paragraph": [
+        5,
+        5
+      ],
+      "reading.fixed": [
+        5,
+        2
+      ]
+    },
+    "elapsed": 8.55
+  },
+  {
+    "name": "paper-2",
+    "pages": 3,
+    "blocks": 52,
+    "outputs": 10,
+    "expected_notes": 1,
+    "expected_low": [
+      {
+        "page": 2,
+        "reason": "部分正文未显示译文",
+        "output": "dual"
+      }
+    ],
+    "warnings": [],
+    "counts": {
+      "smart.repeat": [
+        3,
+        3
+      ],
+      "strict.repeat": [
+        3,
+        3
+      ],
+      "reading.repeat": [
+        8,
+        8
+      ],
+      "reading.paragraph": [
+        8,
+        8
+      ],
+      "reading.fixed": [
+        8,
+        3
+      ]
+    },
+    "elapsed": 13.22
+  },
+  {
+    "name": "paper-3",
+    "pages": 2,
+    "blocks": 61,
+    "outputs": 10,
+    "expected_notes": 1,
+    "expected_low": [
+      {
+        "page": 1,
+        "reason": "部分正文未显示译文",
+        "output": "dual"
+      }
+    ],
+    "warnings": [],
+    "counts": {
+      "smart.repeat": [
+        2,
+        2
+      ],
+      "strict.repeat": [
+        2,
+        2
+      ],
+      "reading.repeat": [
+        5,
+        5
+      ],
+      "reading.paragraph": [
+        5,
+        5
+      ],
+      "reading.fixed": [
+        5,
+        2
+      ]
+    },
+    "elapsed": 10.67
+  },
+  {
+    "name": "book-1",
+    "pages": 103,
+    "blocks": 555,
+    "outputs": 10,
+    "expected_notes": 1,
+    "expected_low": [],
+    "warnings": [],
+    "counts": {
+      "smart.repeat": [
+        103,
+        103
+      ],
+      "strict.repeat": [
+        103,
+        103
+      ],
+      "reading.repeat": [
+        106,
+        106
+      ],
+      "reading.paragraph": [
+        106,
+        106
+      ],
+      "reading.fixed": [
+        106,
+        103
+      ]
+    },
+    "elapsed": 28.75
+  },
+  {
+    "name": "book-2",
+    "pages": 3,
+    "blocks": 52,
+    "outputs": 10,
+    "expected_notes": 1,
+    "expected_low": [
+      {
+        "page": 2,
+        "reason": "部分正文未显示译文",
+        "output": "dual"
+      }
+    ],
+    "warnings": [],
+    "counts": {
+      "smart.repeat": [
+        3,
+        3
+      ],
+      "strict.repeat": [
+        3,
+        3
+      ],
+      "reading.repeat": [
+        8,
+        8
+      ],
+      "reading.paragraph": [
+        8,
+        8
+      ],
+      "reading.fixed": [
+        8,
+        3
+      ]
+    },
+    "elapsed": 7.25
+  },
+  {
+    "name": "book-3",
+    "pages": 2,
+    "blocks": 61,
+    "outputs": 10,
+    "expected_notes": 1,
+    "expected_low": [
+      {
+        "page": 1,
+        "reason": "部分正文未显示译文",
+        "output": "dual"
+      }
+    ],
+    "warnings": [],
+    "counts": {
+      "smart.repeat": [
+        2,
+        2
+      ],
+      "strict.repeat": [
+        2,
+        2
+      ],
+      "reading.repeat": [
+        5,
+        5
+      ],
+      "reading.paragraph": [
+        5,
+        5
+      ],
+      "reading.fixed": [
+        5,
+        2
+      ]
+    },
+    "elapsed": 6.89
+  },
+  {
+    "name": "manual-1",
+    "pages": 2,
+    "blocks": 49,
+    "outputs": 10,
+    "expected_notes": 1,
+    "expected_low": [],
+    "warnings": [],
+    "counts": {
+      "smart.repeat": [
+        2,
+        2
+      ],
+      "strict.repeat": [
+        2,
+        2
+      ],
+      "reading.repeat": [
+        5,
+        5
+      ],
+      "reading.paragraph": [
+        5,
+        5
+      ],
+      "reading.fixed": [
+        5,
+        2
+      ]
+    },
+    "elapsed": 6.17
+  },
+  {
+    "name": "manual-2",
+    "pages": 3,
+    "blocks": 52,
+    "outputs": 10,
+    "expected_notes": 1,
+    "expected_low": [
+      {
+        "page": 2,
+        "reason": "部分正文未显示译文",
+        "output": "dual"
+      }
+    ],
+    "warnings": [],
+    "counts": {
+      "smart.repeat": [
+        3,
+        3
+      ],
+      "strict.repeat": [
+        3,
+        3
+      ],
+      "reading.repeat": [
+        8,
+        8
+      ],
+      "reading.paragraph": [
+        8,
+        8
+      ],
+      "reading.fixed": [
+        8,
+        3
+      ]
+    },
+    "elapsed": 8.28
+  },
+  {
+    "name": "manual-3",
+    "pages": 2,
+    "blocks": 61,
+    "outputs": 10,
+    "expected_notes": 1,
+    "expected_low": [
+      {
+        "page": 1,
+        "reason": "部分正文未显示译文",
+        "output": "dual"
+      }
+    ],
+    "warnings": [],
+    "counts": {
+      "smart.repeat": [
+        2,
+        2
+      ],
+      "strict.repeat": [
+        2,
+        2
+      ],
+      "reading.repeat": [
+        5,
+        5
+      ],
+      "reading.paragraph": [
+        5,
+        5
+      ],
+      "reading.fixed": [
+        5,
+        2
+      ]
+    },
+    "elapsed": 7.62
+  },
+  {
+    "name": "patent-1",
+    "pages": 2,
+    "blocks": 49,
+    "outputs": 10,
+    "expected_notes": 2,
+    "expected_low": [],
+    "warnings": [],
+    "counts": {
+      "smart.repeat": [
+        2,
+        2
+      ],
+      "strict.repeat": [
+        2,
+        2
+      ],
+      "reading.repeat": [
+        5,
+        5
+      ],
+      "reading.paragraph": [
+        5,
+        5
+      ],
+      "reading.fixed": [
+        5,
+        2
+      ]
+    },
+    "elapsed": 6.11
+  },
+  {
+    "name": "patent-2",
+    "pages": 3,
+    "blocks": 52,
+    "outputs": 10,
+    "expected_notes": 2,
+    "expected_low": [
+      {
+        "page": 2,
+        "reason": "部分正文未显示译文",
+        "output": "dual"
+      }
+    ],
+    "warnings": [],
+    "counts": {
+      "smart.repeat": [
+        3,
+        3
+      ],
+      "strict.repeat": [
+        3,
+        3
+      ],
+      "reading.repeat": [
+        8,
+        8
+      ],
+      "reading.paragraph": [
+        8,
+        8
+      ],
+      "reading.fixed": [
+        8,
+        3
+      ]
+    },
+    "elapsed": 7.06
+  },
+  {
+    "name": "patent-3",
+    "pages": 2,
+    "blocks": 61,
+    "outputs": 10,
+    "expected_notes": 2,
+    "expected_low": [
+      {
+        "page": 1,
+        "reason": "部分正文未显示译文",
+        "output": "dual"
+      }
+    ],
+    "warnings": [],
+    "counts": {
+      "smart.repeat": [
+        2,
+        2
+      ],
+      "strict.repeat": [
+        2,
+        2
+      ],
+      "reading.repeat": [
+        5,
+        5
+      ],
+      "reading.paragraph": [
+        5,
+        5
+      ],
+      "reading.fixed": [
+        5,
+        2
+      ]
+    },
+    "elapsed": 8.11
+  },
+  {
+    "name": "standard-1",
+    "pages": 2,
+    "blocks": 49,
+    "outputs": 10,
+    "expected_notes": 1,
+    "expected_low": [],
+    "warnings": [],
+    "counts": {
+      "smart.repeat": [
+        2,
+        2
+      ],
+      "strict.repeat": [
+        2,
+        2
+      ],
+      "reading.repeat": [
+        5,
+        5
+      ],
+      "reading.paragraph": [
+        5,
+        5
+      ],
+      "reading.fixed": [
+        5,
+        2
+      ]
+    },
+    "elapsed": 7.11
+  },
+  {
+    "name": "standard-2",
+    "pages": 3,
+    "blocks": 52,
+    "outputs": 10,
+    "expected_notes": 1,
+    "expected_low": [
+      {
+        "page": 2,
+        "reason": "部分正文未显示译文",
+        "output": "dual"
+      }
+    ],
+    "warnings": [],
+    "counts": {
+      "smart.repeat": [
+        3,
+        3
+      ],
+      "strict.repeat": [
+        3,
+        3
+      ],
+      "reading.repeat": [
+        8,
+        8
+      ],
+      "reading.paragraph": [
+        8,
+        8
+      ],
+      "reading.fixed": [
+        8,
+        3
+      ]
+    },
+    "elapsed": 7.47
+  },
+  {
+    "name": "standard-3",
+    "pages": 2,
+    "blocks": 61,
+    "outputs": 10,
+    "expected_notes": 1,
+    "expected_low": [
+      {
+        "page": 1,
+        "reason": "部分正文未显示译文",
+        "output": "dual"
+      }
+    ],
+    "warnings": [],
+    "counts": {
+      "smart.repeat": [
+        2,
+        2
+      ],
+      "strict.repeat": [
+        2,
+        2
+      ],
+      "reading.repeat": [
+        5,
+        5
+      ],
+      "reading.paragraph": [
+        5,
+        5
+      ],
+      "reading.fixed": [
+        5,
+        2
+      ]
+    },
+    "elapsed": 7.98
+  },
+  {
+    "name": "general-1",
+    "pages": 2,
+    "blocks": 49,
+    "outputs": 10,
+    "expected_notes": 1,
+    "expected_low": [],
+    "warnings": [],
+    "counts": {
+      "smart.repeat": [
+        2,
+        2
+      ],
+      "strict.repeat": [
+        2,
+        2
+      ],
+      "reading.repeat": [
+        5,
+        5
+      ],
+      "reading.paragraph": [
+        5,
+        5
+      ],
+      "reading.fixed": [
+        5,
+        2
+      ]
+    },
+    "elapsed": 6.2
+  },
+  {
+    "name": "general-2",
+    "pages": 3,
+    "blocks": 52,
+    "outputs": 10,
+    "expected_notes": 1,
+    "expected_low": [
+      {
+        "page": 2,
+        "reason": "部分正文未显示译文",
+        "output": "dual"
+      }
+    ],
+    "warnings": [],
+    "counts": {
+      "smart.repeat": [
+        3,
+        3
+      ],
+      "strict.repeat": [
+        3,
+        3
+      ],
+      "reading.repeat": [
+        8,
+        8
+      ],
+      "reading.paragraph": [
+        8,
+        8
+      ],
+      "reading.fixed": [
+        8,
+        3
+      ]
+    },
+    "elapsed": 6.58
+  },
+  {
+    "name": "general-3",
+    "pages": 2,
+    "blocks": 61,
+    "outputs": 10,
+    "expected_notes": 1,
+    "expected_low": [
+      {
+        "page": 1,
+        "reason": "部分正文未显示译文",
+        "output": "dual"
+      }
+    ],
+    "warnings": [],
+    "counts": {
+      "smart.repeat": [
+        2,
+        2
+      ],
+      "strict.repeat": [
+        2,
+        2
+      ],
+      "reading.repeat": [
+        5,
+        5
+      ],
+      "reading.paragraph": [
+        5,
+        5
+      ],
+      "reading.fixed": [
+        5,
+        2
+      ]
+    },
+    "elapsed": 6.03
+  }
+]

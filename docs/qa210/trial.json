@@ -1,0 +1,116 @@
+{
+  "identity": "0008d4239c029f0fcb8cc0b735daac081627cb0b2bf469077c2dc7a8e3e01ecd",
+  "rows": [
+    {
+      "runtime": "llama-cuda",
+      "label": "CUDA",
+      "load": 7.359,
+      "seconds": 0.438,
+      "calls": 4,
+      "tokens": 184,
+      "items": [
+        {
+          "task": "摘要",
+          "source": "We examined the optical properties of two crystals. The spectra agree with earlier observations.",
+          "answer": "我们研究了两种晶体的光学性质。其光谱与早期观测结果一致。",
+          "flags": []
+        },
+        {
+          "task": "数值与化学式",
+          "source": "The results show no change in Fe²⁺ at 25 °C.",
+          "answer": "结果表明，在25°C时Fe²⁺无变化。",
+          "flags": []
+        },
+        {
+          "task": "术语",
+          "source": "Cordierite crystals are transparent.",
+          "answer": "堇青石晶体是透明的。",
+          "flags": []
+        },
+        {
+          "task": "表格",
+          "source": "Pressure",
+          "answer": "压力",
+          "flags": []
+        }
+      ],
+      "flags": 0,
+      "device": "CUDA0 · NVIDIA GeForce RTX 5070 Ti Laptop GPU · 加载前可用 11042 MiB · 请求卸载 全部 层"
+    },
+    {
+      "runtime": "llama-vulkan",
+      "label": "Vulkan",
+      "load": 7.687,
+      "seconds": 1.172,
+      "calls": 4,
+      "tokens": 184,
+      "items": [
+        {
+          "task": "摘要",
+          "source": "We examined the optical properties of two crystals. The spectra agree with earlier observations.",
+          "answer": "我们研究了两种晶体的光学性质。其光谱与早期观测结果一致。",
+          "flags": []
+        },
+        {
+          "task": "数值与化学式",
+          "source": "The results show no change in Fe²⁺ at 25 °C.",
+          "answer": "结果表明，在25°C时Fe²⁺无变化。",
+          "flags": []
+        },
+        {
+          "task": "术语",
+          "source": "Cordierite crystals are transparent.",
+          "answer": "堇青石晶体是透明的。",
+          "flags": []
+        },
+        {
+          "task": "表格",
+          "source": "Pressure",
+          "answer": "压力",
+          "flags": []
+        }
+      ],
+      "flags": 0,
+      "device": "Vulkan0 · NVIDIA GeForce RTX 5070 Ti Laptop GPU · 加载前可用 11176 MiB · 请求卸载 全部 层"
+    },
+    {
+      "runtime": "llama-cpu",
+      "label": "CPU",
+      "load": 3.469,
+      "seconds": 4.843,
+      "calls": 4,
+      "tokens": 184,
+      "items": [
+        {
+          "task": "摘要",
+          "source": "We examined the optical properties of two crystals. The spectra agree with earlier observations.",
+          "answer": "我们研究了两种晶体的光学性质。这些光谱与早期的观测结果一致。",
+          "flags": []
+        },
+        {
+          "task": "数值与化学式",
+          "source": "The results show no change in Fe²⁺ at 25 °C.",
+          "answer": "结果表明，在25°C时Fe²⁺无变化。",
+          "flags": []
+        },
+        {
+          "task": "术语",
+          "source": "Cordierite crystals are transparent.",
+          "answer": "堇青石晶体是透明的。",
+          "flags": []
+        },
+        {
+          "task": "表格",
+          "source": "Pressure",
+          "answer": "压力",
+          "flags": []
+        }
+      ],
+      "flags": 0,
+      "device": "CPU"
+    }
+  ],
+  "summary": "固定例句实测建议 CUDA · 四项 0.4 秒",
+  "stamp": 1798258310.1501663,
+  "best": "llama-cuda"
+}

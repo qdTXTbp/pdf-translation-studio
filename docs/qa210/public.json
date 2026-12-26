@@ -1,0 +1,450 @@
+[
+  {
+    "source": "word",
+    "sha": "9a3a38c444fa165d2b33af41fb2c90502c52def5c560f5d543afe01d937d6e80",
+    "version": "2.1.0-rc.1",
+    "engine": "argos-en-zh",
+    "runtime": "llama-vulkan",
+    "parallel": 1,
+    "seconds": 6.219,
+    "first_checkpoint_s": 0.67,
+    "stage_start_s": {
+      "核对原件": 0.032,
+      "选择专业术语": 0.094,
+      "检查翻译引擎": 0.125,
+      "翻译": 0.5,
+      "写出单语 PDF": 5.157,
+      "回读检查": 5.172,
+      "写出双语 PDF": 5.547
+    },
+    "rss_mib": 207.79,
+    "attempts_outside_python_loopback": 0,
+    "pages": 1,
+    "calls": 24,
+    "cells": 0,
+    "warnings_source": 0,
+    "ocr_pages": 0,
+    "blocks": 26,
+    "translated": 13,
+    "held": 10,
+    "preserved": 3,
+    "scientific_diffs_not_flagged": 0,
+    "draft": true,
+    "warnings": 2,
+    "copy_warnings": 0,
+    "pdf": {
+      "mono": {
+        "pages": 1,
+        "sha": "ae3bd572e05d33199514ae09aefea0d077e3201d93d5f8ae3ab144bfd5990b24",
+        "methods": {
+          "replace": 13,
+          "source": 13
+        },
+        "coverage": {
+          "expected": 23,
+          "visible": 13,
+          "notes": 0,
+          "low": [
+            1
+          ],
+          "gaps": []
+        },
+        "audit_flags": {},
+        "protected_regions": 3
+      },
+      "dual": {
+        "pages": 1,
+        "sha": "b268c1e03107c1e844c16b5984b04cc2ddfd7b81b253afb546221c6b01b3e9c7",
+        "methods": {
+          "replace": 13,
+          "source": 13
+        },
+        "coverage": {
+          "expected": 23,
+          "visible": 13,
+          "notes": 0,
+          "low": [
+            1
+          ],
+          "gaps": []
+        },
+        "audit_flags": {},
+        "protected_regions": 3
+      }
+    }
+  },
+  {
+    "source": "openoffice",
+    "sha": "0c8cd5c891e4b39f85f3f3ebea00c8aa56db35ce1f6d04f1ff263dac43e1ff3a",
+    "version": "2.1.0-rc.1",
+    "engine": "argos-en-zh",
+    "runtime": "llama-vulkan",
+    "parallel": 1,
+    "seconds": 11.984,
+    "first_checkpoint_s": 0.67,
+    "stage_start_s": {
+      "核对原件": 0.047,
+      "选择专业术语": 0.093,
+      "检查翻译引擎": 0.125,
+      "翻译": 0.453,
+      "写出单语 PDF": 10.953,
+      "回读检查": 10.968,
+      "写出双语 PDF": 11.328
+    },
+    "rss_mib": 243.14,
+    "attempts_outside_python_loopback": 0,
+    "pages": 1,
+    "calls": 21,
+    "cells": 0,
+    "warnings_source": 0,
+    "ocr_pages": 0,
+    "blocks": 24,
+    "translated": 15,
+    "held": 6,
+    "preserved": 3,
+    "scientific_diffs_not_flagged": 0,
+    "draft": true,
+    "warnings": 4,
+    "copy_warnings": 0,
+    "pdf": {
+      "mono": {
+        "pages": 1,
+        "sha": "ff191c919e92fc86e6ac06c9514bb9f58acb5556b8c99973ba693773ee1ffa60",
+        "methods": {
+          "replace": 13,
+          "source": 9,
+          "note": 2
+        },
+        "coverage": {
+          "expected": 21,
+          "visible": 13,
+          "notes": 2,
+          "low": [
+            1
+          ],
+          "gaps": []
+        },
+        "audit_flags": {},
+        "protected_regions": 5
+      },
+      "dual": {
+        "pages": 1,
+        "sha": "27c59f5322fb1209a30a0599545f547ef90f9098fdf16cc2bc010cabbc9b497e",
+        "methods": {
+          "replace": 13,
+          "source": 9,
+          "note": 2
+        },
+        "coverage": {
+          "expected": 21,
+          "visible": 13,
+          "notes": 2,
+          "low": [
+            1
+          ],
+          "gaps": []
+        },
+        "audit_flags": {},
+        "protected_regions": 5
+      }
+    }
+  },
+  {
+    "source": "table",
+    "sha": "45defa986c7f576d1243928126ad7dddc5deb915490a4b42d31c963076cffbe6",
+    "version": "2.1.0-rc.1",
+    "engine": "argos-en-zh",
+    "runtime": "llama-vulkan",
+    "parallel": 1,
+    "seconds": 0.875,
+    "first_checkpoint_s": 0.7,
+    "stage_start_s": {
+      "核对原件": 0.047,
+      "选择专业术语": 0.093,
+      "检查翻译引擎": 0.125,
+      "翻译": 0.453,
+      "写出单语 PDF": 0.765,
+      "回读检查": 0.765,
+      "写出双语 PDF": 0.797
+    },
+    "rss_mib": 192.93,
+    "attempts_outside_python_loopback": 0,
+    "pages": 1,
+    "calls": 9,
+    "cells": 25,
+    "warnings_source": 0,
+    "ocr_pages": 0,
+    "blocks": 25,
+    "translated": 9,
+    "held": 0,
+    "preserved": 16,
+    "scientific_diffs_not_flagged": 0,
+    "draft": false,
+    "warnings": 0,
+    "copy_warnings": 0,
+    "pdf": {
+      "mono": {
+        "pages": 1,
+        "sha": "939eda42a838c13806e7e3598c86063284b02104246f663d84fe55dd332497e1",
+        "methods": {
+          "replace": 9,
+          "source": 16
+        },
+        "coverage": {
+          "expected": 9,
+          "visible": 9,
+          "notes": 0,
+          "low": [],
+          "gaps": []
+        },
+        "audit_flags": {},
+        "protected_regions": 16
+      },
+      "dual": {
+        "pages": 1,
+        "sha": "b910dcacc0e15bf56174c2bf873369cde94efa346c726e0c9164378897e51e9c",
+        "methods": {
+          "replace": 9,
+          "source": 16
+        },
+        "coverage": {
+          "expected": 9,
+          "visible": 9,
+          "notes": 0,
+          "low": [],
+          "gaps": []
+        },
+        "audit_flags": {},
+        "protected_regions": 16
+      }
+    }
+  },
+  {
+    "source": "nist",
+    "sha": "965b620effe2216edb9e8da0f6bc7c290b21c4e00b8b727ef576bb940b564990",
+    "version": "2.1.0-rc.1",
+    "engine": "argos-en-zh",
+    "runtime": "llama-vulkan",
+    "parallel": 1,
+    "seconds": 240.844,
+    "first_checkpoint_s": 6.36,
+    "stage_start_s": {
+      "核对原件": 0.047,
+      "选择专业术语": 5.563,
+      "检查翻译引擎": 5.766,
+      "翻译": 6.094,
+      "写出单语 PDF": 152.219,
+      "回读检查": 152.282,
+      "写出双语 PDF": 184.516
+    },
+    "rss_mib": 339.56,
+    "attempts_outside_python_loopback": 0,
+    "pages": 30,
+    "calls": 1113,
+    "cells": 187,
+    "warnings_source": 26,
+    "ocr_pages": 0,
+    "blocks": 1478,
+    "translated": 650,
+    "held": 265,
+    "preserved": 563,
+    "scientific_diffs_not_flagged": 0,
+    "draft": true,
+    "warnings": 216,
+    "copy_warnings": 0,
+    "pdf": {
+      "mono": {
+        "pages": 30,
+        "sha": "83797241959a8a0e778db4b17a8250ec009e272c24d49968fe808deb61c6ebc8",
+        "methods": {
+          "source": 828,
+          "note": 130,
+          "replace": 520
+        },
+        "coverage": {
+          "expected": 1174,
+          "visible": 518,
+          "notes": 130,
+          "low": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            28,
+            29,
+            30
+          ],
+          "gaps": []
+        },
+        "audit_flags": {},
+        "protected_regions": 708
+      },
+      "dual": {
+        "pages": 30,
+        "sha": "832a1206daa8387a58a24a4057f21c6364ecaf7d75282c6bf85e896c2a1b099d",
+        "methods": {
+          "source": 828,
+          "note": 130,
+          "replace": 520
+        },
+        "coverage": {
+          "expected": 1174,
+          "visible": 518,
+          "notes": 130,
+          "low": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            28,
+            29,
+            30
+          ],
+          "gaps": []
+        },
+        "audit_flags": {},
+        "protected_regions": 708
+      }
+    }
+  },
+  {
+    "source": "ejm-34-95-2022",
+    "sha": "64e9a5aca65fe7b51b164738652de4cbd4bdc9b122726e68045fff0c7053ebce",
+    "version": "2.1.0-rc.1",
+    "engine": "argos-en-zh",
+    "runtime": "llama-vulkan",
+    "parallel": 1,
+    "seconds": 192.562,
+    "first_checkpoint_s": 7.52,
+    "stage_start_s": {
+      "核对原件": 0.046,
+      "选择专业术语": 6.656,
+      "检查翻译引擎": 6.781,
+      "翻译": 7.109,
+      "写出单语 PDF": 112.312,
+      "回读检查": 112.437,
+      "写出双语 PDF": 134.468
+    },
+    "rss_mib": 624.18,
+    "attempts_outside_python_loopback": 0,
+    "pages": 14,
+    "calls": 486,
+    "cells": 509,
+    "warnings_source": 4,
+    "ocr_pages": 0,
+    "blocks": 1188,
+    "translated": 299,
+    "held": 72,
+    "preserved": 817,
+    "scientific_diffs_not_flagged": 0,
+    "draft": true,
+    "warnings": 41,
+    "copy_warnings": 0,
+    "pdf": {
+      "mono": {
+        "pages": 14,
+        "sha": "e3b618bf701c06020b116943fe84318ea3f81d8269f19c6883bfc2ef1e3e3c92",
+        "methods": {
+          "replace": 284,
+          "source": 889,
+          "note": 15
+        },
+        "coverage": {
+          "expected": 373,
+          "visible": 284,
+          "notes": 15,
+          "low": [
+            1,
+            2,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            14
+          ],
+          "gaps": []
+        },
+        "audit_flags": {},
+        "protected_regions": 847
+      },
+      "dual": {
+        "pages": 14,
+        "sha": "e5476acbc5b7b5b3678fd319d9e33f081a332157236473c15b05a5d0390e8a4d",
+        "methods": {
+          "replace": 284,
+          "source": 889,
+          "note": 15
+        },
+        "coverage": {
+          "expected": 373,
+          "visible": 284,
+          "notes": 15,
+          "low": [
+            1,
+            2,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            14
+          ],
+          "gaps": []
+        },
+        "audit_flags": {},
+        "protected_regions": 847
+      }
+    }
+  }
+]

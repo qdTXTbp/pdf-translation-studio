@@ -1,0 +1,3 @@
+cb656f9281277f343c2f7206ed8fe940562cf56c4fe56e8105b1b1c6d1f95c9c  PDFTranslationStudio-2.1.0-rc.1-win-x64-portable.zip
+eecbdf4d0c3b61242c1ca4ba66b6b154e309ed6de97d9e3634ed25b8af87ae59  PDFTranslationStudio-2.1.0-rc.1-win-x64-setup.exe
+7afda84cb85f5a1aadb3e847f297d07175c13b3aa87623fa87fe9be5bf9e9fd9  update-2.1.0-rc.1.json

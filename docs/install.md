@@ -6,13 +6,14 @@
 
 | 文件 | 操作 |
 | --- | --- |
-| `PDFTranslationStudio-2.0.3-win-x64-setup.exe` | 按当前用户安装，默认目录为 `%LOCALAPPDATA%\Programs\PDFTranslationStudio`。可创建桌面和开始菜单快捷方式。 |
-| `PDFTranslationStudio-2.0.3-win-x64-portable.zip` | 完整解压，保留 `_internal`，双击目录内的 `PDFTranslationStudio.exe`。 |
-| `SHA256SUMS.txt` | 两种成品的校验值。请与同一次构建的清单核对。 |
+| `PDFTranslationStudio-2.1.0-rc.1-win-x64-setup.exe` | 按当前用户安装，默认目录为 `%LOCALAPPDATA%\Programs\PDFTranslationStudio`。可创建桌面和开始菜单快捷方式。 |
+| `PDFTranslationStudio-2.1.0-rc.1-win-x64-portable.zip` | 完整解压，保留 `_internal`，双击目录内的 `PDFTranslationStudio.exe`。 |
+| `update-2.1.0-rc.1.json` | 受信发布构建附带的 Ed25519 签名清单，供后续版本的升级入口校验。 |
+| `SHA256SUMS.txt` | 程序包和随附更新清单的校验值。请与同一次构建的清单核对。 |
 
 此构建没有 Authenticode 签名。核对下载来源和文件摘要，避免运行来源不明的程序。便携版与安装版默认使用同一账号的工作目录。第一次启动请先[选择引擎](engines.md)。
 
-在放有三份文件的目录运行以下 PowerShell 命令可核对文件摘要。
+首次从 2.0.3 升级前，退出旧程序，并复制一份完整工作区。详见[安装、回退和首次使用](v2.1.0.md)。以下 PowerShell 命令适用于已备齐清单所列文件的目录。
 
 ```powershell
 Get-Content -LiteralPath .\SHA256SUMS.txt | ForEach-Object {
@@ -43,6 +44,8 @@ uv venv --python 3.12.13 .venv-build
 uv pip install --python .venv-build\Scripts\python.exe -r requirements-lock.txt
 .\.venv-build\Scripts\python.exe -X utf8 desktop.py
 ```
+
+构建普通本地副本无需发布密钥。项目所有者可在已配置密钥的 Windows 用户环境使用 `-SignUpdate`，同时生成程序文件清单和更新清单签名。内置公钥、轮换和吊销记录见 [trust.py](../studio/trust.py)。签名程序拒绝使用不匹配的密钥。请勿把用户绑定的 DPAPI 私钥文件提交到源码或安装包。具体发布检查见[候选版记录](bench-210.md)。
 
 ## 从 v1 迁移
 

@@ -1,0 +1,194 @@
+[
+  {
+    "source": "ejm-34-95-2022",
+    "sha": "64e9a5aca65fe7b51b164738652de4cbd4bdc9b122726e68045fff0c7053ebce",
+    "version": "2.1.0-rc.1",
+    "engine": "hy-3-7",
+    "runtime": "llama-vulkan",
+    "parallel": 2,
+    "seconds": 299.563,
+    "first_checkpoint_s": 20.28,
+    "stage_start_s": {
+      "核对原件": 0.063,
+      "选择专业术语": 8.797,
+      "检查翻译引擎": 8.985,
+      "翻译": 20.157,
+      "写出单语 PDF": 244.032,
+      "回读检查": 244.172,
+      "写出双语 PDF": 265.032
+    },
+    "rss_mib": 10506.31,
+    "attempts_outside_python_loopback": 0,
+    "pages": 14,
+    "calls": 446,
+    "cells": 509,
+    "warnings_source": 4,
+    "ocr_pages": 0,
+    "blocks": 1188,
+    "translated": 289,
+    "held": 73,
+    "preserved": 817,
+    "scientific_diffs_not_flagged": 0,
+    "draft": true,
+    "warnings": 35,
+    "copy_warnings": 0,
+    "pdf": {
+      "mono": {
+        "pages": 14,
+        "sha": "3ad895d0a9623dde970c09d3e53d3aeb394e70802f123123e91d3cae60332629",
+        "methods": {
+          "source": 899,
+          "replace": 282,
+          "note": 7
+        },
+        "coverage": {
+          "expected": 373,
+          "visible": 282,
+          "notes": 7,
+          "low": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            14
+          ],
+          "gaps": []
+        },
+        "audit_flags": {},
+        "protected_regions": 839
+      },
+      "dual": {
+        "pages": 14,
+        "sha": "c41f19b01f4df7b5eff5834af17b9738b388a4bb5ccf9d0c55163cac3698317b",
+        "methods": {
+          "source": 899,
+          "replace": 282,
+          "note": 7
+        },
+        "coverage": {
+          "expected": 373,
+          "visible": 282,
+          "notes": 7,
+          "low": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            14
+          ],
+          "gaps": []
+        },
+        "audit_flags": {},
+        "protected_regions": 839
+      }
+    }
+  },
+  {
+    "source": "ejm-32-545-2020",
+    "sha": "f97e1522165bc886d24a1467be14f0415f768ab8572c4814118b7f30f232aea6",
+    "version": "2.1.0-rc.1",
+    "engine": "hy-3-7",
+    "runtime": "llama-vulkan",
+    "parallel": 2,
+    "seconds": 332.094,
+    "first_checkpoint_s": 18.45,
+    "stage_start_s": {
+      "核对原件": 0.047,
+      "选择专业术语": 8.578,
+      "检查翻译引擎": 8.688,
+      "翻译": 18.172,
+      "写出单语 PDF": 287.485,
+      "回读检查": 287.547,
+      "写出双语 PDF": 302.36
+    },
+    "rss_mib": 11739.95,
+    "attempts_outside_python_loopback": 0,
+    "pages": 11,
+    "calls": 394,
+    "cells": 104,
+    "warnings_source": 6,
+    "ocr_pages": 4,
+    "blocks": 747,
+    "translated": 263,
+    "held": 59,
+    "preserved": 417,
+    "scientific_diffs_not_flagged": 0,
+    "draft": true,
+    "warnings": 71,
+    "copy_warnings": 0,
+    "pdf": {
+      "mono": {
+        "pages": 11,
+        "sha": "badae0dd7acf2cd4a684f69f5a24e33add8e1cc5c442e4748e5a98d017852de7",
+        "methods": {
+          "source": 484,
+          "replace": 218,
+          "note": 45
+        },
+        "coverage": {
+          "expected": 337,
+          "visible": 214,
+          "notes": 45,
+          "low": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10
+          ],
+          "gaps": []
+        },
+        "audit_flags": {},
+        "protected_regions": 469
+      },
+      "dual": {
+        "pages": 11,
+        "sha": "e489625c6b8197c6c5bf34fb2a4bdd64c38ec8bd82ba5f896c33ccde48e89ea8",
+        "methods": {
+          "source": 484,
+          "replace": 218,
+          "note": 45
+        },
+        "coverage": {
+          "expected": 337,
+          "visible": 214,
+          "notes": 45,
+          "low": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10
+          ],
+          "gaps": []
+        },
+        "audit_flags": {},
+        "protected_regions": 469
+      }
+    }
+  }
+]

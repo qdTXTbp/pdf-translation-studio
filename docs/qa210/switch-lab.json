@@ -1,0 +1,52 @@
+[
+  {
+    "kind": "portable",
+    "profile_from": "2.0.3",
+    "migration": "simulated job + confirmed human edit",
+    "install": {
+      "version": "2.1.0-rc.2",
+      "kind": "portable",
+      "phase": "healthy",
+      "backup": true,
+      "restarted": true,
+      "probe": "2.1.0-rc.2"
+    },
+    "rollback": {
+      "version": "2.1.0-rc.1",
+      "kind": "rollback",
+      "phase": "healthy",
+      "backup": true,
+      "restarted": true,
+      "probe": "2.1.0-rc.1"
+    },
+    "original_and_export_files": 3,
+    "verified_profile_files": 8,
+    "verified_notes_and_memory": true,
+    "simulated_installer_marker": false
+  },
+  {
+    "kind": "setup",
+    "profile_from": "2.0.3",
+    "migration": "simulated job + confirmed human edit",
+    "install": {
+      "version": "2.1.0-rc.2",
+      "kind": "setup",
+      "phase": "healthy",
+      "backup": true,
+      "restarted": true,
+      "probe": "2.1.0-rc.2"
+    },
+    "rollback": {
+      "version": "2.1.0-rc.1",
+      "kind": "rollback",
+      "phase": "healthy",
+      "backup": true,
+      "restarted": true,
+      "probe": "2.1.0-rc.1"
+    },
+    "original_and_export_files": 3,
+    "verified_profile_files": 8,
+    "verified_notes_and_memory": true,
+    "simulated_installer_marker": true
+  }
+]

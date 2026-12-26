@@ -1,0 +1,137 @@
+[
+  {
+    "version": "2.1.0-rc.1",
+    "entry": "source",
+    "engine": "argos-en-zh",
+    "pages": 100,
+    "input_sha": "fc48ab1445bdeb23e0457422cad530de916528164374fab9fa19212f176457e9",
+    "original_unchanged": true,
+    "paused": {
+      "stages": {
+        "准备": 0.016,
+        "分析": 0.453,
+        "翻译": 0.844,
+        "已暂停": 1.656
+      },
+      "first_checkpoint_s": 1.344,
+      "seconds": 1.797,
+      "stop_s": 0.234,
+      "worker_rss_mib": 191.29,
+      "total": 501,
+      "saved": 10,
+      "calls": 6,
+      "state": "已暂停"
+    },
+    "resumed": {
+      "stages": {
+        "准备": 0.0,
+        "翻译": 0.438,
+        "导出": 12.516
+      },
+      "first_checkpoint_s": null,
+      "seconds": 17.906,
+      "stop_s": null,
+      "worker_rss_mib": 207.88,
+      "total": 501,
+      "saved": 501,
+      "calls": 117,
+      "state": "已完成"
+    },
+    "checkpoints_preserved": 10,
+    "reused": 396,
+    "outputs": {
+      "mono": {
+        "output_sha": "aad94f18438da23125cf641da96451de4e610a1a60dd0bffa92aa6b88e2b8363",
+        "pages": 100,
+        "all_mapped": true,
+        "tail_copy": true,
+        "audit_flags": 0,
+        "expected": 501,
+        "visible": 501,
+        "notes": 0,
+        "gaps": [],
+        "low": []
+      },
+      "dual": {
+        "output_sha": "35fb13c51d71a50cb4fa7a815425b699266bdde14886439a2f2666bfd5e6aab1",
+        "pages": 100,
+        "all_mapped": true,
+        "tail_copy": true,
+        "audit_flags": 0,
+        "expected": 501,
+        "visible": 501,
+        "notes": 0,
+        "gaps": [],
+        "low": []
+      }
+    }
+  },
+  {
+    "version": "2.1.0-rc.1",
+    "entry": "source",
+    "engine": "argos-en-zh",
+    "pages": 300,
+    "input_sha": "79d66f5aa0e14a751b828514726cc61198bc608a49c473e22ea8320f42fa8910",
+    "original_unchanged": true,
+    "paused": {
+      "stages": {
+        "准备": 0.0,
+        "分析": 0.391,
+        "翻译": 1.391,
+        "已暂停": 2.172
+      },
+      "first_checkpoint_s": 1.969,
+      "seconds": 2.235,
+      "stop_s": 0.156,
+      "worker_rss_mib": 193.57,
+      "total": 1501,
+      "saved": 9,
+      "calls": 5,
+      "state": "已暂停"
+    },
+    "resumed": {
+      "stages": {
+        "准备": 0.0,
+        "翻译": 0.438,
+        "导出": 30.516,
+        "已完成": 48.844
+      },
+      "first_checkpoint_s": null,
+      "seconds": 49.063,
+      "stop_s": null,
+      "worker_rss_mib": 231.05,
+      "total": 1501,
+      "saved": 1501,
+      "calls": 319,
+      "state": "已完成"
+    },
+    "checkpoints_preserved": 9,
+    "reused": 1196,
+    "outputs": {
+      "mono": {
+        "output_sha": "262c3ec373e8d7cf76f7187dc672638af94a01fc8b5739eb2af37ed874ff8c17",
+        "pages": 300,
+        "all_mapped": true,
+        "tail_copy": true,
+        "audit_flags": 0,
+        "expected": 1501,
+        "visible": 1501,
+        "notes": 0,
+        "gaps": [],
+        "low": []
+      },
+      "dual": {
+        "output_sha": "f18130a9f7042fa58459adab0f3362b991a42a3fbdd423144ca31bd63c781127",
+        "pages": 300,
+        "all_mapped": true,
+        "tail_copy": true,
+        "audit_flags": 0,
+        "expected": 1501,
+        "visible": 1501,
+        "notes": 0,
+        "gaps": [],
+        "low": []
+      }
+    }
+  }
+]
