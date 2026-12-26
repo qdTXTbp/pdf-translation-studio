@@ -70,3 +70,37 @@ def test_cjk_and_blank():
         result = analysis.analyze(p)
         assert result.route == "native" and "旋转" in result.labels
         assert analysis.uncovered(result.witnesses, [])
+
+
+def test_unprinted_layer_not_sent(tmp_path):
+    from studio import pipeline
+
+    path = tmp_path / "nothing.pdf"
+    with fitz.open() as d:
+        p = d.new_page()
+        p.insert_text((50, 50), "Only present in the hidden text layer.", render_mode=3)
+        d.save(path)
+    result = worker.inspect_files([str(path)])[0]
+    assert "无图隐藏文字" in result["risks"][0]["labels"]
+    rec = pipeline.configure(documents.parse(path), dict(engine="hy-18", source="en", target="zh"))
+    assert rec["pages"][0]["warnings"]
+    assert rec["blocks"][0]["preserve"] and rec["blocks"][0]["issues"]
+    assert rec["blocks"][0]["source_rows"][0]["origin"] == "hidden"
+
+
+def test_hidden_text_over_blank_not_used(tmp_path, monkeypatch):
+    path = tmp_path / "blank.pdf"
+    with fitz.open() as d:
+        p = d.new_page()
+        p.insert_image(p.rect, pixmap=p.get_pixmap())
+        p.insert_text((50, 50), "Hidden content with no printed evidence.", render_mode=3)
+        d.save(path)
+    monkeypatch.setattr(documents, "_ocr", lambda page: [])
+    rec = documents.parse(path)
+    assert rec["blocks"][0]["preserve"] and "墨迹" in rec["blocks"][0]["risk"]
+
+
+def test_repeated_boxes_do_not_overstate_source_coverage():
+    witnesses = [[0, 0, 100, 10], [0, 80, 250, 90]]
+    lines = [[0, 0, 20, 10]] * 10 + [[0, 77, 220, 95]]
+    assert analysis.uncovered(witnesses, [{"lines": lines}]) == [witnesses[0]]

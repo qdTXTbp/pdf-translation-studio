@@ -194,6 +194,15 @@ def prepare(page, lines, cells):
         text = re.sub(r"^(Table|Figure)(?=\d)", r"\1 ", text, flags=re.I)
         line["src"] = re.sub(r"^(Table \d+)(?=Continued)", r"\1 — ", text, flags=re.I)
     ink, scale = _ink(page)
+    for line in lines:
+        if not line.get("hidden"):
+            continue
+        x, y, u, v = (max(0, round(i * scale)) for i in line["rect"])
+        region = ink[y:v, x:u]
+        if not region.size or region.sum() < max(4, 0.003 * region.size):
+            line.update(unsafe=True, risk="隐藏文字位置没有相应墨迹，已保留")
+        else:
+            line["risk"] = line.get("risk") or "核对原有隐藏文字与印刷行"
     graphics = _graphics(ink, scale, lines, cells)
     _refine(lines, ink, scale)
     # Cluster one printed row before ordering its fragments left to right.

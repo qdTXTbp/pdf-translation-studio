@@ -43,6 +43,8 @@ def db(write=False):
 def initialize(recover=False):
     init_dirs()
     with db() as conn:
+        if conn.execute("PRAGMA user_version").fetchone()[0] > 2:
+            raise ValueError("此工作库由新版程序创建。请使用兼容版本，或在独立目录中恢复备份。")
         conn.execute("PRAGMA journal_mode=WAL")
         conn.executescript("""
         CREATE TABLE IF NOT EXISTS jobs(
@@ -144,6 +146,7 @@ def _safe(settings):
         "context",
         "quality",
         "engine_version",
+        "runtime_version",
         "glossary_hash",
         "estimated_cost",
         "source_language",

@@ -108,6 +108,18 @@ def inspect(path, original, metadata, blocks, origins, mapping, paired, stop):
                         np.count_nonzero(np.abs(a - after[1 : h - 1, dx : dx + w - 2]) > 60)
                         for dx in ([1, 0, 2] if paired else [1])
                     )
+                    if paired and diffs > max(5, 0.007 * a.size):
+                        # Raster image resampling at a fractional Form XObject offset can
+                        # soften edges. Require unsupported ink or lost ink in both directions.
+                        def unmatched(x, y, h=h, w=w):
+                            from numpy.lib.stride_tricks import sliding_window_view
+
+                            neighbourhood = sliding_window_view(y[:h, :w], (3, 3))
+                            return np.count_nonzero(
+                                (x[1 : h - 1, 1 : w - 1] < 110) & (neighbourhood.min(axis=(-1, -2)) > 175)
+                            )
+
+                        diffs = unmatched(before, after) + unmatched(after, before)
                     if diffs > max(5, 0.007 * a.size):
                         issues.append(
                             dict(block=key, reason="保护区渲染变化，请对照原图", rect=r, changed=int(diffs))

@@ -5,13 +5,14 @@ import unicodedata
 from collections import Counter
 
 ENTITY = re.compile(
-    r"(?<![A-Za-z])([A-Z](?:[0-9]{1,3})?|[a-zα-ω])\s*(?:=|:|：|为|是|测得|的值为|was|is|at|has|gave|yielded|measured|showed)\s*([±+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[Ee][-+]?\d+)?)"
+    r"(?<![A-Za-z])([A-Z](?:[0-9]{1,3})?|[a-zα-ω])\s*(?:的?(?:厚度|压力|温度|长度|浓度|含量|质量|数值|值|宽度|峰位|直径|高度)|(?:thickness|pressure|temperature|length|mass|width)\s+)?(?:=|:|：|为|是|测得|was|is|at|has|gave|yielded|measured|showed)\s*([±+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[Ee][-+]?\d+)?)"
 )
 CRYSTAL = re.compile(
-    r"(?<![a-zA-Z])(?:[PIFCRAB](?:[-]?\d+[a-z]?/?[a-z]*|[abcmnd]+){1,4})(?![a-zA-Z])|(?:\(|\[)\s*(?:[-]?[0-9hkluvw]\s*){3,4}[\])]|\[[0-9 ,;\-–]+\]|2θ|Å|[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻₀-₉]+|[<>≤≥≠]"
+    r"(?<![a-zA-Z])(?:[PIFCRAB](?:[-]?\d+[a-z]?/?[a-z]*|[abcmnd]{2,3}))(?![a-zA-Z])|(?:\(|\[)\s*(?:[-]?[0-9hkluvw]\s*){3,4}[\])]|\[[0-9 ,;\-–]+\]|2θ|Å|[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻₀-₉]+|[<>≤≥≠]"
 )
 NEG = re.compile(
-    r"\b(?:not|never|without|neither|no(?!\.\s*\d)|cannot|absent|lacks?)\b|没有|并非|未|不|无|缺乏", re.I
+    r"\b(?:not|never|without|neither|no(?!\.\s*\d)|cannot|absent|lacks?)\b|没有|并非|未(?!来|知)|不(?!同|仅|断|均)|无(?!机|色|定形)|缺乏",
+    re.I,
 )
 DIRECTIONS = [
     r"\b(?:increase[ds]?|increasing|rose|rises?|higher|larger|greater|exceeds?|above)\b|增加|增大|上升|提高|高于|大于|超过|升高",

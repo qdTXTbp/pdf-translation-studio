@@ -11,7 +11,7 @@ from .layout import render
 from .local_guard import repair
 from .paths import fingerprint, taskdir
 from .quality import CJK, changes, diagnose, norm, review_result
-from .resources import CATALOG
+from .resources import CATALOG, external_models
 from .vocabulary import Matcher, detect_genre, libraries
 
 
@@ -136,7 +136,16 @@ def configure(record, settings):
     record["glossaries"] = {k: dict(name=libs[k]["name"], hash=fingerprint(libs[k]["terms"])) for k in used}
     settings["glossary_hash"] = fingerprint(record["glossaries"])
     eid = settings["engine"]
-    settings["engine_version"] = CATALOG[eid].sha if eid in CATALOG else settings.get("model", eid)
+    settings["engine_version"] = (
+        CATALOG[eid].sha
+        if eid in CATALOG
+        else external_models().get(eid, {}).get("sha", eid)
+        if eid.startswith("external-")
+        else settings.get("model", eid)
+    )
+    runtime = settings.get("runtime")
+    if runtime in CATALOG:
+        settings["runtime_version"] = CATALOG[runtime].sha
     return record
 
 
@@ -148,6 +157,7 @@ def _cache_key(b, settings):
                 "engine",
                 "engine_version",
                 "runtime",
+                "runtime_version",
                 "endpoint",
                 "model",
                 "source",

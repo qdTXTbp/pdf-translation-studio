@@ -2,7 +2,7 @@
 
 import hashlib
 import unicodedata
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
@@ -29,9 +29,7 @@ class PageAnalysis:
     fonts_without_map: list
 
     def public(self):
-        row = asdict(self)
-        row.pop("witnesses")
-        return row
+        return {k: v for k, v in vars(self).items() if k != "witnesses"}
 
 
 def analyze(page):
@@ -44,7 +42,8 @@ def analyze(page):
     suspect = sum(unicodedata.category(c) in ("Co", "Cc", "Cs") and c not in "\r\n\t" for c in text)
     images = [fitz.Rect(i["bbox"]) for i in page.get_image_info() if i.get("bbox")]
     total = max(1, page.cropbox.get_area())
-    hidden = bool(images and lines and invisible_text(page))
+    invisible = any(s.get("alpha", 255) == 0 for row in lines for s in row["spans"])
+    hidden = bool(lines and (images or invisible) and invisible_text(page))
     witnesses = [
         list(line["bbox"]) for line in lines if sum(len(s["text"].strip()) for s in line["spans"]) >= 4
     ]
@@ -61,7 +60,9 @@ def analyze(page):
     if unknown or suspect:
         labels.append("异常编码")
     if hidden:
-        labels.append("隐藏 OCR")
+        labels.append("隐藏 OCR" if images else "无图隐藏文字")
+    elif invisible:
+        labels.append("局部隐藏文字")
     if text.strip():
         if not hidden and not unknown and not suspect:
             labels.append("原生文字")
@@ -91,7 +92,7 @@ def analyze(page):
     return PageAnalysis(
         labels,
         route,
-        "需复核" if route != "native" or any("竖排" in t for t in labels) else "原生证据",
+        "需复核" if route != "native" or invisible or any("竖排" in t for t in labels) else "原生证据",
         len(text.strip()),
         unknown,
         suspect,
@@ -104,13 +105,36 @@ def analyze(page):
 
 
 def uncovered(witnesses, blocks):
-    rects = [fitz.Rect(r) for b in blocks for r in b["lines"]]
+    # Index into horizontal bands so dense tables need not scan every line per word.
+    # Keep pathological oversized boxes in a separate bucket.
+    bands = {}
+    large = []
+    rects = [r for b in blocks for r in b["lines"]]
+    for r in rects:
+        first, last = int(r[1] // 32), int(r[3] // 32)
+        if last - first > 64:
+            large.append(r)
+            continue
+        for i in range(first, last + 1):
+            bands.setdefault(i, []).append(r)
     missing = []
     for w in witnesses:
-        box = fitz.Rect(w)
-        if box.is_empty:
+        x, y, u, v = w
+        if x >= u or y >= v:
             continue
-        if sum((r & box).get_area() for r in rects) < 0.45 * box.get_area():
+        first, last = int(y // 32), int(v // 32)
+        required = 0.45 * (u - x) * (v - y)
+
+        def covers(r, x=x, y=y, u=u, v=v, required=required):
+            return (max(0, min(r[2], u) - max(r[0], x)) * max(0, min(r[3], v) - max(r[1], y))) >= required
+
+        if last - first > 64:
+            matched = any(map(covers, rects))
+        else:
+            matched = any(map(covers, large)) or any(
+                any(map(covers, bands.get(i, ()))) for i in range(first, last + 1)
+            )
+        if not matched:
             missing.append(w)
     return missing
 

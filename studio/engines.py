@@ -101,9 +101,6 @@ def model_list(url, auth=None):
 
 def _chunks(t, limit):
     while len(t) > limit:
-        k = max(t.rfind(c, limit // 2, limit) for c in "\n.!?。！？；;")
-        if k < 0:
-            k = t.rfind(" ", limit // 2, limit)
         protected = [m.span() for m in PROTECTED.finditer(t) if m.start() < limit]
         boundaries = [
             m.end()

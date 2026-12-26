@@ -25,6 +25,15 @@ def test_evidence(src, txt):
     assert b["pending"] == txt and b["text"] == src and b["reason"]
 
 
+def test_raman_and_entity_specific_thickness():
+    from studio.quality import changes
+
+    assert not changes("The Raman spectra of the two crystals were compared.", "比较了两种晶体的拉曼光谱。")
+    source = "Sample A was 0.25 mm thick and sample B was 25 mm thick."
+    assert not changes(source, "样品 A 的厚度为 0.25 mm，样品 B 的厚度为 25 mm。")
+    assert "实体与数值" in changes(source, "样品 B 的厚度为 0.25 mm，样品 A 的厚度为 25 mm。")
+
+
 def test_wrong_latin_language():
     src = "这是在实验室中通过测量得到的样本。"
     b = review_result(dict(src=src, text=""), "The sample was measured in the laboratory with a scale.", "fr")

@@ -58,6 +58,7 @@ def check(base, genre, variant):
     notes = 0
     unexpected = []
     counts = {}
+    expected_low = []
     for mode, dual in MODES:
         long_text = "正文跨页，继续核查。" * 290 + "末页终点" if mode == "reading" else "终页"
         accept(tail, long_text)
@@ -66,6 +67,15 @@ def check(base, genre, variant):
         for w in m["warnings"]:
             if "批注" in w["reason"]:
                 notes += 1
+            elif (
+                (mode, dual) == ("reading", "fixed")
+                and w["reason"] == "部分正文未显示译文"
+                and w.get("output") == "dual"
+                and w["page"] == tail["page"]
+                and m["outputs"]["dual"]["locations"][tail["id"]][0]["method"] == "note"
+            ):
+                # This fixture intentionally overflows the final block into a fixed-page annotation.
+                expected_low.append(w)
             else:
                 unexpected.append([mode, dual, w])
         for key in ("mono", "dual"):
@@ -105,6 +115,7 @@ def check(base, genre, variant):
         blocks=len(positions),
         outputs=assertions,
         expected_notes=notes,
+        expected_low=expected_low,
         warnings=unexpected,
         counts=counts,
         elapsed=round(time.monotonic() - beg, 2),

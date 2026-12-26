@@ -236,6 +236,8 @@ def _text_lines(page, cells):
                         size=round(main["size"], 2),
                         color=main["color"],
                         hidden=all(s.get("alpha", 255) == 0 for _, s in chars),
+                        mixed_hidden=any(s.get("alpha", 255) == 0 for _, s in chars)
+                        and any(s.get("alpha", 255) > 0 for _, s in chars),
                         bold=bool(main["flags"] & 16),
                         group=group.get("number", -1),
                         rot=abs(line["dir"][1]) > 0.1 or line["dir"][0] < 0,
@@ -255,7 +257,10 @@ def extract(page, ocr_mode="auto", *, cache=None, refresh=False):
     scanned = any(area(r) > 0.64 * w * h for r in image_rects)
     cells = _grid(page)
     lines = _text_lines(page, cells)
-    layered = evidence.hidden or scans.hidden_layer(lines, image_rects)
+    layered = bool(image_rects) and (evidence.hidden or scans.hidden_layer(lines, image_rects))
+    unprinted = [v for v in lines if (v.get("hidden") and not layered) or v.get("mixed_hidden")]
+    for line in unprinted:
+        line.update(unsafe=True, risk="隐藏文字缺少可核对的印刷证据，已保留")
     scanned = scanned or layered
     data = "".join(x["src"] for x in lines)
     unreadable = bool(evidence.unknown or evidence.suspect)
@@ -267,15 +272,13 @@ def extract(page, ocr_mode="auto", *, cache=None, refresh=False):
         and (bool(image_rects) or unreadable or bool(page.get_drawings()))
     )
     warns = []
+    if unprinted:
+        warns.append("含未核验的隐藏文字，未直接作为可译正文")
     partial = False
     # Text on an illustration is not automatically prose. A scanned inset needs
     # multiple lines of evidence and must not duplicate the selectable layer.
-    if not ocr and ocr_mode == "auto" and lines and any(area(r) > 0.15 * w * h for r in image_rects):
-        eligible = [
-            r
-            for r in image_rects
-            if area(r) > 0.15 * w * h and sum(coverage(v["rect"], r) > 0.7 for v in lines) < 3
-        ]
+    if not ocr and ocr_mode == "auto" and lines and evidence.route == "region":
+        eligible = evidence.regions
         if eligible:
             try:
                 for region in eligible:
@@ -390,6 +393,8 @@ def extract(page, ocr_mode="auto", *, cache=None, refresh=False):
             if backdrop:
                 same = True
                 close = scans.continues(prev, line)
+            if bool(prev.get("unsafe")) != bool(line.get("unsafe")):
+                close = False
             if (
                 same
                 and close
@@ -452,7 +457,7 @@ def extract(page, ocr_mode="auto", *, cache=None, refresh=False):
                     text=v["src"],
                     rect=v["rect"],
                     confidence=v.get("confidence"),
-                    origin="ocr" if v.get("ocr") else "pdf",
+                    origin="hidden" if v.get("hidden") else "ocr" if v.get("ocr") else "pdf",
                 )
                 for v in rows
             ],
