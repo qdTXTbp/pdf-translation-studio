@@ -65,7 +65,7 @@ def measure(pages, blocks, mapping, errors, target):
             continue
         page = rows[p]
         unreadable = not page and any("OCR" in w for w in meta.get("warnings", []))
-        if not page and not unreadable:
+        if not page and not unreadable and not meta.get("unmapped"):
             continue
         visible = sum(not v[1] for v in page)
         body = [v for v in page if v[2]]
@@ -73,7 +73,7 @@ def measure(pages, blocks, mapping, errors, target):
         seen = sum(v[3] for v in body if not v[1])
         # Skipping editorial review may permit an export. It cannot turn a
         # completely untranslated page into a successful one.
-        if unreadable or body and not seen or not visible:
+        if meta.get("unmapped") or unreadable or body and not seen or not visible:
             report["gaps"].append(p + 1)
         elif count and seen < 0.8 * count:
             report["low"].append(p + 1)

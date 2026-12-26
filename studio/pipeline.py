@@ -215,7 +215,14 @@ class JobRun:
         if value["revision"]:
             return store.record(self.key)
         self.phase("分析", "提取文字、表格和图片")
-        record = parse(path, self.settings.get("ocr", "auto"), self.emit, self.stop)
+        record = parse(
+            path,
+            self.settings.get("ocr", "auto"),
+            self.emit,
+            self.stop,
+            cache=(taskdir(self.key) / "ocr", value["sha"]),
+            spec=self.settings.get("pages", ""),
+        )
         self.emit(0, 1, "选择专业术语")
         configure(record, self.settings)
         store.seed(self.key, record, self.settings, self.attempt)

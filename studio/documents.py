@@ -6,6 +6,7 @@ import re
 
 import pymupdf as fitz
 
+from .analysis import FLAGS, analyze, recognize, uncovered
 from .paths import fingerprint
 from .quality import keep
 
@@ -47,7 +48,7 @@ def joined(parts):
     return text
 
 
-def _ocr(page):
+def _ocr(page, clip=None):
     import numpy as np
 
     global _rapid
@@ -56,13 +57,21 @@ def _ocr(page):
 
         _rapid = RapidOCR(intra_op_num_threads=4, inter_op_num_threads=1)
     sc = min(2.6, 2500 / max(page.rect.width, page.rect.height))
-    px = page.get_pixmap(matrix=fitz.Matrix(sc, sc), colorspace=fitz.csRGB, alpha=False, annots=False)
+    px = page.get_pixmap(
+        matrix=fitz.Matrix(sc, sc),
+        clip=fitz.Rect(clip) * page.rotation_matrix if clip is not None else None,
+        colorspace=fitz.csRGB,
+        alpha=False,
+        annots=False,
+    )
     data = np.frombuffer(px.samples, dtype=np.uint8).reshape(px.height, px.width, 3)[:, :, ::-1].copy()
     rows, _ = _rapid(data)
     lines = []
     for poly, txt, score in rows or []:
         xx, yy = zip(*poly)
-        rect = fitz.Rect(min(xx) / sc, min(yy) / sc, max(xx) / sc, max(yy) / sc)
+        rect = fitz.Rect(
+            (min(xx) + px.x) / sc, (min(yy) + px.y) / sc, (max(xx) + px.x) / sc, (max(yy) + px.y) / sc
+        )
         rect = rect * page.derotation_matrix
         if not txt.strip():
             continue
@@ -73,6 +82,7 @@ def _ocr(page):
                 size=round(rect.height * 0.74, 1),
                 risk="OCR 置信度低" if float(score) < 0.86 else "",
                 ocr=True,
+                confidence=round(float(score), 4),
             )
         )
     return lines
@@ -208,7 +218,7 @@ def _split_glyphs(line, cells):
 
 def _text_lines(page, cells):
     result = []
-    raw = page.get_text("rawdict", flags=fitz.TEXTFLAGS_RAWDICT & ~fitz.TEXT_PRESERVE_IMAGES)
+    raw = page.get_text("rawdict", flags=FLAGS)
     for group in raw.get("blocks", []):
         if group.get("type") != 0:
             continue
@@ -235,24 +245,25 @@ def _text_lines(page, cells):
     return result
 
 
-def extract(page, ocr_mode="auto"):
+def extract(page, ocr_mode="auto", *, cache=None, refresh=False):
     """Return normalized blocks in unrotated PDF coordinates and page metadata."""
     from . import scans
 
+    evidence = analyze(page)
     w, h = page.cropbox.width, page.cropbox.height
     image_rects = [list(x["bbox"]) for x in page.get_image_info() if x.get("bbox")]
     scanned = any(area(r) > 0.64 * w * h for r in image_rects)
     cells = _grid(page)
     lines = _text_lines(page, cells)
-    layered = scans.hidden_layer(lines, image_rects)
+    layered = evidence.hidden or scans.hidden_layer(lines, image_rects)
     scanned = scanned or layered
     data = "".join(x["src"] for x in lines)
-    unreadable = data.count("\ufffd") > max(1, len(data) * 0.12)
+    unreadable = bool(evidence.unknown or evidence.suspect)
     need = not data or unreadable or scanned and len(data) < 25
     ocr = (
         ocr_mode == "always"
         or ocr_mode != "off"
-        and (need or layered)
+        and evidence.route == "page"
         and (bool(image_rects) or unreadable or bool(page.get_drawings()))
     )
     warns = []
@@ -267,8 +278,8 @@ def extract(page, ocr_mode="auto"):
         ]
         if eligible:
             try:
-                detected = _ocr(page)
                 for region in eligible:
+                    detected = recognize(page, _ocr, ocr_mode, cache, region, refresh)
                     extra = [
                         v
                         for v in detected
@@ -285,7 +296,7 @@ def extract(page, ocr_mode="auto"):
                 warns.append("混合图文识别未完成：" + type(exc).__name__)
     if ocr:
         try:
-            detected = _ocr(page)
+            detected = recognize(page, _ocr, ocr_mode, cache, refresh=refresh)
             if detected:
                 lines = scans.combine_layers(lines, detected) if layered and not unreadable else detected
             else:
@@ -294,6 +305,16 @@ def extract(page, ocr_mode="auto"):
             warns.append("OCR 不可用：" + type(e).__name__)
     elif need and (image_rects or unreadable):
         warns.append("本页可能需要 OCR")
+    if unreadable:
+        if lines and not all(v.get("ocr") for v in lines):
+            warns.append("异常编码未能安全还原，请重新 OCR 或手改原文")
+            for line in lines:
+                if not line.get("ocr"):
+                    line["unsafe"] = True
+                    line["risk"] = "字符映射异常，已保留"
+        else:
+            for line in lines:
+                line["risk"] = line.get("risk") or "异常编码改用 OCR，需核对"
     from . import tables
 
     drawings = []
@@ -410,7 +431,7 @@ def extract(page, ocr_mode="auto"):
         )
         if scans.CAPTION.match(src):
             kind = "caption"
-        preserve = keep(src) or kind == "figure" or bool(a.get("rot"))
+        preserve = any(v.get("unsafe") for v in rows) or keep(src) or kind == "figure" or bool(a.get("rot"))
         risk = next((x["risk"] for x in rows if x.get("risk")), "")
         if a.get("rot") and not keep(src):
             risk = "旋转或竖排文字保留原样"
@@ -426,6 +447,15 @@ def extract(page, ocr_mode="auto"):
             preserve=preserve,
             rect=rect,
             lines=[v["rect"] for v in rows],
+            source_rows=[
+                dict(
+                    text=v["src"],
+                    rect=v["rect"],
+                    confidence=v.get("confidence"),
+                    origin="ocr" if v.get("ocr") else "pdf",
+                )
+                for v in rows
+            ],
             size=a["size"],
             kind=kind,
             ocr=bool(a.get("ocr")),
@@ -443,7 +473,12 @@ def extract(page, ocr_mode="auto"):
     blocks = _arrange(blocks, w, h)
     for j, b in enumerate(blocks):
         b["id"] = f"p{page.number + 1:05}-b{j + 1:05}-" + fingerprint([b["rect"], b["src"]])[:10]
+    gaps = uncovered(evidence.witnesses, blocks)
+    if gaps:
+        warns.append(f"有 {len(gaps)} 处原文字行未匹配，需对照原页")
     meta = dict(
+        analysis=evidence.public(),
+        unmapped=gaps,
         w=w,
         h=h,
         rot=page.rotation,
@@ -458,21 +493,29 @@ def extract(page, ocr_mode="auto"):
     return blocks, meta
 
 
-def parse(path, ocr_mode="auto", emit=lambda *args: None, stop=lambda: False):
+def parse(path, ocr_mode="auto", emit=lambda *args: None, stop=lambda: False, *, cache=None, spec=""):
     blocks, pages = [], []
     with fitz.open(path) as doc:
         if doc.needs_pass:
             raise ValueError("PDF 已加密，请先用可读取的副本导入。")
         if not doc.page_count:
             raise ValueError("没有可用的 PDF 页面")
+        from .pipeline import page_range
+
+        selected = page_range(spec, len(doc))
         for page in doc:
             if stop():
                 raise InterruptedError()
             emit(page.number, len(doc), "读取文字与表格")
-            b, meta = extract(page, ocr_mode)
+            b, meta = extract(page, ocr_mode if page.number in selected else "off", cache=cache)
             blocks.extend(b)
             pages.append(meta)
         toc = doc.get_toc()
+        title = doc.metadata.get("title") or ""
+        match = re.search(
+            r"10\.\d{4,9}/[-._;()/:A-Za-z0-9]+", " ".join(b["src"] for b in blocks if b["page"] == 0), re.I
+        )
+        doi = match.group().rstrip(".,;") if match else ""
     previous = set()
     for n in range(len(pages)):
         headers = {}
@@ -487,4 +530,4 @@ def parse(path, ocr_mode="auto", emit=lambda *args: None, stop=lambda: False):
                 for v in row:
                     v["repeat_header"] = True
         previous = current
-    return {"pages": pages, "blocks": blocks, "toc": toc}
+    return {"title": title, "doi": doi, "pages": pages, "blocks": blocks, "toc": toc}

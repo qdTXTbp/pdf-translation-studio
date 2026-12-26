@@ -21,7 +21,7 @@ def request_path(ticket, suffix):
 def inspect_files(paths, target="zh", emit=lambda *a: None, stop=lambda: False):
     import pymupdf as fitz
 
-    from .scans import invisible_text
+    from .analysis import analyze
     from .vocabulary import Matcher, detect_genre, libraries
 
     matcher = Matcher(libraries(), target)
@@ -36,6 +36,8 @@ def inspect_files(paths, target="zh", emit=lambda *a: None, stop=lambda: False):
                 if not pdf.is_pdf or not len(pdf):
                     raise ValueError("没有可读取的 PDF 页面。")
                 scan = 0
+                risks = []
+                chars = 0
                 sample = []
                 points = set(range(min(3, len(pdf)))) | {round(j * (len(pdf) - 1) / 18) for j in range(19)}
                 for i, page in enumerate(pdf):
@@ -43,12 +45,10 @@ def inspect_files(paths, target="zh", emit=lambda *a: None, stop=lambda: False):
                         raise InterruptedError()
                     emit(i, len(pdf), f"文档 {idx + 1}/{len(paths)} · 检查扫描页")
                     raw = page.get_text("text")
-                    if (
-                        len(raw.strip()) < 22
-                        and (page.get_images() or page.get_drawings())
-                        or (page.get_images() and invisible_text(page))
-                    ):
-                        scan += 1
+                    evidence = analyze(page)
+                    risks.append(evidence.public())
+                    chars += evidence.chars
+                    scan += int(evidence.route != "native")
                     if i in points:
                         sample.append(raw[:2000])
                 content = "\n".join(sample)
@@ -68,6 +68,9 @@ def inspect_files(paths, target="zh", emit=lambda *a: None, stop=lambda: False):
                         path=p,
                         pages=len(pdf),
                         scans=scan,
+                        risks=risks,
+                        chars=chars,
+                        title=pdf.metadata.get("title") or Path(p).stem,
                         genre=detect_genre(content),
                         language=language,
                         recommend=matcher.recommend(content),
