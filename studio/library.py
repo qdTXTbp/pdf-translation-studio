@@ -94,12 +94,16 @@ def add(rows):
             if key:
                 store._active(c, key)
             old = c.execute(
-                "SELECT tgt FROM memory WHERE job IS ? AND pair=? AND domain=? AND context=? AND src=? AND retired=0",
+                "SELECT tgt,origin FROM memory WHERE job IS ? AND pair=? AND domain=? AND context=? AND src=? AND retired=0",
                 (key, langs, domain, ctx, src),
             ).fetchall()
-            if any(r[0] == tgt for r in old):
+            # Keep the earlier machine candidate recoverable when a human approves the same text.
+            if any(
+                r[0] == tgt and (r[1].startswith("人工确认") or not origin.startswith("人工确认"))
+                for r in old
+            ):
                 continue
-            conflicts += int(bool(old))
+            conflicts += int(any(r[0] != tgt for r in old))
             c.execute(
                 "INSERT INTO memory(job,pair,domain,context,src,tgt,signature,origin,batch,stamp) VALUES(?,?,?,?,?,?,?,?,?,?)",
                 (key, langs, domain, ctx, src, tgt, signature(src), origin, batch, time.time()),
@@ -147,6 +151,49 @@ def entries(key, shared=False):
       AND (job IS NULL OR job NOT IN (SELECT job FROM trash)) ORDER BY id DESC"""
     with store.db() as c:
         return [dict(r) for r in c.execute(query, (key, shared))]
+
+
+def strict_match(key, settings, b):
+    """Use indexed exact lookups. Never turn a memory hit into a new human approval."""
+    from .quality import review_result
+
+    scope = settings.get("tm_scope", "off")
+    if (
+        scope not in ("global", "document")
+        or settings.get("source", "auto") == "auto"
+        or not b["src"].strip()
+        or any(b.get(k) for k in ("confirmed", "preserve", "pending", "conflicts", "risk", "text"))
+    ):
+        return None
+    ctx = context(b)
+    with store.db() as c:
+        hits = c.execute(
+            """SELECT id,tgt,signature,origin,context FROM memory WHERE retired=0
+            AND pair=? AND domain=? AND src=? AND (context=? OR (context='' AND ?))
+            AND (job IS ? OR ?) AND (job IS NULL OR job NOT IN (SELECT job FROM trash))
+            ORDER BY id DESC""",
+            (
+                pair(settings),
+                settings.get("genre", ""),
+                b["src"],
+                ctx,
+                not b.get("cell"),
+                key,
+                scope == "global",
+            ),
+        ).fetchall()
+    if len({item["tgt"] for item in hits}) != 1:
+        return None
+    match = next((r for r in hits if r["context"] == ctx and r["origin"].startswith("人工确认")), None)
+    if not match or match["signature"] != signature(b["src"]):
+        return None
+    trial = review_result(dict(b), match["tgt"], settings["target"], auto_fix=False)
+    if trial.get("pending") or trial["issues"]:
+        return None
+    trial.pop("error", None)
+    trial.pop("cache", None)
+    trial.update(initial=match["tgt"], memory=dict(id=match["id"], origin=match["origin"]))
+    return trial
 
 
 def candidates(key, settings, b, shared=False):

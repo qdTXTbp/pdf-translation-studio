@@ -116,3 +116,109 @@ def test_three_columns_and_manual_direction_preserve_translation(tmp_path, monke
     assert store.record(key)["blocks"] == before[:1] + before[7:] + before[4:7] + before[1:4]
     store.undo(key)
     assert store.record(key)["blocks"] == before
+
+
+def test_memory_priority_is_opt_in_strict_and_reversible(tmp_path, monkeypatch):
+    from .samples import short
+
+    first, blocks, _ = ready(tmp_path, monkeypatch)
+    library.collect(first)
+    prefs = dict(store.job(first)["settings"], tm_scope="global")
+    second = store.create(short(tmp_path / "copy.pdf"), prefs)
+    monkeypatch.setattr(pipeline, "Engine", lambda *x: pytest.fail("unexpected model call"))
+    run(second)
+    assert store.job(second)["calls"] == 0
+    block = store.record(second)["blocks"][0]
+    assert block["text"] == blocks[1]["text"] and block["memory"]["origin"].startswith("人工确认")
+    assert not block.get("confirmed")
+    empty = dict(block, text="")
+    assert library.strict_match(second, prefs, empty)
+    for change in ({"tm_scope": "document"}, {"tm_scope": "off"}, {"source": "auto"}, {"genre": "其他"}):
+        assert not library.strict_match(second, {**prefs, **change}, empty)
+    for change in (
+        {"cell": [1, 1, 3]},
+        {"terms": [["Design", "测试"]]},
+        {"risk": "OCR"},
+        {"confirmed": True},
+    ):
+        assert not library.strict_match(second, prefs, {**empty, **change})
+    library.add([(None, library.pair(prefs), prefs["genre"], "", empty["src"], "存在冲突", "TMX 候选")])
+    assert not library.strict_match(second, prefs, empty)
+    library.retire(None)
+    assert library.strict_match(second, prefs, empty)
+    library.retire(first)
+    assert not library.strict_match(second, prefs, empty)
+    assert store.record(second)["blocks"][0] == block
+
+
+def test_machine_candidate_is_not_verification(tmp_path, monkeypatch):
+    key, blocks, _ = ready(tmp_path, monkeypatch)
+    prefs = dict(store.job(key)["settings"], tm_scope="document")
+    b = dict(blocks[0], text="")
+    for target in ("设计原则 999", "设计原则"):
+        library.add(
+            [(key, library.pair(prefs), prefs["genre"], library.context(b), b["src"], target, "机器候选")]
+        )
+        assert not library.strict_match(key, prefs, b)
+        library.retire(key)
+    library.add(
+        [
+            (
+                key,
+                library.pair(prefs),
+                prefs["genre"],
+                library.context(b),
+                b["src"],
+                "设计原则 999",
+                "人工确认 · r2",
+            )
+        ]
+    )
+    assert not library.strict_match(key, prefs, b)
+    library.retire(key)
+    library.collect(key, include_machine=True)
+    store.edit(key, blocks[0]["id"], "确认译文", "设计原则")
+    # The second paragraph has a different, confirmed target for this same source.
+    assert library.collect(key) == (1, 1)
+    assert not library.strict_match(key, prefs, b)
+
+
+def test_review_resumes_only_unfinished_risks(tmp_path, monkeypatch):
+    from .samples import short
+
+    log = []
+
+    class Review(Fake):
+        def __init__(self, settings, *args):
+            super().__init__(settings, *args)
+            self.name = settings["engine"]
+
+        def translate(self, src, *args, **kwargs):
+            self.calls += 1
+            log.append(self.name)
+            return "设计原则 1" if self.name == "hy-18" else "新版设计原则 1"
+
+    monkeypatch.setattr(pipeline, "Engine", Review)
+    key = store.create(
+        short(tmp_path / "review.pdf", "Design principle 1"),
+        dict(
+            engine="hy-18",
+            review_engine="hy-3-7",
+            target="zh",
+            genre="普通文档",
+            source="en",
+            mode="smart",
+            dual="repeat",
+        ),
+    )
+    op = pipeline.JobRun(key, store.start(key, "准备"), stop=lambda: "hy-3-7" in log)
+    with pytest.raises(InterruptedError):
+        op.run()
+    store.set_state(key, "已暂停")
+    run(key)
+    assert log == ["hy-18", "hy-3-7", "hy-3-7"]
+    assert all(
+        b.get("second_opinion") and b["text"] == "设计原则 1"
+        for b in store.record(key)["blocks"]
+        if not b.get("preserve")
+    )

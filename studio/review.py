@@ -690,6 +690,8 @@ class Review(QWidget):
             ]
             self.difference.setText("\n".join(fields)[:450] or b.get("reason", "确认后才写入"))
         tips = []
+        if memory := b.get("memory"):
+            tips.append(f"初译来自人工记忆 #{memory['id']} · {memory['origin']} · 本段需独立确认")
         if opinion := b.get("second_opinion"):
             tips.append("本地复核 · " + opinion["reason"] + "\n" + opinion["text"])
         if b and self.value["settings"].get("tm_scope", "off") != "off":

@@ -322,6 +322,24 @@ class JobRun:
             for b in blocks
             if not b.get("preserve") and not b.get("confirmed") and (not b["text"] or b.get("error"))
         ]
+        rev = None
+        if work and self.settings.get("tm_scope") in ("document", "global"):
+            from .library import strict_match
+
+            pending = []
+            for b in work:
+                if self.stop():
+                    raise InterruptedError()
+                if hit := strict_match(self.key, self.settings, b):
+                    if rev is None:
+                        rev = store.next_pass(self.key, self.attempt)
+                    b.update(hit)
+                    b.pop("error", None)
+                    b.pop("cache", None)
+                    store.checkpoint(self.key, b, rev, self.attempt, 0, 0)
+                else:
+                    pending.append(b)
+            work = pending
         if work:
             self.phase("翻译", "检查翻译引擎")
             with Engine(
@@ -330,7 +348,8 @@ class JobRun:
                 if getattr(getattr(engine, "server", None), "label", None):
                     store.backend_label(self.key, self.attempt, engine.server.label)
                     self.settings["active_device"] = engine.server.device
-                rev = store.next_pass(self.key, self.attempt)
+                if rev is None:
+                    rev = store.next_pass(self.key, self.attempt)
                 cache = {}
                 for b in blocks:
                     if (
@@ -395,7 +414,7 @@ class JobRun:
                         0 if getattr(engine, "reserved", False) else engine.calls - calls,
                         engine.tokens - tokens,
                     )
-            self.second_pass(work, rev)
+        self.second_pass(blocks, rev)
         self.export(
             skip_review=self.settings.get("skip_review", False),
             use_candidates=self.settings.get("use_candidates", False),
@@ -408,6 +427,10 @@ class JobRun:
             for b in work
             if not b.get("confirmed")
             and not b.get("error")
+            and not b.get("preserve")
+            and not b.get("memory")
+            and b.get("text")
+            and (b.get("second_opinion") or {}).get("model") != key
             and (b.get("pending") or b.get("issues") or b["kind"] == "title" or re.search(r"\d", b["src"]))
         ]
         if not risks or key not in ("hy-7", "hy-3-7") or key == self.settings["engine"]:
@@ -416,15 +439,18 @@ class JobRun:
         with Engine(
             dict(self.settings, engine=key, strict_offline=True, parallel=1), self.emit, self.stop
         ) as reviewer:
+            if rev is None:
+                rev = store.next_pass(self.key, self.attempt)
             for i, b in enumerate(risks):
                 if self.stop():
                     raise InterruptedError()
                 self.emit(i, len(risks), "核对高风险段落")
                 calls, tokens = reviewer.calls, reviewer.tokens
                 alternate = reviewer.translate(b["src"], b.get("terms", []), context=b.get("context", ""))
-                evidence = changes(b.get("pending") or b["text"], alternate)
+                target = b.get("pending") or b["text"]
+                evidence = changes(target, alternate)
                 reason = "、".join(evidence) or (
-                    "两次译文一致" if alternate == b["text"] else "措辞不同，请对照原文"
+                    "两次译文一致" if alternate == target else "措辞不同，请对照原文"
                 )
                 b["second_opinion"] = dict(model=key, text=alternate, reason=reason)
                 if evidence:

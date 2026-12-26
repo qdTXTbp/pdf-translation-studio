@@ -172,7 +172,7 @@ class Preferences(QWidget):
                 "高风险段本地复核",
                 {"": "关闭", "hy-7": "HY-MT 1.5 7B", "hy-3-7": "Hy-MT3 7B"},
             ),
-            ("tm_scope", "人工确认记忆建议", {"document": "仅本文", "global": "跨文献匹配", "off": "关闭"}),
+            ("tm_scope", "人工确认记忆优先", {"document": "仅本文", "global": "跨文献匹配", "off": "关闭"}),
         ]:
             control = Combo(items, self.p[name], title)
             self.options[name] = control
@@ -180,6 +180,13 @@ class Preferences(QWidget):
             control.currentIndexChanged.connect(self.save)
         tl.addWidget(
             label("并发和较长上下文将增加显存使用。启用复核需安装所选模型，仅生成本地对照意见。", "sub", True)
+        )
+        tl.addWidget(
+            label(
+                "明确源语后，复用同领域、同上下文且通过核查的人工确认段。导入、模糊或冲突项只建议。",
+                "sub",
+                True,
+            )
         )
         lay.addWidget(translation)
         files, fl = frame(pad=20, gap=10)

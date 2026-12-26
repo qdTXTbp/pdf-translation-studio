@@ -431,6 +431,7 @@ def edit(key, bid, action, text="", *, expected=None, calls=0, tokens=0, attempt
                     retry=True,
                     auto_fix=value["settings"].get("auto_fix", True),
                 )
+            b.pop("second_opinion", None)
             b["retranslated"] = text
         elif action == "接受候选":
             accept(b, b.get("pending", ""))
