@@ -298,6 +298,7 @@ def failed_pages(key):
              WHERE job=? AND translated=0 AND flag=1
              AND length(json_extract(data,'$.error'))>0
              AND json_extract(data,'$.kind') NOT IN ('cell','figure')
+             AND json_extract(data,'$.cell') IS NULL
              AND coalesce(json_extract(data,'$.inside_art'),0)=0
              AND coalesce(json_extract(data,'$.confirmed'),0)=0
              AND coalesce(json_extract(data,'$.preserve'),0)=0

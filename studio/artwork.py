@@ -46,6 +46,8 @@ def for_output(record):
     mark(view)
     for block in rows:
         if not protected(block):
+            if block.get("skip") or (block.get("preserve") and not block.get("confirmed")):
+                block.update(preserve=True, text=block["src"])
             continue
         if block.get("confirmed") and block.get("text") and block["text"] != block["src"]:
             block["note_only"] = True

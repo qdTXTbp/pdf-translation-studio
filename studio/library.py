@@ -14,7 +14,7 @@ from defusedxml.ElementTree import parse
 
 from . import artwork, store
 from .paths import fingerprint
-from .quality import changes, symbols
+from .quality import changes, for_delivery, symbols
 from .science import anchors
 
 SCHEMA = """
@@ -185,8 +185,9 @@ def collect(key, include_machine=False, source=None):
             b["text"],
             ("人工确认" if b.get("confirmed") else "机器候选") + f" · r{job['revision']}",
         )
-        for b in store.record(key)["blocks"]
+        for b in for_delivery(store.record(key))["blocks"]
         if not b.get("preserve")
+        and not artwork.protected(b)
         and b["text"]
         and (b.get("confirmed") or include_machine and not b.get("pending") and not b.get("error"))
     )
@@ -360,7 +361,7 @@ def export_tmx(path, items):
 
 def reading_data(key):
     job = store.job(key)
-    rec = artwork.for_output(store.record(key))
+    rec = for_delivery(store.record(key))
     title, doi, link = metadata(job, rec)
     rows = [
         dict(

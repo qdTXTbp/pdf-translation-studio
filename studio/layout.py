@@ -256,7 +256,11 @@ def render(
             )
             both, dual_map = _spread(src, right, dual_pages, right_map, stop, emit)
         docs.append(both)
-        warnings = []
+        warnings = [
+            dict(page=b["page"], block=b["id"], reason=b["recheck_warning"])
+            for b in blocks
+            if b.get("recheck_warning")
+        ]
         for p, meta in enumerate(pages):
             for text in meta["warnings"]:
                 warnings.append({"page": p, "reason": text})

@@ -11,7 +11,7 @@ from .engines import TEMPLATE_VERSION, Engine
 from .layout import render
 from .local_guard import repair
 from .paths import fingerprint, taskdir
-from .quality import CJK, changes, diagnose, norm, review_result
+from .quality import CJK, changes, diagnose, for_delivery, norm, review_result
 from .resources import CATALOG, external_models
 from .vocabulary import Matcher, detect_genre, libraries
 
@@ -619,7 +619,7 @@ class JobRun:
         meta = store.job(self.key)
         if meta["readonly"]:
             raise ValueError("旧版成品只读。")
-        record = store.record(self.key)
+        record = for_delivery(store.record(self.key), self.stop)
         record["target"] = self.settings["target"]
         mode = mode or self.settings.get("mode", "smart")
         dual = dual or self.settings.get("dual", "repeat")

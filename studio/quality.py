@@ -376,3 +376,38 @@ def accept(block, text):
 
 def needs_review(b):
     return bool(b.get("pending") or b.get("error") or b.get("issues") and not b.get("confirmed"))
+
+
+def for_delivery(record, stop=lambda: False):
+    """Recheck saved machine text with today's science guards in an export-only copy.
+
+    2.0 and prerelease jobs can contain translations which passed older rules.
+    Preserve both the stored value and any newer retry awaiting a decision.
+    """
+    from . import artwork
+
+    view = artwork.for_output(record)
+    for i, b in enumerate(view["blocks"]):
+        if i % 32 == 0 and stop():
+            raise InterruptedError()
+        if (
+            b.get("confirmed")
+            or b.get("preserve")
+            or b.get("skip")
+            or b.get("error")
+            or not b.get("text")
+            or b["text"] == b["src"]
+        ):
+            continue
+        diff = changes(b["src"], b["text"])
+        if not diff:
+            continue
+        warning = "已保存的机器译文需复核（" + "、".join(diff) + "）。请对照原文确认或修订。"
+        b.update(
+            recheck_warning=warning,
+            reason=warning,
+            issues=[warning, *b.get("issues", ())],
+            pending=b.get("pending") or b["text"],
+            text=b["src"],
+        )
+    return view

@@ -87,3 +87,41 @@ def test_second_opinion_routes_abstract_symbol_term_and_long_sentences():
     for src in ("Abstract. A mineral.", "未知 XRD", "Several samples contained α", "Long clause, " * 50):
         assert pipeline.review_reasons(dict(kind="text", src=src))
     assert not pipeline.review_reasons(dict(kind="text", src="A simple paragraph."))
+
+
+def test_recheck_legacy_science_without_mutating_text_or_history(tmp_path, monkeypatch):
+    from studio import library
+    from studio.quality import for_delivery
+
+    from .test_tasks import create
+
+    key = create(tmp_path, src="The mineral has space group P 4/nmm.")
+    run0 = pipeline.JobRun(key, store.start(key, "准备"))
+    blocks = run0.prepare()["blocks"]
+    rev = store.next_pass(key, run0.attempt)
+    for b in blocks:
+        b.update(text="矿物的空间群为 P 4/纳米米。", issues=[])
+        store.checkpoint(key, b, rev, run0.attempt, 0, 0)
+    store.set_state(key, "已完成", "", run0.attempt)
+    before = store.record(key)
+    monkeypatch.setattr(pipeline, "Engine", lambda *_: pytest.fail("No model on reflow"))
+    op = pipeline.JobRun(key, store.start(key, "试排"))
+    folder, info = op.export()
+    assert info["draft"] and info["coverage"]["visible"] == 0
+    assert len(info["unresolved"]) == 2
+    assert any("保存的机器译文" in w["reason"] for w in info["warnings"])
+    with fitz.open(folder / "mono.pdf") as doc:
+        assert "纳米" not in doc[0].get_text()
+    assert store.record(key) == before
+    assert library.collect(key, include_machine=True) == (0, 0)
+    rows = library.reading_data(key)[2]
+    assert [r["status"] for r in rows] == ["待确认", "待确认", "保留"]
+    assert all("纳米" not in r["translation"] for r in rows)
+    assert rows[-1]["source"] == rows[-1]["translation"] == "E = mc²"
+    store.edit(key, blocks[0]["id"], "人工修订", "矿物空间群为 P 4/nmm。")
+    after = for_delivery(store.record(key))
+    assert after["blocks"][0]["text"] == "矿物空间群为 P 4/nmm。"
+    assert not after["blocks"][0].get("recheck_warning")
+    assert after["blocks"][1]["pending"] == "矿物的空间群为 P 4/纳米米。"
+    with pytest.raises(InterruptedError):
+        for_delivery(before, stop=lambda: True)
