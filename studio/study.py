@@ -233,9 +233,17 @@ def study_dialog(r):
     kind = Combo(structure.KINDS, old.get("kind", "text"), "区域类型")
     keep = QCheckBox("原样保留")
     keep.setChecked(old.get("preserve", False))
-    hint = label("取消「原样保留」并翻译图内标注时，保真页使用双语批注，图形保持原样。", "sub", True)
-    kind.currentIndexChanged.connect(lambda *_: hint.setVisible(kind.value() == "figure"))
-    hint.setVisible(kind.value() == "figure")
+    hint = label("图表和图片内部文字保留原样，不送译。可在修订区添加独立批注。", "sub", True)
+
+    def lock_art(*_):
+        locked = kind.value() in ("figure", "cell") or old.get("inside_art", False)
+        hint.setVisible(locked)
+        keep.setEnabled(not locked)
+        if locked:
+            keep.setChecked(True)
+
+    kind.currentIndexChanged.connect(lock_art)
+    lock_art()
     edit.addWidget(hint)
     cut = QSpinBox()
     cut.setRange(1, max(1, len(old.get("source_rows", [])) - 1))

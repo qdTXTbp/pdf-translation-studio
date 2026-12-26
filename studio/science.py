@@ -4,11 +4,13 @@ import re
 import unicodedata
 from collections import Counter
 
+from .crystal import PATTERN, literals
+
 ENTITY = re.compile(
     r"(?<![A-Za-z])([A-Z](?:[0-9]{1,3})?|[a-zα-ω])\s*(?:的?(?:厚度|压力|温度|长度|浓度|含量|质量|数值|值|宽度|峰位|直径|高度)|(?:thickness|pressure|temperature|length|mass|width)\s+)?(?:=|:|：|为|是|测得|was|is|at|has|gave|yielded|measured|showed)\s*([±+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[Ee][-+]?\d+)?)"
 )
 CRYSTAL = re.compile(
-    r"(?<![a-zA-Z])(?:[PIFCRAB](?:[-]?\d+[a-z]?/?[a-z]*|[abcmnd]{2,3}))(?![a-zA-Z])|(?:\(|\[)\s*(?:[-]?[0-9hkluvw]\s*){3,4}[\])]|\[[0-9 ,;\-–]+\]|2θ|Å|[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻₀-₉]+|[<>≤≥≠]"
+    r"(?:\(|\[)\s*(?:[-]?[0-9hkluvw]\s*){3,4}[\])]|\[[0-9 ,;\-–]+\]|2θ|Å|[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻₀-₉]+|[<>≤≥≠]"
 )
 NEG = re.compile(
     r"\b(?:not(?!\s+only\b)|never|without|neither|no(?!\.\s*(?:\d|of\b|unique\b|reflections?\b))|cannot|absent|lacks?|asymmetr(?:y|ies|ic|ical|ically)|irregular(?:ly|ity|ities)?|invalid|impossible|unchanged|unable|unrelated|disorder(?:ed)?)\b|没有|并非|未(?!来|知)|不(?!同|仅|断|均)|无(?!机|色|定形)|缺乏",
@@ -55,9 +57,11 @@ def sentences(s):
 def anchors(s):
     s = unicodedata.normalize("NFC", s).translate(str.maketrans("−（ ）［］", "-( )[]"))
     values = sorted([list(m.groups()) for m in ENTITY.finditer(s)])
+    groups = literals(s)
+    s = PATTERN.sub(" ", s)
     tokens = [re.sub(r"\s+", "", m[0]) for m in CRYSTAL.finditer(s)]
     sites = re.findall(r"(?<![A-Za-z])([A-Z]\d*)\s*[-‐ ]?\s*(?:sites?\b|位(?:点|置)?)", s)
-    return {"实体与数值": values, "晶体符号、上下标或引文": tokens, "晶位": sites}
+    return {"实体与数值": values, "空间群或配合物": groups, "晶体符号、上下标或引文": tokens, "晶位": sites}
 
 
 TERMS = {

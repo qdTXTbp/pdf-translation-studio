@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from contextlib import ExitStack, contextmanager, nullcontext
 
-from . import performance, store
+from . import artwork, performance, store
 from .documents import parse, release_ocr
 from .engines import TEMPLATE_VERSION, Engine
 from .layout import render
@@ -95,6 +95,7 @@ def context_for_tables(record):
 
 
 def configure(record, settings):
+    artwork.mark(record)
     record["target"] = settings["target"]
     pages = page_range(settings.get("pages", ""), len(record["pages"]))
     if settings.get("genre", "自动识别") == "自动识别":
@@ -102,6 +103,8 @@ def configure(record, settings):
     for b in record["blocks"]:
         if b["page"] not in pages:
             b.update(preserve=True, text=b["src"], skip="页码范围外", issues=[])
+        elif artwork.protected(b) and not b.get("confirmed"):
+            b.update(preserve=True, text=b["src"])
         elif (
             not b.get("preserve")
             and settings.get("source", "auto") == "auto"
@@ -182,7 +185,7 @@ def _cache_key(b, settings):
             )
         ]
         + [
-            "science210.4",
+            "science210.5",
             b.get("cell"),
             b["src"],
             b["terms"],
@@ -348,7 +351,7 @@ class JobRun:
             store.set_state(self.key, "历史成品", "旧版 PDF · 只读", self.attempt)
             return None
         if value["revision"]:
-            return store.record(self.key)
+            return artwork.for_output(store.record(self.key))
         self.phase("分析", "提取文字、表格和图片")
         record = parse(
             path,
@@ -384,7 +387,10 @@ class JobRun:
         work = [
             b
             for b in blocks
-            if not b.get("preserve") and not b.get("confirmed") and (not b["text"] or b.get("error"))
+            if not artwork.protected(b)
+            and not b.get("preserve")
+            and not b.get("confirmed")
+            and (not b["text"] or b.get("error"))
         ]
         rev = None
         if work and self.settings.get("tm_scope") in ("document", "global"):
@@ -492,7 +498,8 @@ class JobRun:
         risks = [
             b
             for b in work
-            if not b.get("confirmed")
+            if not artwork.protected(b)
+            and not b.get("confirmed")
             and not b.get("error")
             and not b.get("preserve")
             and not b.get("memory")
@@ -528,9 +535,13 @@ class JobRun:
 
     def translate_one(self, bid, revision):
         store.ensure_original(self.key, self.stop)
-        b = next((b for b in store.record(self.key)["blocks"] if b["id"] == bid), None)
+        record = store.record(self.key)
+        artwork.mark(record)
+        b = next((b for b in record["blocks"] if b["id"] == bid), None)
         if not b:
             raise ValueError("找不到原文段落。")
+        if artwork.protected(b):
+            raise ValueError("图表和图片内的文字保留原样，可手动添加批注。")
         self.phase("重译", "只重新翻译所选段落")
         with Engine(
             dict(self.settings, _job=self.key, _attempt=self.attempt), self.emit, self.stop

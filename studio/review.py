@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import store, theme
+from . import artwork, store, theme
 from .engines import remote
 from .layout import LAYOUTS
 from .outputs import Editions
@@ -446,7 +446,11 @@ class Review(QWidget):
             if not self.current
             else ""
         )
-        self.again.setToolTip(explanation or "只重译选中段，保留人工修订")
+        locked = artwork.protected(self.selected()) if self.current else False
+        self.again.setEnabled(allowed and not locked)
+        self.again.setToolTip(
+            explanation or ("图表不送译，可另加批注" if locked else "只重译选中段，保留人工修订")
+        )
         self.commit.setToolTip(
             explanation
             or (
@@ -455,7 +459,11 @@ class Review(QWidget):
                 else "保存当前修订  Ctrl+S"
             )
         )
-        self.commit.setEnabled(allowed and (self.dirty or not self.selected().get("pending")))
+        self.commit.setEnabled(
+            allowed
+            and (self.dirty or not self.selected().get("pending"))
+            and (not locked or bool(self.edited.toPlainText().strip()))
+        )
         for w in [self.reflow, self.outputs_btn]:
             w.setEnabled(not self.busy)
         if self.busy:
@@ -475,6 +483,7 @@ class Review(QWidget):
         self.stack.setCurrentIndex(1)
         self.value = store.job(uid)
         self.data = store.record(uid)
+        artwork.mark(self.data)
         self.blocks = {b["id"]: b for b in self.data["blocks"]}
         self.by_page = defaultdict(dict)
         for key, b in self.blocks.items():
@@ -651,7 +660,8 @@ class Review(QWidget):
             self.pageno.setValue(self.idx + 1)
         self.prev.setEnabled(self.idx > 0)
         self.next.setEnabled(self.idx + 1 < len(self.data["pages"]))
-        self.caption.setText("修订译文" if b else "本页无文字块")
+        locked = artwork.protected(b)
+        self.caption.setText("图表批注" if locked else "修订译文" if b else "本页无文字块")
         self.chevron.setText(
             "  ·  ".join(self.issues(b))
             if b and self.issues(b)
@@ -689,7 +699,7 @@ class Review(QWidget):
                 if before[k] != after[k]
             ]
             self.difference.setText("\n".join(fields)[:450] or b.get("reason", "确认后才写入"))
-        tips = []
+        tips = ["图表内部文字不送译。可在下方另写批注，原图和单元格保持原样。"] if locked else []
         if memory := b.get("memory"):
             tips.append(f"初译来自人工记忆 #{memory['id']} · {memory['origin']} · 本段需独立确认")
         if opinion := b.get("second_opinion"):
@@ -714,10 +724,14 @@ class Review(QWidget):
             tips.append(b["error"])
         self.advice.setVisible(bool(tips))
         self.advice.setText("\n".join(tips))
+        self.edited.setPlaceholderText(
+            "在此输入图表批注，原图不会改动" if locked else "在此输入译文，或选择局部重译"
+        )
+        self.edited.setAccessibleName("编辑图表批注，Ctrl+S 保存" if locked else "编辑当前译文，Ctrl+S 保存")
         with QSignalBlocker(self.edited):
-            self.edited.setPlainText(b.get("text", ""))
+            self.edited.setPlainText(self.editor_value(b))
         self.info.hide()
-        self.commit.setText("  保存修订")
+        self.commit.setText("  保存批注" if locked else "  保存修订")
         check = (self.outputs or {}).get("coverage", {})
         visible = (
             f"    ·    正文可见 {check['visible']}/{check['expected']} 段" if check and not self.stale else ""
@@ -818,11 +832,23 @@ class Review(QWidget):
         self.edited.setPlainText(candidate)
         self.edited.setFocus()
 
+    @staticmethod
+    def editor_value(b):
+        if artwork.protected(b) and b.get("text") == b.get("src"):
+            return ""
+        return b.get("text", "")
+
     def changed(self):
         if not self.current:
             return
         txt = self.edited.toPlainText()
-        self.dirty = txt != self.selected().get("text", "")
+        self.dirty = txt != self.editor_value(self.selected())
+        if artwork.protected(self.selected()):
+            self.commit.setEnabled(not self.busy and self.dirty and bool(txt.strip()))
+            self.info.setVisible(self.dirty)
+            self.info.setText("批注单独保存 · Ctrl+S")
+            self.commit.setText("  保存批注")
+            return
         self.commit.setEnabled(not self.busy and (self.dirty or not self.selected().get("pending")))
         diff = changes(self.selected()["src"], txt)
         self.info.setVisible(self.dirty)
@@ -847,7 +873,7 @@ class Review(QWidget):
             "还原初译": b.get("initial"),
             "恢复版本": txt,
         }.get(action)
-        if proposed and (diff := changes(b["src"], proposed)):
+        if proposed and not artwork.protected(b) and (diff := changes(b["src"], proposed)):
             if not ask(
                 self,
                 "确认" + "、".join(diff) + "变化？",
@@ -915,13 +941,13 @@ class Review(QWidget):
             self.save("恢复版本", text.toPlainText())
 
     def retranslate(self):
-        if not self.current or self.busy or not self.can_leave():
+        if not self.current or self.busy or artwork.protected(self.selected()) or not self.can_leave():
             return
         settings = self.value["settings"]
         if remote(settings) and not ask(
             self,
             "发送本段进行重译？",
-            "本段原文、相关表格上下文和命中术语将发送至 " + settings["endpoint"] + "，可能产生费用。",
+            "本段原文和命中术语将发送至 " + settings["endpoint"] + "，可能产生费用。",
             "局部重译",
         ):
             return

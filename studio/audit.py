@@ -51,7 +51,10 @@ def inspect(path, original, metadata, blocks, origins, mapping, paired, stop):
                 and all(span["method"] in ("source", "note", "replace") for _, span in locations[i])
             )
             row["aligned"] = aligned
-            protected = [(None, r) for r in meta.get("images", []) + meta.get("strokes", [])]
+            protected = [
+                (None, r)
+                for r in meta.get("images", []) + meta.get("table_regions", []) + meta.get("strokes", [])
+            ]
             authorized = []
             for key, span in locations[i]:
                 block = blocks[key]

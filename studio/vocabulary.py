@@ -265,7 +265,7 @@ class Matcher:
         total = Counter()
         section = Counter()
         for b in blocks:
-            if b.get("preserve"):
+            if b.get("preserve") and not b.get("cell"):
                 per.append(({}, Counter(), Counter()))
                 continue
             hits = self.hits(b["src"])

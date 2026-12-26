@@ -60,6 +60,10 @@ def _copy_annotation(page, annot, rect, matrix=None):
             a.set_opacity(annot.opacity)
     elif kind == fitz.PDF_ANNOT_TEXT or kind == fitz.PDF_ANNOT_FREE_TEXT and info.get("content"):
         a = page.add_text_annot(rect.tl, info.get("content", ""), icon="Comment")
+        if annot.opacity >= 0:
+            a.set_opacity(annot.opacity)
+        if annot.flags & fitz.PDF_ANNOT_IS_NO_VIEW:
+            a.set_flags((a.flags | fitz.PDF_ANNOT_IS_NO_VIEW) & ~fitz.PDF_ANNOT_IS_PRINT)
     else:
         return
     a.set_info(title=info.get("title", ""), subject=info.get("subject", ""), content=info.get("content", ""))

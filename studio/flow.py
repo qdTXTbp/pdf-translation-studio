@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pymupdf as fitz
 
+from . import artwork
 from .annotations import reading_navigation
 from .documents import boxlist, combine, coverage
 from .quality import mostly_formula
@@ -48,7 +49,10 @@ def _items(meta, blocks):
         labels = [
             b
             for b in blocks
-            if b["kind"] == "figure" and b["id"] not in taken and coverage(b["rect"], r) > 0.45
+            if artwork.protected(b)
+            and not b.get("cell")
+            and b["id"] not in taken
+            and coverage(b["rect"], r) > 0.45
         ]
         taken.update(v["id"] for v in labels)
         items.append(("graphic", r, labels))
@@ -77,7 +81,7 @@ def _items(meta, blocks):
         b = blocks[idx]
         if b["id"] in handled:
             continue
-        if b.get("preserve") and (b.get("rich") or b["kind"] == "figure" or mostly_formula(b["src"])):
+        if artwork.protected(b) or b.get("preserve") and (b.get("rich") or mostly_formula(b["src"])):
             yield ("graphic", fitz.Rect(b["rect"]) + (-0.5, -0.5, 0.5, 0.5), [b])
         else:
             yield ("text", fitz.Rect(b["rect"]), [b])
@@ -127,6 +131,8 @@ class Reader:
         size = 16.0 if title else 10.5 if b["kind"] in ("caption", "cell") else 12.0
         step = size * 1.63
         txt = b["text"] or b["src"]
+        if b.get("note_only"):
+            txt = "图表批注 · " + b["src"] + "　" + txt
         source = wrap(b["src"], WIDTH, size) if self.paired else []
         target = wrap(txt, WIDTH, size)
         count = max(len(source), len(target))
@@ -174,7 +180,7 @@ class Reader:
         for col in range(self.columns):
             x = col * W + X + (WIDTH - ww) / 2
             dst = fitz.Rect(x, self.y, x + ww, self.y + hh)
-            doc = self.original if self.paired and col == 0 else self.fixed
+            doc = self.original if table or group or self.paired and col == 0 else self.fixed
             place_copy(self.sheet, dst, doc, self.index, clip=box)
         for b in group:
             current = self.replaced[b["id"]][0]
@@ -208,9 +214,11 @@ class Reader:
         if not blocks or meta["scan"] or meta["rot"] or meta.get("partial_ocr"):
             # Complex scans have no reliable image/text separation. Retain a facsimile
             # including all non-text detail and append the editable reading paragraphs.
-            self.figure(fitz.Rect(0, 0, meta["w"], meta["h"]), [], False)
+            retained = [b for b in blocks if artwork.protected(b)]
+            self.figure(fitz.Rect(0, 0, meta["w"], meta["h"]), retained, False)
             for b in blocks:
-                self.paragraph(b)
+                if not artwork.protected(b):
+                    self.paragraph(b)
             return
         for kind, box, group in _items(meta, blocks):
             if kind == "text":

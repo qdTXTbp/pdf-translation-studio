@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from . import credentials, performance
+from .crystal import LITERAL
 from .device import DeviceError
 from .inference import LocalServer, Pair
 from .quality import CHEM, TARGETS, is_chemical
@@ -164,6 +165,7 @@ def _prompt(src, lang, terms, is_hy, genre, retry, context=""):
 
 
 PROTECTED = re.compile(
+    rf"{LITERAL}|"
     rf"(?:https?://[^\s<>\"]+|10\.\d{{4,9}}/[^\s<>\"]+|"
     r"(?<![A-Za-z])[a-zA-Zα-ωΑ-Ω][0-9₀-₉]*(?:\s*[-+*/^_−]\s*[a-zA-Zα-ωΑ-Ω0-9²³₀-₉]+)*"
     r"\s*[=≈≤≥]\s*[+−\-a-zA-Zα-ωΑ-Ω\d₀-₉²³^_*/()]+(?:\.\d+)?|"

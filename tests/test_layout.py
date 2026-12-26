@@ -268,8 +268,12 @@ def test_multiple_cells_in_one_text_run(tmp_path):
     folder, m = render(path, r, tmp_path, 3)
     assert not m["warnings"]
     with fitz.open(folder / "mono.pdf") as out:
-        assert "Beta" not in out[0].get_text()
-        assert 180 < out[0].search_for("乙")[0].x0 < 300
+        # v2.1.0 keeps data cells intact. An explicit edit is a margin comment.
+        assert "Beta" in out[0].get_text() and not out[0].search_for("乙")
+        assert {a.info["content"] for a in out[0].annots()} == {"Alpha\n甲", "Beta\n乙", "Gamma\n丙"}
+        anchor = m["outputs"]["mono"]["locations"][r["blocks"][1]["id"]][0]
+        assert anchor["method"] == "note" and 180 < anchor["rect"][0] < 300
+        assert m["coverage"]["expected"] == 0 and m["coverage"]["artwork_notes"] == 3
 
 
 @pytest.mark.parametrize(

@@ -6,6 +6,7 @@ import re
 import unicodedata
 from collections import Counter
 
+from .crystal import CELL_CODE, PATTERN
 from .science import language_risk, risks, sentences
 
 NUM = re.compile(r"(?:[+\-−±]?\s*)(?:\d+(?:[.．,]\d+)*|\.\d+)(?:[eE][+\-]?\d+)?")
@@ -177,6 +178,10 @@ def symbols(s):
     normalized = unicodedata.normalize("NFC", s).translate(
         str.maketrans({"µ": "μ", "−": "-", "‑": "-", "–": "-", "－": "-", "＋": "+", "．": ".", "％": "%"})
     )
+    # Compare space groups and complexes as whole tokens in science.anchors.
+    # A mirror plane 'm' inside a group is not a length unit.
+    numeric_input = normalized
+    normalized = PATTERN.sub(" ", normalized)
     formula_input = re.sub(r"\b[Xx][-‐]rays?\b", " ", normalized, flags=re.I)
     # Hyphenated qualifiers are not subtractions (A-site, W-containing).
     # Site identities have their own bilingual check in science.anchors.
@@ -189,7 +194,7 @@ def symbols(s):
     return {
         "数值": [
             re.sub(r"^([+\-±]?)\.", r"\g<1>0.", re.sub(r"\s+", "", n.group(0)))
-            for n in NUM.finditer(normalized)
+            for n in NUM.finditer(numeric_input)
         ],
         "单位": unit_forms(normalized)[1],
         "公式": [re.sub(r"\s", "", t) for t in FORMULA.findall(formula_input) if significant_formula(t)]
@@ -230,7 +235,7 @@ def mostly_formula(s):
         return True
     if CJK.search(s) or s.strip().upper() in SHORT_WORDS:
         return False
-    if is_chemical(s) or display_equation(s):
+    if PATTERN.fullmatch(s) or CELL_CODE.fullmatch(s) or is_chemical(s) or display_equation(s):
         return True
     # Prose next to a formula (e.g. "Condition x >= 0") still needs translation.
     remainder = re.sub(CHEM, lambda m: "" if is_chemical(m[0]) else m[0], s)

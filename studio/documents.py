@@ -595,9 +595,14 @@ def extract(page, ocr_mode="auto", *, cache=None, refresh=False):
         )
         if kind not in {"cell", "figure"} and display_equation(src):
             kind = "formula"
-        if scans.CAPTION.match(src):
+        if kind not in {"cell", "figure"} and scans.CAPTION.match(src):
             kind = "caption"
-        preserve = any(v.get("unsafe") for v in rows) or keep(src) or kind == "figure" or bool(a.get("rot"))
+        preserve = (
+            any(v.get("unsafe") for v in rows)
+            or keep(src)
+            or kind in ("figure", "cell")
+            or bool(a.get("rot"))
+        )
         risk = next((x["risk"] for x in rows if x.get("risk")), "")
         if a.get("rot") and not keep(src):
             risk = "旋转或竖排文字保留原样"
@@ -646,7 +651,11 @@ def extract(page, ocr_mode="auto", *, cache=None, refresh=False):
     gaps = uncovered(evidence.witnesses, blocks)
     if gaps:
         warns.append(f"有 {len(gaps)} 处原文字行未匹配，需对照原页")
+    grids = {}
+    for bounds, cell in cells:
+        grids.setdefault(cell[0], fitz.Rect()).include_rect(bounds)
     meta = dict(
+        table_regions=[boxlist(r) for r in grids.values()],
         analysis=evidence.public(),
         unmapped=gaps,
         strokes=strokes,

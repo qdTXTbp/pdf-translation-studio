@@ -315,7 +315,7 @@ class Fields(QFrame):
         self.dual_title.setVisible(reading)
         self.mode_tip.setText(
             {
-                "smart": "按原栏和表格边界调整字号及间距，溢出会提示。",
+                "smart": "正文按原栏调整，图表内部文字保留原样。",
                 "strict": "优先保持原位置，放不下的译文随页批注。",
                 "reading": "按阅读顺序重新分页，允许为长译文增加续页。",
             }[self.mode.value()]
@@ -832,7 +832,7 @@ class Home(QWidget):
         if destinations and not ask(
             self,
             "确认向所选翻译服务发送文本",
-            "待译文本、必要的表格上下文及命中术语将发送给以下服务，可能产生费用。\n\n"
+            "待译正文、图表外的标题与说明及命中术语将发送给以下服务，可能产生费用。\n\n"
             + "\n".join(sorted(destinations)),
             "继续翻译",
         ):

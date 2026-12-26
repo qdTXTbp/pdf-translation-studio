@@ -7,6 +7,7 @@ from functools import lru_cache
 
 import pymupdf as fitz
 
+from . import artwork
 from .documents import boxlist, coverage
 
 TOKEN = re.compile(
@@ -259,7 +260,7 @@ def _overlap(a, b):
 
 
 def note_text(block):
-    if block.get("kind") == "figure":
+    if artwork.protected(block):
         return block["src"] + "\n" + block["text"]
     return block["text"]
 
@@ -316,8 +317,11 @@ def _margin_notes(page, notes, forbidden):
         a = page.add_text_annot(slot.tl, note_text(block), icon="Comment")
         a.set_info(title="PDF 翻译工作台", subject=f"{entry['reason']} · 原页位置 ({r.x0:.0f}, {r.y0:.0f})")
         if rank > 0:
-            a.set_opacity(0.45)
-            entry["reason"] += "，页边批注位置需核对"
+            # Never cover a chart (even translucent icons can hide a data point).
+            a.set_flags((a.flags | fitz.PDF_ANNOT_IS_NO_VIEW) & ~fitz.PDF_ANNOT_IS_PRINT)
+            a.set_opacity(0)
+            entry["sidebar_only"] = True
+            entry["reason"] += "，页边无空位，请在批注列表中查看"
         a.update()
         entry["marker"] = boxlist(a.rect)
         occupy(a.rect)
@@ -358,13 +362,19 @@ def _replace(page, blocks, meta, strict):
     plans = []
     notes = []
     rectangles = {v["id"]: fitz.Rect(v["rect"]) for v in blocks}
+    ink = {v["id"]: [fitz.Rect(r) for r in v["lines"]] for v in blocks}
+    protected_boxes = artwork.regions(meta, blocks)
     for b in blocks:
         key = b["id"]
         base = {"page": page.number, "rect": b["rect"], "method": "source"}
         results[key] = [base]
         if not b.get("text") or b["src"] == b["text"]:
             continue
-        plan = None if protected else make_plan(b, blocks, meta, strict, occupied, rectangles)
+        plan = (
+            None
+            if protected or artwork.protected(b)
+            else make_plan(b, blocks, meta, strict, occupied, rectangles)
+        )
         danger = False
         covers = []
         for line in b["lines"]:
@@ -376,13 +386,20 @@ def _replace(page, blocks, meta, strict):
                 -min(0.45, rect.width / 5),
                 -rect.height * 0.25,
             )
-            if any(_overlap(cut, box) > 0.6 for k, box in rectangles.items() if k != key):
+            if any(
+                k != key and cut.intersects(box) and any(cut.intersects(part) for part in ink[k])
+                for k, box in rectangles.items()
+            ):
                 danger = True
             covers.append((cut, rect))
+        if plan and not b.get("inset"):
+            footprints = [fitz.Rect(plan["rect"]), *(area if b.get("ocr") else cut for cut, area in covers)]
+            if any(r.intersects(mask) for r in footprints for mask in protected_boxes):
+                danger = True
         if not plan or danger:
             why = "原页含待处理密文标记" if protected else "区域重叠" if danger else "原区域容纳不下译文"
-            if b.get("kind") == "figure":
-                why = "图内标注保留原图，附双语说明"
+            if artwork.protected(b):
+                why = "图表保留原样，另附说明"
             base.update(method="note", reason=why)
             notes.append((b, base))
             continue
@@ -398,7 +415,12 @@ def _replace(page, blocks, meta, strict):
             adjust=plan["adjust"],
         )
     if notes:
-        forbidden = list(rectangles.values()) + occupied + [fitz.Rect(r) for r in meta.get("images", [])]
+        forbidden = (
+            list(rectangles.values())
+            + occupied
+            + protected_boxes
+            + [fitz.Rect(r) for r in meta.get("strokes", [])]
+        )
         _margin_notes(page, notes, forbidden)
     if not plans:
         return results

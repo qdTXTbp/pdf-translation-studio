@@ -38,9 +38,13 @@ def measure(pages, blocks, mapping, errors, target):
     """
     failed = {key for key, _ in errors}
     rows = defaultdict(list)
+    annotations = 0
     for key, b in blocks.items():
         p = b["page"]
         if pages[p].get("skip") or b.get("skip") or b.get("confirmed") and b["text"] == b["src"]:
+            continue
+        if b.get("note_only"):
+            annotations += int(any(v["method"] == "note" for v in mapping[key]))
             continue
         suspect = b.get("preserve") and b["kind"] == "figure" and pages[p].get("scan") and prose(b["src"])
         suspended = b.get("source_unverified") and not b.get("confirmed")
@@ -65,7 +69,16 @@ def measure(pages, blocks, mapping, errors, target):
             reason = ""
         rows[p].append((key, reason, _body(b), sum(c.isalpha() for c in b["src"])))
 
-    report = dict(expected=0, visible=0, notes=0, pages=[], gaps=[], low=[], details=[])
+    report = dict(
+        expected=0,
+        visible=0,
+        notes=annotations,
+        artwork_notes=annotations,
+        pages=[],
+        gaps=[],
+        low=[],
+        details=[],
+    )
     for p, meta in enumerate(pages):
         if meta.get("skip"):
             continue
@@ -99,8 +112,11 @@ def summary(check):
     if not check:
         return ""
     msg = f"页面可见译文 {check['visible']}/{check['expected']} 段"
-    if check["notes"]:
-        msg += f" · 另有 {check['notes']} 段仅在批注"
+    artwork_notes = check.get("artwork_notes", 0)
+    if check["notes"] > artwork_notes:
+        msg += f" · 另有 {check['notes'] - artwork_notes} 段仅在批注"
+    if artwork_notes:
+        msg += f" · 图表批注 {artwork_notes} 条"
     for key, hint in (("gaps", "未见有效译文"), ("low", "部分正文未显示译文")):
         if nums := check[key]:
             loc = "、".join(map(str, nums[:6])) + (" 等" if len(nums) > 6 else "")

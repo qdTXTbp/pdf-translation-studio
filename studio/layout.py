@@ -158,6 +158,9 @@ def render(
         raise ValueError("不支持的排版方式")
     if mode != "reading":
         dual = "repeat"
+    from . import artwork
+
+    record = artwork.for_output(record)
     # Skipping is an edition choice. Never mark blocks confirmed or mutate a
     # stored translation. A failed or missing translation cannot be bypassed.
     incomplete = [b["id"] for b in record["blocks"] if needs_review(b) or not b.get("text")]
@@ -247,12 +250,18 @@ def render(
             for text in meta["warnings"]:
                 warnings.append({"page": p, "reason": text})
         for key, spans in fixed_map.items():
-            if spans[0]["method"] == "note" and (mode != "reading" or dual == "fixed"):
+            if (
+                spans[0]["method"] == "note"
+                and not index[key].get("note_only")
+                and (mode != "reading" or dual == "fixed")
+            ):
                 warnings.append(
                     dict(page=index[key]["page"], block=key, reason=spans[0]["reason"] + "，译文见批注")
                 )
         applied = set(candidate_ids)
         result = dict(
+            protected_art=sum(artwork.protected(b) for b in blocks),
+            artwork_notes=[b["id"] for b in blocks if b.get("note_only")],
             revision=rev,
             mode=mode,
             dual_mode=dual,
