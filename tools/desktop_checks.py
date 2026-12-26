@@ -42,7 +42,30 @@ def seed_sample():
 def walk(target):
     uid = read(HOME / "ui-test.json")["uid"]
     src = store.job(uid)["source"]
+    factor = float(os.environ.get("QT_SCALE_FACTOR", 1))
+    width, height = {
+        1: (1366, 768),
+        1.25: (1920, 1080),
+        1.5: (2560, 1440),
+        2: (3840, 2160),
+        2.5: (3840, 2160),
+    }[factor]
+    config = Path(os.path.relpath(target / "monitors.json"))
+    screen = dict(x=0, y=0, logicalDpi=96, logicalBaseDpi=96, dpr=1.0)
+    save(
+        config,
+        dict(
+            screens=[
+                dict(screen, name="first", width=width, height=height),
+                dict(screen, name="second", x=width, width=3840, height=2160),
+            ]
+        ),
+    )
+    os.environ["QT_QPA_PLATFORM"] = "offscreen:configfile=" + config.as_posix()
     app = QApplication([])
+    assert len(app.screens()) == 2
+    geometry = app.primaryScreen().availableGeometry()
+    assert abs(geometry.width() * factor - width) < 2
     from PySide6.QtGui import QFontDatabase
 
     fonts = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts"
@@ -65,7 +88,7 @@ def walk(target):
     )
     w = Window(prefs)
     w.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
-    w.resize(1370, 855)
+    w.resize(min(1370, geometry.width()), min(855, geometry.height() - 38))
     w.show()
     w.notice.hide()
     target.mkdir(parents=True, exist_ok=True)
@@ -75,6 +98,9 @@ def walk(target):
         QTest.qWait(130)
         pix = widget.grab()
         assert pix.save(str(target / (name + ".png")))
+        if pix.width() > 1440:
+            small = pix.scaledToWidth(1000, Qt.TransformationMode.SmoothTransformation)
+            assert small.save(str(target / (name + "-overview.png")))
         captures[name] = [widget.width(), widget.height(), pix.width(), pix.height(), pix.devicePixelRatio()]
 
     def wait(fn):
@@ -128,8 +154,17 @@ def walk(target):
     w.go("home")
     grab("compact")
     assert w.home.trial.isVisible() and w.home.run.isEnabled()
+    assert w.home.document.isVisible() and not w.home.cover.pixmap().isNull()
+    w.resize(660, 700)
+    grab("compact-home")
+    w.resize(1366, 768)
     w.go("settings")
     grab("prefs")
+    w.setScreen(app.screens()[1])
+    w.go("home")
+    w.move(app.screens()[1].availableGeometry().topLeft())
+    grab("second")
+    assert w.screen() == app.screens()[1]
     w.close()
     app.processEvents()
     save(target / "sizes.json", captures)

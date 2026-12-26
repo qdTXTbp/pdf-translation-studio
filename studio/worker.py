@@ -18,13 +18,13 @@ def request_path(ticket, suffix):
     return HOME / "cache" / (ticket + "." + suffix)
 
 
-def thumbnail(page):
+def thumbnail(page, width=104):
     import base64
 
     import pymupdf as fitz
 
     try:
-        scale = min(144 / max(1, page.rect.height), 104 / max(1, page.rect.width))
+        scale = min(width * 1.42 / max(1, page.rect.height), width / max(1, page.rect.width))
         pix = page.get_pixmap(
             matrix=fitz.Matrix(scale, scale), colorspace=fitz.csRGB, alpha=False, annots=False
         )
@@ -85,7 +85,7 @@ def inspect_files(paths, target="zh", emit=lambda *a: None, stop=lambda: False):
                     dict(
                         path=p,
                         pages=len(pdf),
-                        thumb=thumbnail(pdf[0]) if idx < 60 else "",
+                        thumb=thumbnail(pdf[0], 268 if len(paths) == 1 else 104) if idx < 60 else "",
                         scans=scan,
                         risks=risks,
                         chars=chars,

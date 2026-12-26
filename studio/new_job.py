@@ -40,6 +40,7 @@ from .ui import (
     ib,
     label,
     line,
+    role,
     row,
     scroll,
     warn,
@@ -422,6 +423,26 @@ class Home(QWidget):
         self.files.currentRowChanged.connect(self.select)
         self.files.itemDoubleClicked.connect(lambda *_: self.customize())
         full.addWidget(self.files, 1)
+        self.document, card = frame("panel", pad=16, gap=20, axis="h")
+        self.cover = label("")
+        self.cover.setFixedSize(134, 188)
+        self.cover.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.cover.setAccessibleName("原件首页缩略图")
+        card.addWidget(self.cover)
+        info = box(gap=10)
+        self.book_title = label("", "title", True)
+        self.attributes = Elided("", "sub")
+        self.source_summary = label("", "ready", True)
+        self.layout_tip = label("", "sub", True)
+        info.addStretch()
+        info.addWidget(self.book_title)
+        info.addWidget(self.attributes)
+        info.addWidget(self.source_summary)
+        info.addWidget(self.layout_tip)
+        info.addStretch()
+        card.addLayout(info, 1)
+        full.addWidget(self.document, 1)
+        self.document.hide()
         self.risk = button("逐页预检", self.preflight, "flat")
         self.read_btn = button("只读原文", self.read_only, "flat")
         full.addLayout(row(self.risk, self.read_btn, None))
@@ -473,6 +494,7 @@ class Home(QWidget):
             )
             self.fields.setMaximumWidth(16777215 if narrow else 404)
             self.shortcut.setVisible(not narrow)
+        self.cover.setVisible(self.width() >= 980 or 560 <= self.width() < 795)
 
     def review_options(self, direct):
         self.candidates.setVisible(direct)
@@ -539,6 +561,7 @@ class Home(QWidget):
         selected = self.files.currentRow() if index is None else index
         self.files.blockSignals(True)
         self.files.clear()
+        pix = QPixmap()
         for r in self.records:
             name = r.get("original_name") or Path(r["path"]).name
             status = (
@@ -563,12 +586,70 @@ class Home(QWidget):
             self.files.addItem(item)
         self.files.blockSignals(False)
         n = len(self.records)
+        single = n == 1 and not self.records[0].get("error") and not pix.isNull()
+        self.document.setVisible(bool(single))
+        self.files.setVisible(not single)
+        if single:
+            r = self.records[0]
+            self.cover.setPixmap(
+                pix.scaled(
+                    self.cover.size(),
+                    Qt.AspectRatioMode.KeepAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation,
+                )
+            )
+            self.book_title.setText(title if len(title) < 115 else title[:111] + "…")
+            self.book_title.setToolTip(title)
+            self.attributes.setText(f"{r['genre']}   ·   {r['language']}   ·   {r['pages']} 页")
+            risks = r.get("risks", [])
+            ocr = sum(a.get("route") == "page" for a in risks)
+            mixed = sum(a.get("route") == "region" for a in risks)
+            suspect = sum(bool(a.get("unknown") or a.get("suspect") or a.get("hidden")) for a in risks)
+            self.source_summary.setText(
+                "   ·   ".join(
+                    s
+                    for s in (
+                        f"文字层 {len(risks) - ocr - mixed} 页" if len(risks) > ocr + mixed else "",
+                        f"局部检查 {mixed} 页" if mixed else "",
+                        f"建议 OCR {ocr} 页" if ocr else "",
+                        f"异常或隐藏 {suspect} 页" if suspect else "",
+                    )
+                    if s
+                )
+                or "可查看逐页预检"
+            )
+            role(self.source_summary, "warning" if suspect or ocr else "ready")
+            hint = "建议先试译并核对识别结果" if suspect or ocr else "建议使用智能保真，保留原页图表和栏序"
+            if r.get("rescan"):
+                hint = "已选择强制 OCR，建议先进行三页试译"
+            if r["path"] in self.overrides:
+                chosen = self.overrides[r["path"]]["prefs"]
+                hint = (
+                    "已单独设置  ·  "
+                    + options().get(chosen["engine"], chosen["engine"])
+                    + "  ·  "
+                    + LAYOUTS[chosen["mode"]]
+                )
+            self.layout_tip.setText(hint)
         if n:
             self.files.setCurrentRow(max(0, min(n - 1, selected)))
         self.stack.setCurrentIndex(int(bool(n)))
         self.summary.setText(f"待译文档   {n}")
         self.run.setEnabled(bool(n) and not self.pending and all(not v.get("error") for v in self.records))
         self.trial.setEnabled(self.run.isEnabled() and n == 1)
+        why = (
+            ""
+            if self.run.isEnabled()
+            else "请等待预检完成"
+            if self.pending
+            else "请移除无法读取的文件"
+            if n
+            else "请先选择 PDF"
+        )
+        self.trial.setToolTip(
+            why or ("三页试译仅适用于单份文档" if n > 1 else "按所选页码试译前 3 页，保留待译列表")
+        )
+        self.run.setToolTip(why or "开始翻译  Ctrl+Enter")
         self.run.setText(f"  翻译 {n} 份文档" if n > 1 else "  开始翻译")
         self.foot.setText(
             "正在本机检查 PDF…"
@@ -707,10 +788,15 @@ class Home(QWidget):
                     if remote(data) and self.host.prefs["local_only"]:
                         raise ValueError("已启用仅本机翻译。请切换本机引擎或更改隐私设置。")
                     direction = "外部本机服务，可能转发" if not remote(data) else "在线服务"
-                    estimate = f"文档约 {rec.get('chars', 0)} 字符（未含 OCR）"
-                    if remote(data):
+                    count = (
+                        sum(rec["risks"][i]["chars"] for i in (chosen[:3] if trial else chosen))
+                        if rec.get("risks")
+                        else rec.get("chars", 0)
+                    )
+                    estimate = f"约 {count} 个原生字符，未含 OCR"
+                    if remote(data) or override:
                         destinations.add(
-                            f"{direction} · {url} · {data['model']} · 第 {data['pages'] or '全部'} 页 · {estimate} · 请求上限 {data['call_limit'] or '未设'} · 费用未知"
+                            f"文档 {len(items) + 1} · {direction} · {url} · {data['model']} · 第 {data['pages'] or '全部'} 页 · {estimate} · 请求上限 {data['call_limit'] or '未设'} · 费用未知"
                         )
                 else:
                     required = ([key] if key in CATALOG else []) + (
@@ -729,7 +815,7 @@ class Home(QWidget):
             return
         if destinations and not ask(
             self,
-            "确认使用在线服务",
+            "确认向所选翻译服务发送文本",
             "待译文本、必要的表格上下文及命中术语将发送给以下服务，可能产生费用。\n\n"
             + "\n".join(sorted(destinations)),
             "继续翻译",

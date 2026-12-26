@@ -47,14 +47,23 @@ from .viewer import Canvas, Reader
 
 FILTERS = {
     "issue": "待核查",
-    "high": "数字与公式",
+    "high": "科研高风险",
     "missing": "疑似漏译",
     "terms": "术语与歧义",
     "layout": "版面与识别",
     "fixed": "已自动修复",
     "all": "全部段落",
 }
-TYPES = {"text": "正文", "figure": "图中内容", "cell": "表格", "caption": "图表题注", "title": "标题"}
+TYPES = {
+    "text": "正文",
+    "figure": "图中内容",
+    "cell": "表格",
+    "caption": "图表题注",
+    "title": "标题",
+    "formula": "公式",
+    "references": "参考文献",
+    "footnote": "脚注",
+}
 
 
 def location(b):
@@ -430,6 +439,22 @@ class Review(QWidget):
             self.history_btn,
         ]:
             w.setEnabled(allowed)
+        explanation = (
+            "当前任务正在运行，完成或暂停后可操作"
+            if self.busy
+            else "请选择可编辑的段落"
+            if not self.current
+            else ""
+        )
+        self.again.setToolTip(explanation or "只重译选中段，保留人工修订")
+        self.commit.setToolTip(
+            explanation
+            or (
+                "请先编辑译文或审阅候选"
+                if self.selected().get("pending") and not self.dirty
+                else "保存当前修订  Ctrl+S"
+            )
+        )
         self.commit.setEnabled(allowed and (self.dirty or not self.selected().get("pending")))
         for w in [self.reflow, self.outputs_btn]:
             w.setEnabled(not self.busy)
@@ -510,9 +535,9 @@ class Review(QWidget):
         number = sum(bool(self.issues(b)) for b in self.blocks.values())
         self.count.setText(f"待核查  {number}")
         search = {
-            "high": r"数值|公式|单位|上下标|符号|实体|否定|比较|引文",
-            "missing": "未译|原样|缺少|漏译|失败|异常",
-            "terms": "术语",
+            "high": r"数值|公式|单位|上下标|符号|实体|否定|比较|引文|关键词|晶位|矿物名|未知词|增译",
+            "missing": "未译|原样|缺少|漏译|漏句|失败|异常|未知词|残留",
+            "terms": "术语|矿物名|关键词",
             "layout": "识别|重叠|批注|版面|区域|复制|OCR|映射|边界",
         }
         self.selected_positions = {}
@@ -546,7 +571,7 @@ class Review(QWidget):
                     if b.get("confirmed")
                     else "自动修复"
                     if b.get("auto")
-                    else b["src"][:23]
+                    else b["src"].replace("\n", " ")[:120]
                 )
                 text = self.list.fontMetrics().elidedText(
                     name, Qt.TextElideMode.ElideRight, max(130, self.side.width() - 52)
@@ -691,8 +716,12 @@ class Review(QWidget):
             self.edited.setPlainText(b.get("text", ""))
         self.info.hide()
         self.commit.setText("  保存修订")
+        check = (self.outputs or {}).get("coverage", {})
+        visible = (
+            f"    ·    正文可见 {check['visible']}/{check['expected']} 段" if check and not self.stale else ""
+        )
         self.status.setText(
-            f"修订 {self.value['revision']}    ·    {self.value['pending']} 段待确认    ·    引擎调用 {self.value['calls']} 次"
+            f"修订 {self.value['revision']}    ·    {self.value['pending']} 段待确认{visible}    ·    引擎调用 {self.value['calls']} 次"
             + ("    ·    试排有待更新" if self.stale else "")
         )
         self.display()

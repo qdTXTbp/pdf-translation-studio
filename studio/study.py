@@ -34,6 +34,7 @@ def risk_dialog(parent, item):
     d.layout_box.addWidget(label(item.get("title") or Path(item["path"]).name, "lead", True))
     pages = QListWidget()
     pages.setAccessibleName("逐页风险与来源")
+    pages.setWordWrap(True)
     view = Canvas("原页预览")
     view.setMinimumHeight(315)
     note = label("", "sub", True)
@@ -53,7 +54,13 @@ def risk_dialog(parent, item):
     pages.addItems([page_name(i, r) for i, r in enumerate(item.get("risks", []))])
     pages.currentRowChanged.connect(pick)
     pages.setCurrentRow(0)
-    d.layout_box.addLayout(row((pages, 2), (view, 3)), 1)
+    if d.width() < 580:
+        pages.setMinimumHeight(106)
+        pages.setMaximumHeight(160)
+        d.layout_box.addWidget(pages)
+        d.layout_box.addWidget(view, 1)
+    else:
+        d.layout_box.addLayout(row((pages, 2), (view, 3)), 1)
     d.layout_box.addWidget(note)
     d.layout_box.addWidget(
         label("推荐智能保真。图表优先可选严格复刻，长译文可选阅读优先。扫描件先试译三页。", "sub", True)
@@ -167,6 +174,7 @@ def study_dialog(r):
     page = tab("页图与目录")
     pages = QListWidget()
     pages.setAccessibleName("页级问题地图")
+    pages.setWordWrap(True)
     pages.addItems(
         [
             page_name(i, m) + f"  ·  {sum(bool(r.issues(r.blocks[k])) for k in r.by_page[i])} 项"
@@ -189,7 +197,13 @@ def study_dialog(r):
 
     pages.currentRowChanged.connect(display)
     pages.setCurrentRow(p)
-    page.addLayout(row((pages, 2), (original, 3)), 1)
+    if d.width() < 580:
+        pages.setMinimumHeight(106)
+        pages.setMaximumHeight(160)
+        page.addWidget(pages)
+        page.addWidget(original, 1)
+    else:
+        page.addLayout(row((pages, 2), (original, 3)), 1)
     page.addWidget(detail)
 
     def jump(n, bid=None):
