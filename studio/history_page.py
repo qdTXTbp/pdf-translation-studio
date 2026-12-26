@@ -311,6 +311,10 @@ class History(QWidget):
         detail = f"{engine}   ·   {pages}   ·   {j['calls']} 次调用  /  {j['tokens']} tokens"
         if not interrupted and j["message"]:
             detail += "   ·   " + j["message"]
+        if j["sha"]:
+            detail += f" · {j['sha'][:8]} · r{j['revision']}"
+        if s.get("call_limit"):
+            detail += f" · 限额 {s['call_limit']} 次"
         self.detail.setText(detail if not j["readonly"] else "从旧版导入的只读成品。")
         if interrupted:
             self.alert.setText(j["message"])
@@ -428,6 +432,12 @@ class History(QWidget):
             self.more,
             [
                 ("查看任务原件", self.original, bool(j["sha"])),
+                ("调整请求预算", self.change_budget, not self.host.queue.busy(j["id"]) and not j["readonly"]),
+                (
+                    "优先处理",
+                    lambda: self.host.queue.promote(j["id"]),
+                    any(x.get("job") == j["id"] for x in self.host.queue.waiting),
+                ),
                 ("用新设置重新导入", self.reuse, bool(j["sha"])),
                 ("重新识别原件…", self.rescan_job, bool(j["sha"]) and not self.host.queue.busy(j["id"])),
                 ("定位本地目录", lambda: self.host.open_dir(taskdir(j["id"]))),
@@ -437,6 +447,25 @@ class History(QWidget):
             ],
             position,
         )
+
+    def change_budget(self):
+        from PySide6.QtWidgets import QInputDialog
+
+        j = self.current()
+        limit, ok = QInputDialog.getInt(
+            self,
+            "API 请求总上限",
+            f"已请求 {j['calls']} 次。含重试，0 表示无限制。",
+            j["settings"].get("call_limit", 0),
+            0,
+            1000000,
+        )
+        if ok:
+            try:
+                store.set_limit(j["id"], limit)
+                self.refresh()
+            except ValueError as e:
+                self.host.toast(str(e), True)
 
     def reuse(self):
         j = self.current()

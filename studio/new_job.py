@@ -207,7 +207,13 @@ class Fields(QFrame):
         self.source = Combo(SOURCES, prefs["source"], "源语言")
         self.target = Combo(TARGETS, prefs["target"], "译入语言")
         lay.addLayout(row((self.source, 1), label("→", "sub"), (self.target, 1), gap=6))
+        self.profile = Combo(
+            {"custom": "指定引擎", "fast": "快速离线初译", "study": "科研精读"}, prefs["profile"], "任务档"
+        )
+        self.profile.activated.connect(self.apply_profile)
+        lay.addWidget(self.profile)
         self.engine = Combo(options(), prefs["engine"])
+        self.engine.activated.connect(lambda *_: self.profile.choose("custom"))
         lay.addLayout(field("翻译引擎", self.engine))
         self.engine_note = label("", "sub", True)
         lay.addWidget(self.engine_note)
@@ -246,6 +252,21 @@ class Fields(QFrame):
             self.pages = d.pages.text().strip()
             self.sync()
 
+    def apply_profile(self, *_):
+        mode = self.profile.value()
+        if mode != "custom":
+            key = "hy-7" if mode == "study" else "hy-18"
+            if (
+                mode == "fast"
+                and status(key) != "已安装"
+                and self.source.value() in ("en", "auto")
+                and self.target.value() == "zh"
+                and status("argos-en-zh") == "已安装"
+            ):
+                key = "argos-en-zh"
+            self.engine.choose(key)
+        self.sync()
+
     def engine_change(self):
         if self.engine.value() in ("argos-en-zh", "argos-zh-en"):
             self.source.choose("auto")
@@ -255,6 +276,7 @@ class Fields(QFrame):
     def sync(self, *args):
         for k in ("source", "target", "engine", "genre", "mode", "dual"):
             self.prefs[k] = getattr(self, k).value()
+        self.prefs["profile"] = self.profile.value()
         key = self.engine.value()
         if key in PROVIDERS:
             p = self.prefs["providers"][key]

@@ -159,7 +159,9 @@ class EnginePage(QWidget):
         self.views.setAccessibleName("引擎类别")
         body = box(local, pad=15, gap=12)
         self.runtime = Combo(
-            {"llama-cpu": "CPU", "llama-vulkan": "Vulkan 显卡"}, host.prefs["runtime"], "本地大模型运行程序"
+            {"llama-cpu": "CPU", "llama-vulkan": "Vulkan 显卡", "llama-cuda": "NVIDIA CUDA"},
+            host.prefs["runtime"],
+            "本地大模型运行程序",
         )
         self.runtime.setMinimumWidth(154)
         self.runtime.currentIndexChanged.connect(self.set_runtime)
@@ -302,7 +304,7 @@ class EnginePage(QWidget):
             if spec
             else Path(external_models().get(key, {}).get("path", "")).is_file()
         )
-        runtime = spec and spec.kind == "runtime"
+        runtime = spec and spec.kind in ("runtime", "library")
         if external:
             self.details.setText("外部模型   ·   " + external_models().get(key, {}).get("path", ""))
         else:
@@ -319,7 +321,7 @@ class EnginePage(QWidget):
         )
         self.test.setEnabled(bool(ready and not runtime))
         self.use_btn.setText("设为运行程序" if runtime else "用于翻译")
-        self.use_btn.setEnabled(ready)
+        self.use_btn.setEnabled(ready and not (spec and spec.kind == "library"))
         self.use_btn.setProperty("tone", "primary" if ready else "")
         from .theme import polish
 
@@ -379,6 +381,9 @@ class EnginePage(QWidget):
             self.submit(dict(op="register", file=path))
 
     def obtain(self):
+        if self.host.prefs["strict_offline"]:
+            self.host.toast("严格离线已启用，可选择已下载的官方文件。", True)
+            return
         key = self.key()
         if not key or key.startswith("external-"):
             return
@@ -412,7 +417,7 @@ class EnginePage(QWidget):
     def local_file(self):
         key = self.key()
         spec = CATALOG[key]
-        ext = {"pair": "argosmodel", "runtime": "zip", "model": "gguf"}[spec.kind]
+        ext = {"pair": "argosmodel", "runtime": "zip", "model": "gguf", "library": "zip"}[spec.kind]
         path, _ = QFileDialog.getOpenFileName(self, "选择该版本的官方文件", "", f"{spec.name} (*.{ext})")
         if path:
             self.submit(dict(op="install", key=key, file=path))

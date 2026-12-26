@@ -37,7 +37,8 @@ def _bind(proc):
 
 
 class LocalServer:
-    def __init__(self, key, runtime, emit, stop):
+    def __init__(self, key, runtime, emit, stop, settings=None):
+        settings = settings or {}
         self.proc = None
         self.job = None
         self.endpoint = ""
@@ -57,6 +58,12 @@ class LocalServer:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
         self.endpoint = f"http://127.0.0.1:{port}/v1"
+        parallel = max(1, min(int(settings.get("parallel", 1)), 4))
+        context = max(4096, min(int(settings.get("context_size", 4096)), 16384))
+        layers = max(0, min(int(settings.get("gpu_layers", 99)), 99))
+        kv = settings.get("kv_type", "f16")
+        if kv not in ("f16", "q8_0"):
+            raise ValueError("不支持的 KV 缓存类型。")
         params = [
             str(executable),
             "--host",
@@ -66,11 +73,15 @@ class LocalServer:
             "-m",
             str(model),
             "-c",
-            "4096",
+            str(context * parallel),
+            "-ctk",
+            kv,
+            "-ctv",
+            kv,
             "-ngl",
-            "99" if runtime == "llama-vulkan" else "0",
+            str(layers) if runtime != "llama-cpu" else "0",
             "-np",
-            "1",
+            str(parallel),
             "--alias",
             "studio",
             "--no-webui",
@@ -100,6 +111,11 @@ class LocalServer:
                 "PROGRAMFILES(X86)",
             )
         }
+        if runtime == "llama-cuda":
+            libs = verify("cuda-libs", emit, stop)
+            if not (executable.parent / "ggml-cuda.dll").is_file():
+                raise ValueError("CUDA 后端缺失，请重新安装运行程序。")
+            env["PATH"] = str(libs) + os.pathsep + env.get("PATH", "")
         env["LLAMA_API_KEY"] = self.auth
         try:
             self.proc = subprocess.Popen(

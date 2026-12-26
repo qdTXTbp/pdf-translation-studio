@@ -209,6 +209,13 @@ class Queue(QObject):
             store.set_state(key, "已暂停", "尚未开始，可继续")
         self.changed.emit()
 
+    def promote(self, key):
+        match = next((x for x in self.waiting if x.get("job") == key), None)
+        if match:
+            self.waiting.remove(match)
+            self.waiting.appendleft(match)
+            self.changed.emit()
+
     def stop_all(self):
         self.shutting = True
         for item in self.waiting:

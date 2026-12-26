@@ -341,6 +341,32 @@ def _store(c, key, old, new, rev=None, action="", calls=0, tokens=0):
     )
 
 
+def reserve(key, attempt, limit):
+    from .engines import BudgetExhausted
+
+    with db(True) as c:
+        check_attempt(c, key, attempt)
+        result = c.execute(
+            "UPDATE jobs SET calls=calls+1 WHERE id=? AND state!='正在停止' AND (?=0 OR calls<?)",
+            (key, limit, limit),
+        )
+        if result.rowcount != 1:
+            if c.execute("SELECT state FROM jobs WHERE id=?", (key,)).fetchone()[0] == "正在停止":
+                raise InterruptedError()
+            raise BudgetExhausted("请求预算已用尽，已暂停。可在任务菜单调整上限后继续。")
+
+
+def set_limit(key, limit):
+    with db(True) as c:
+        _active(c, key)
+        job = _object(c.execute("SELECT * FROM jobs WHERE id=?", (key,)).fetchone())
+        if job["state"] in BUSY | {"排队"} or not 0 <= limit <= 1000000:
+            raise ValueError("请在任务空闲时设置请求上限。")
+        c.execute(
+            "UPDATE jobs SET settings=? WHERE id=?", (encode({**job["settings"], "call_limit": limit}), key)
+        )
+
+
 def next_pass(key, attempt):
     with db(True) as c:
         check_attempt(c, key, attempt)

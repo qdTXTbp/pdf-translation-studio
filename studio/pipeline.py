@@ -154,9 +154,25 @@ def _cache_key(b, settings):
                 "target",
                 "genre",
                 "glossary_hash",
+                "profile",
+                "context_size",
+                "kv_type",
+                "gpu_layers",
+                "parallel",
+                "auto_fix",
+                "review_engine",
             )
         ]
-        + [b["src"], b["terms"], b["kind"], b.get("context"), b.get("conflicts"), TEMPLATE_VERSION]
+        + [
+            "science210.1",
+            b.get("cell"),
+            b["src"],
+            b["terms"],
+            b["kind"],
+            b.get("context"),
+            b.get("conflicts"),
+            TEMPLATE_VERSION,
+        ]
     )
 
 
@@ -189,6 +205,56 @@ def _translate(b, settings, engine):
     elif not any(x in test["issues"] for x in retry) and not changes(raw, candidate):
         test.setdefault("auto", []).append([raw, test["text"], "补译"])
         b.update(test)
+
+
+def _parallel(engine, work, settings, cache, stop):
+    """One verified server, bounded slots. Only the caller writes checkpoints."""
+    from concurrent.futures import ThreadPoolExecutor
+    from copy import copy
+
+    def translate(block):
+        isolated = copy(engine)
+        isolated.calls = isolated.tokens = 0
+        try:
+            _translate(block, settings, isolated)
+        except ValueError as e:
+            block.update(error=str(e), issues=["翻译失败"])
+        return isolated.calls, isolated.tokens
+
+    slots = min(4, max(1, int(settings.get("parallel", 1))))
+    with ThreadPoolExecutor(max_workers=slots) as pool:
+        for pos in range(0, len(work), slots):
+            futures = {}
+            group = work[pos : pos + slots]
+            for block in group:
+                if stop():
+                    raise InterruptedError()
+                key = block["cache"] = _cache_key(block, settings)
+                if key not in cache and key not in futures:
+                    futures[key] = pool.submit(translate, block)
+            for block in group:
+                if stop():
+                    raise InterruptedError()
+                key = block["cache"]
+                if key in cache:
+                    block["initial"] = cache[key]
+                    block.pop("error", None)
+                    review_result(
+                        block, cache[key], settings["target"], auto_fix=settings.get("auto_fix", True)
+                    )
+                    block["reused"] = True
+                    calls = tokens = 0
+                else:
+                    future = futures.pop(key, None)
+                    calls, tokens = future.result() if future else translate(block)
+                    if (
+                        not block.get("error")
+                        and not block.get("pending")
+                        and not block["issues"]
+                        and not block.get("auto")
+                    ):
+                        cache[key] = block["initial"]
+                yield block, calls, tokens
 
 
 class JobRun:
@@ -240,13 +306,26 @@ class JobRun:
         ]
         if work:
             self.phase("翻译", "检查翻译引擎")
-            with Engine(self.settings, self.emit, self.stop) as engine:
+            with Engine(
+                dict(self.settings, _job=self.key, _attempt=self.attempt), self.emit, self.stop
+            ) as engine:
                 rev = store.next_pass(self.key, self.attempt)
                 cache = {}
                 for b in blocks:
                     if b.get("cache") and b.get("initial") and not b.get("error") and not b.get("pending"):
                         cache[b["cache"]] = b["initial"]
-                for index, b in enumerate(work):
+                concurrent = getattr(engine, "server", None) and self.settings.get("parallel", 1) > 1
+                if concurrent:
+                    for idx, (b, calls, tokens) in enumerate(
+                        _parallel(engine, work, self.settings, cache, self.stop)
+                    ):
+                        self.emit(idx, len(work), f"第 {b['page'] + 1} 页 · 本机并行翻译")
+                        store.checkpoint(self.key, b, rev, self.attempt, calls, tokens)
+                        if b.get("error") and not any(
+                            w in b["error"] for w in ("公式标记", "空译文", "长度限制", "结果为空")
+                        ):
+                            raise ValueError(b["error"])
+                for index, b in enumerate([] if concurrent else work):
                     if self.stop():
                         raise InterruptedError()
                     self.emit(index, len(work), f"第 {b['page'] + 1} 页  ·  翻译及校对")
@@ -273,18 +352,61 @@ class JobRun:
                         b["error"] = str(exc)
                         b["issues"] = ["翻译失败"]
                         store.checkpoint(
-                            self.key, b, rev, self.attempt, engine.calls - calls, engine.tokens - tokens
+                            self.key,
+                            b,
+                            rev,
+                            self.attempt,
+                            0 if getattr(engine, "reserved", False) else engine.calls - calls,
+                            engine.tokens - tokens,
                         )
                         if not any(w in str(exc) for w in ("公式标记", "空译文", "长度限制", "结果为空")):
                             raise
                         continue
                     store.checkpoint(
-                        self.key, b, rev, self.attempt, engine.calls - calls, engine.tokens - tokens
+                        self.key,
+                        b,
+                        rev,
+                        self.attempt,
+                        0 if getattr(engine, "reserved", False) else engine.calls - calls,
+                        engine.tokens - tokens,
                     )
+            self.second_pass(work, rev)
         self.export(
             skip_review=self.settings.get("skip_review", False),
             use_candidates=self.settings.get("use_candidates", False),
         )
+
+    def second_pass(self, work, rev):
+        key = self.settings.get("review_engine")
+        risks = [
+            b
+            for b in work
+            if not b.get("confirmed")
+            and not b.get("error")
+            and (b.get("pending") or b.get("issues") or b["kind"] == "title" or re.search(r"\d", b["src"]))
+        ]
+        if not risks or key not in ("hy-7", "hy-3-7") or key == self.settings["engine"]:
+            return
+        self.phase("翻译", "本地模型独立复核 · 不改写译文")
+        with Engine(
+            dict(self.settings, engine=key, strict_offline=True, parallel=1), self.emit, self.stop
+        ) as reviewer:
+            for i, b in enumerate(risks):
+                if self.stop():
+                    raise InterruptedError()
+                self.emit(i, len(risks), "核对高风险段落")
+                calls, tokens = reviewer.calls, reviewer.tokens
+                alternate = reviewer.translate(b["src"], b.get("terms", []), context=b.get("context", ""))
+                evidence = changes(b.get("pending") or b["text"], alternate)
+                reason = "、".join(evidence) or (
+                    "两次译文一致" if alternate == b["text"] else "措辞不同，请对照原文"
+                )
+                b["second_opinion"] = dict(model=key, text=alternate, reason=reason)
+                if evidence:
+                    b["issues"].append("复核存在差异 · " + reason)
+                store.checkpoint(
+                    self.key, b, rev, self.attempt, reviewer.calls - calls, reviewer.tokens - tokens
+                )
 
     def translate_one(self, bid, revision):
         store.ensure_original(self.key, self.stop)
@@ -292,7 +414,9 @@ class JobRun:
         if not b:
             raise ValueError("找不到原文段落。")
         self.phase("重译", "只重新翻译所选段落")
-        with Engine(self.settings, self.emit, self.stop) as engine:
+        with Engine(
+            dict(self.settings, _job=self.key, _attempt=self.attempt), self.emit, self.stop
+        ) as engine:
             value = engine.translate(b["src"], b.get("terms", []), retry=True, context=b.get("context", ""))
             if self.stop():
                 raise InterruptedError()
@@ -302,7 +426,7 @@ class JobRun:
                 "局部重译",
                 value,
                 expected=revision,
-                calls=engine.calls,
+                calls=0 if getattr(engine, "reserved", False) else engine.calls,
                 tokens=engine.tokens,
                 attempt=self.attempt,
             )

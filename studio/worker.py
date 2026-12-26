@@ -204,6 +204,23 @@ def execute(data, emit, stop):
 
         with Engine(data["settings"], emit, stop) as e:
             sample = "样品厚度为 0.25 mm。" if e.target == "en" else "The sample thickness is 0.25 mm."
+            if e.key not in ("openai", "ollama", "lmstudio", "deepseek") and e.target == "zh":
+                import time
+
+                t = time.monotonic()
+                items = [
+                    (sample, [], ""),
+                    ("The results show no change in Fe²⁺ at 25 °C.", [], ""),
+                    ("Cordierite crystals are transparent.", [("Cordierite", "堇青石")], ""),
+                    ("Pressure", [], "Specimen A | kPa"),
+                ]
+                answers = [e.translate(text, terms, context=context) for text, terms, context in items]
+                return dict(
+                    src=f"四项实测 · {time.monotonic() - t:.1f} 秒",
+                    answer=" / ".join(answers),
+                    calls=e.calls,
+                    tokens=e.tokens,
+                )
             return dict(src=sample, answer=e.translate(sample), calls=e.calls, tokens=e.tokens)
     if op == "backup":
         from .maintenance import snapshot
@@ -253,8 +270,12 @@ def main(ticket):
     try:
         result = execute(data, emit, stop)
         response = {"ok": True, "data": result}
-    except InterruptedError:
-        response.update(canceled=True, message="已停止，保留已保存的进度")
+    except InterruptedError as e:
+        from .engines import BudgetExhausted
+
+        response.update(
+            canceled=True, message=str(e) if isinstance(e, BudgetExhausted) else "已停止，保留已保存的进度"
+        )
     except Exception as exc:
         msg = str(exc) if isinstance(exc, ValueError) and not isinstance(exc, json.JSONDecodeError) else ""
         if isinstance(exc, PermissionError):

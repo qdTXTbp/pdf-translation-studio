@@ -66,6 +66,10 @@ def _fetch(client, item, url, path, sidecar, emit, stop):
 
 
 def download(key, emit=lambda *a: None, stop=lambda: False, mirror=False, client=None):
+    from .engines import offline
+
+    if offline():
+        raise ValueError("严格离线禁止下载资源。")
     item = CATALOG[key]
     folder = HOME / "cache"
     partial = folder / (key + ".partial")

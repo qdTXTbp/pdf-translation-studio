@@ -133,6 +133,46 @@ class Preferences(QWidget):
         tl.addWidget(
             label("限制新建、继续、重译和试译使用的翻译服务。仍可手动下载模型和查询服务列表。", "sub", True)
         )
+        from PySide6.QtWidgets import QSpinBox
+
+        self.strict = QCheckBox("严格离线 · 禁用外部 API、本机外部服务及所有在线下载和更新")
+        self.strict.setChecked(self.p["strict_offline"])
+        self.limit = QSpinBox()
+        self.limit.setRange(0, 1000000)
+        self.limit.setSpecialValueText("不限制")
+        self.limit.setValue(self.p["call_limit"])
+        self.limit.setAccessibleName("新任务 API 请求总上限")
+        tl.addWidget(self.strict)
+        tl.addLayout(row(label("每份文档的 API 请求总上限（含重试）", "smalltitle"), None, self.limit))
+        tl.addWidget(
+            label("触及上限时自动暂停，可在任务菜单增加额度。服务未提供账单时费用未知。", "sub", True)
+        )
+        self.strict.toggled.connect(self.save)
+        self.limit.valueChanged.connect(self.save)
+        self.options = {}
+        for name, title, items in [
+            (
+                "gpu_layers",
+                "GPU 卸载层数",
+                {99: "尽可能全部", 32: "32 层", 16: "16 层", 8: "8 层", 0: "0 层"},
+            ),
+            ("context_size", "每路上下文", {4096: "4096", 8192: "8192", 16384: "16384"}),
+            ("kv_type", "KV 缓存", {"f16": "F16", "q8_0": "Q8_0"}),
+            ("parallel", "本地并发段数", {1: "1", 2: "2", 4: "4"}),
+            (
+                "review_engine",
+                "高风险段本地复核",
+                {"": "关闭", "hy-7": "HY-MT 1.5 7B", "hy-3-7": "Hy-MT3 7B"},
+            ),
+            ("tm_scope", "人工确认记忆建议", {"document": "仅本文", "global": "跨文献匹配", "off": "关闭"}),
+        ]:
+            control = Combo(items, self.p[name], title)
+            self.options[name] = control
+            tl.addLayout(row(label(title, "smalltitle"), None, control))
+            control.currentIndexChanged.connect(self.save)
+        tl.addWidget(
+            label("并发和较长上下文将增加显存使用。启用复核需安装所选模型，仅生成本地对照意见。", "sub", True)
+        )
         lay.addWidget(translation)
         files, fl = frame(pad=20, gap=10)
         fl.addWidget(label("文件与迁移", "h2"))
@@ -201,7 +241,10 @@ class Preferences(QWidget):
         self.host.apply_theme()
 
     def save(self, *args):
+        self.p.update({name: widget.value() for name, widget in self.options.items()})
         self.p.update(
+            strict_offline=self.strict.isChecked(),
+            call_limit=self.limit.value(),
             theme=self.theme.value(),
             scale=self.scale.value(),
             motion=not self.reduce.isChecked(),

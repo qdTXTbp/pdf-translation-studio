@@ -20,12 +20,24 @@ PROVIDERS = {
     "ollama": ("Ollama", "http://127.0.0.1:11434/v1", ""),
     "lmstudio": ("LM Studio", "http://127.0.0.1:1234/v1", ""),
 }
-TEMPLATE_VERSION = 3
+TEMPLATE_VERSION = 4
+
+
+class BudgetExhausted(InterruptedError):
+    pass
+
+
+def offline(settings=None):
+    from .settings import preferences
+
+    return bool((settings or {}).get("strict_offline") or preferences()["strict_offline"])
+
+
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
 
 def options():
-    items = {k: r.name for k, r in CATALOG.items() if r.kind != "runtime"}
+    items = {k: r.name for k, r in CATALOG.items() if r.kind in ("model", "pair")}
     items.update({k: d["name"] + " · GGUF" for k, d in external_models().items()})
     items.update({k: v[0] for k, v in PROVIDERS.items()})
     return items
@@ -72,6 +84,8 @@ def _failure(code):
 
 
 def model_list(url, auth=None):
+    if offline():
+        raise ValueError("严格离线禁止请求模型列表。")
     url = validate_endpoint(url)
     if auth is None:
         auth = credentials.get(url)
@@ -90,7 +104,16 @@ def _chunks(t, limit):
         k = max(t.rfind(c, limit // 2, limit) for c in "\n.!?。！？；;")
         if k < 0:
             k = t.rfind(" ", limit // 2, limit)
-        k = (k + 1) if k > 0 else limit
+        protected = [m.span() for m in PROTECTED.finditer(t) if m.start() < limit]
+        boundaries = [
+            m.end()
+            for m in re.finditer(r"[。！？；;\n]|[.!?](?=\s)|\s+|(?<=[一-龥])(?=[一-龥])", t[:limit])
+            if not any(a < m.end() < b for a, b in protected)
+        ]
+        if not boundaries:
+            raise ValueError("连续公式或标识超出长度限制，请手动拆分。")
+        natural = [x for x in boundaries if x > limit // 2 and t[x - 1] in "。！？.!?；;\n"]
+        k = (natural or boundaries)[-1]
         yield t[:k].strip()
         t = t[k:].strip()
     if t:
@@ -181,6 +204,8 @@ class Engine(AbstractContextManager):
         self.calls = 0
         self.tokens = 0
         self.last = 0.0
+        self.reserved = False
+        self.timings = []
         self.model = self.key
         self.url = ""
         self.auth = ""
@@ -191,6 +216,8 @@ class Engine(AbstractContextManager):
                 self.pair = Pair(self.key, self.source, self.target, self.emit, self.stop)
                 return self
             if self.key in PROVIDERS:
+                if offline(self.settings):
+                    raise ValueError("严格离线禁止连接 API 或外部本机服务。")
                 self.url = validate_endpoint(self.settings["endpoint"])
                 if remote(self.settings):
                     from .settings import preferences
@@ -207,9 +234,9 @@ class Engine(AbstractContextManager):
                 if self.key not in options():
                     raise ValueError("找不到所选本地模型。")
                 runtime = self.settings.get("runtime", "llama-cpu")
-                if runtime not in ("llama-cpu", "llama-vulkan"):
+                if runtime not in ("llama-cpu", "llama-vulkan", "llama-cuda"):
                     raise ValueError("需要选择 llama.cpp 运行程序。")
-                self.server = LocalServer(self.key, runtime, self.emit, self.stop)
+                self.server = LocalServer(self.key, runtime, self.emit, self.stop, self.settings)
                 self.url = self.server.endpoint
                 self.auth = self.server.auth
                 self.model = "studio"
@@ -247,12 +274,43 @@ class Engine(AbstractContextManager):
             temperature=0.2 if retry else 0.1,
             max_tokens=min(2048, max(160, round(len(src) * 2.4) + 80)),
         )
+        if self.server:
+            payload["cache_prompt"] = True
+        if self.key.startswith("hy-3-"):
+            large = self.key == "hy-3-30"
+            payload.update(
+                temperature=0.7,
+                top_p=1.0 if large else 0.6,
+                top_k=-1 if large else 20,
+                repeat_penalty=1.0 if large else 1.05,
+                seed=42,
+            )
+            if context:
+                payload["messages"][0]["content"] = (
+                    "【背景信息】\n"
+                    + context
+                    + "\n\n"
+                    + _prompt(text, self.target, terms, True, "", retry)[0]["content"]
+                )
         if self.key == "deepseek" and urlsplit(self.url).hostname == "api.deepseek.com":
             payload["thinking"] = {"type": "disabled"}
         for attempt in range(3):
             if self.stop():
                 raise InterruptedError()
-            self._wait(1 / max(1, self.settings.get("qps", 3)) - (time.monotonic() - self.last))
+            if not self.server:
+                self._wait(1 / max(1, self.settings.get("qps", 3)) - (time.monotonic() - self.last))
+                if offline(self.settings):
+                    raise ValueError("严格离线禁止外部连接。")
+                if self.stop():
+                    raise InterruptedError()
+                limit = int(self.settings.get("call_limit", 0))
+                if self.settings.get("_job"):
+                    from .store import reserve
+
+                    reserve(self.settings["_job"], self.settings["_attempt"], limit)
+                    self.reserved = True
+                elif limit and self.calls >= limit:
+                    raise BudgetExhausted("请求预算已用尽，可在任务菜单调整上限后继续。")
             self.last = time.monotonic()
             try:
                 self.calls += 1
@@ -264,6 +322,14 @@ class Engine(AbstractContextManager):
                     raise ValueError(_failure(r.status_code))
                 data = r.json()
                 self.tokens += int((data.get("usage") or {}).get("total_tokens", 0))
+                if self.server:
+                    self.timings.append(
+                        {
+                            k: v
+                            for k, v in (data.get("timings") or {}).items()
+                            if k in ("prompt_n", "predicted_n", "prompt_per_second", "predicted_per_second")
+                        }
+                    )
                 choice = data["choices"][0]
                 if choice.get("finish_reason") == "length":
                     raise ValueError("译文超出模型长度限制，请缩短原文重试。")
@@ -273,6 +339,8 @@ class Engine(AbstractContextManager):
                 output = re.sub(r"^<think>[\s\S]*?</think>\s*", "", output.strip())
                 return _recover(output, objects) if objects else output
             except httpx.HTTPError as e:
+                if attempt >= 2 and isinstance(e, httpx.TimeoutException):
+                    raise ValueError("服务响应超时，已保留断点。") from e
                 if attempt >= 2:
                     raise ValueError("当前引擎连接中断，可重新连接后继续此任务。") from e
                 self._wait(1.5 ** (attempt + 1))

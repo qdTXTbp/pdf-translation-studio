@@ -633,6 +633,16 @@ class Review(QWidget):
             ]
             self.difference.setText("\n".join(fields)[:450] or b.get("reason", "确认后才写入"))
         tips = []
+        if opinion := b.get("second_opinion"):
+            tips.append("本地复核 · " + opinion["reason"] + "\n" + opinion["text"])
+        if b and self.value["settings"].get("tm_scope", "off") != "off":
+            from .library import candidates
+
+            hits = candidates(
+                self.uid, self.value["settings"], b, self.value["settings"]["tm_scope"] == "global"
+            )
+            if hits:
+                tips.append(f"记忆建议 {hits[0]['score']}% · {hits[0]['tgt'][:130]}")
         for k, v in b.get("terms", []):
             tips.append(k + "  →  " + v)
         for k, choices in b.get("conflicts", []):

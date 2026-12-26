@@ -103,6 +103,100 @@ CATALOG = {
         "Tencent HY Community License · 请阅读模型条款",
         9,
     ),
+    "hy-3-18": Resource(
+        "Hy-MT3 · 1.8B Q4_K_M",
+        "model",
+        "Q4_K_M",
+        1348432160,
+        "bae6e591103654ff43ef0de7d1492f6e6df1f955505f6bb2cc52e86fc399a942",
+        (
+            "https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF/resolve/02969629feae5b30a9c084179517a5de188f8862/Hy-MT3-1.8B-Q4_K_M.gguf",
+            "https://hf-mirror.com/tencent/Hy-MT3-1.8B-GGUF/resolve/02969629feae5b30a9c084179517a5de188f8862/Hy-MT3-1.8B-Q4_K_M.gguf",
+        ),
+        "实验版 · 需 llama.cpp",
+        "Tencent · apache-2.0",
+        4,
+    ),
+    "hy-3-7": Resource(
+        "Hy-MT3 · 7B Q4_K_M",
+        "model",
+        "Q4_K_M",
+        5145531232,
+        "e08a5098918c6615e1a84fbe714637237bfdc832e17761bdde4bb65878eb17c9",
+        (
+            "https://huggingface.co/tencent/Hy-MT3-7B-GGUF/resolve/4447cb3fa166b0a9b7219fe942a7fa979ac46423/Hy-MT3-7B-Q4_K_M.gguf",
+            "https://hf-mirror.com/tencent/Hy-MT3-7B-GGUF/resolve/4447cb3fa166b0a9b7219fe942a7fa979ac46423/Hy-MT3-7B-Q4_K_M.gguf",
+        ),
+        "实验版 · 需 llama.cpp",
+        "Tencent · apache-2.0",
+        9,
+    ),
+    "hy-3-18-q8": Resource(
+        "Hy-MT3 · 1.8B Q8_0",
+        "model",
+        "Q8_0",
+        1908528448,
+        "03e246991a57d31fe01ac203331e032eabd327ffd0098e570411b811f6119af8",
+        (
+            "https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF/resolve/02969629feae5b30a9c084179517a5de188f8862/Hy-MT3-1.8B-Q8_0.gguf",
+            "https://hf-mirror.com/tencent/Hy-MT3-1.8B-GGUF/resolve/02969629feae5b30a9c084179517a5de188f8862/Hy-MT3-1.8B-Q8_0.gguf",
+        ),
+        "实验版 · 需 llama.cpp",
+        "Tencent · apache-2.0",
+        5,
+    ),
+    "hy-3-7-q8": Resource(
+        "Hy-MT3 · 7B Q8_0",
+        "model",
+        "Q8_0",
+        8725748608,
+        "f116ef733c802630375183ba5f6c8f92506f2d354ed708f5b2b9efb7cf621849",
+        (
+            "https://huggingface.co/tencent/Hy-MT3-7B-GGUF/resolve/4447cb3fa166b0a9b7219fe942a7fa979ac46423/Hy-MT3-7B-Q8_0.gguf",
+            "https://hf-mirror.com/tencent/Hy-MT3-7B-GGUF/resolve/4447cb3fa166b0a9b7219fe942a7fa979ac46423/Hy-MT3-7B-Q8_0.gguf",
+        ),
+        "实验版 · 需 llama.cpp",
+        "Tencent · apache-2.0",
+        12,
+    ),
+    "hy-3-30": Resource(
+        "Hy-MT3 · 30B-A3B Q4_K_M",
+        "model",
+        "Q4_K_M",
+        19502694048,
+        "6e301af0e6d374ff16953dd61665c53e2993ef0b439e2d5ee28f1b6f6570bfea",
+        (
+            "https://huggingface.co/tencent/Hy-MT3-30B-A3B-GGUF/resolve/f42e8581c94e4d1b2259d6171fa199a7fae56edd/Hy-MT3-30B-A3B-Q4_K_M.gguf",
+            "https://hf-mirror.com/tencent/Hy-MT3-30B-A3B-GGUF/resolve/f42e8581c94e4d1b2259d6171fa199a7fae56edd/Hy-MT3-30B-A3B-Q4_K_M.gguf",
+        ),
+        "大内存实验版 · 需 llama.cpp",
+        "Tencent · apache-2.0",
+        26,
+    ),
+    "cuda-libs": Resource(
+        "CUDA 13.5 依赖库",
+        "library",
+        "b13526",
+        426314199,
+        "c2bf4cc202bfbaaa7a0b75f5082457c3811326947bb216059b72839d844e9cba",
+        (
+            "https://github.com/ggml-org/llama.cpp/releases/download/b13526/cudart-llama-bin-win-cuda-13.5-x64.zip",
+        ),
+        "NVIDIA · 需同时安装 CUDA 依赖库及运行程序",
+        "NVIDIA CUDA",
+    ),
+    "llama-cuda": Resource(
+        "llama.cpp · CUDA 13.5",
+        "runtime",
+        "b13526",
+        240449213,
+        "f17f1a78b7d9599442726ccdaccf19397043a444fafa2c4236dd0e8117fe6ea3",
+        (
+            "https://github.com/ggml-org/llama.cpp/releases/download/b13526/llama-b13526-bin-win-cuda-13.5-x64.zip",
+        ),
+        "NVIDIA · 需同时安装 CUDA 依赖库及运行程序",
+        "llama.cpp · MIT",
+    ),
 }
 
 
@@ -181,7 +275,12 @@ def active(key):
 def main_file(key, path):
     return (
         path
-        / {"pair": "model/model.bin", "model": "model.gguf", "runtime": "llama-server.exe"}[CATALOG[key].kind]
+        / {
+            "pair": "model/model.bin",
+            "model": "model.gguf",
+            "runtime": "llama-server.exe",
+            "library": "cudart64_13.dll",
+        }[CATALOG[key].kind]
     )
 
 
