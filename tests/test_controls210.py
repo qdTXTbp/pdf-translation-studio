@@ -243,3 +243,22 @@ def test_unknown_charges_stay_unknown(value):
     assert usage.charge(value) == (None, None)
     assert usage.tokens({"total_tokens": False}) is None
     assert "余额" in engines._failure(402)
+
+
+def test_partial_offload_has_weight_budget_and_cuda_margin(tmp_path):
+    from studio import device
+
+    gguf = tmp_path / "fixture.gguf"
+    gguf.write_bytes(b"GGUF" + b"\0" * 80 + b"model.block_count\x04\0\0\0\x20\0\0\0")
+    assert device.layer_count(gguf) == 32
+    gpu = [dict(id="CUDA0", name="NVIDIA", index=0, total=12199, free=11042)]
+    with pytest.raises(device.DeviceError):
+        device.choose(gpu, -1, 8326, 99, 4096, 1, "f16")
+    with pytest.raises(device.DeviceError):
+        device.choose(gpu, -1, 8326, 32, 4096, 2, "f16", 32)
+    assert device.choose(gpu, -1, 8326, 16, 4096, 1, "f16", 32)["id"] == "CUDA0"
+    gpu[0]["free"] = 3000
+    with pytest.raises(device.DeviceError):
+        device.choose(gpu, -1, 8326, 8, 4096, 1, "f16", 32)
+    with pytest.raises(device.DeviceError):
+        device.choose(gpu, -1, 8326, 8, 4096, 1, "f16", None)

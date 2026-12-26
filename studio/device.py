@@ -19,16 +19,39 @@ def devices(output, runtime):
     return result
 
 
-def choose(rows, index, model_mib, layers, context, parallel, kv):
+def layer_count(model):
+    """Read only the bounded GGUF summary. Unknown architectures keep the full-weight estimate."""
+    with model.open("rb") as f:
+        data = f.read(65536)
+    if data[:4] != b"GGUF":
+        return None
+    m = re.search(rb"\.block_count\x04\x00\x00\x00(.{4})", data, re.S)
+    if m:
+        n = int.from_bytes(m[1], "little")
+        if 1 <= n <= 256:
+            return n
+    return None
+
+
+def choose(rows, index, model_mib, layers, context, parallel, kv, blocks=None):
     eligible = [r for r in rows if index == -1 or r["index"] == index]
     if not eligible:
         raise DeviceError("没有找到所选设备，请检查驱动、设备编号或改用 CPU。")
     # Keep an explicit safety margin. Estimate the KV budget, never shorten the context.
     reserve = 1024 + int(context * parallel * (0.125 if kv == "f16" else 0.063))
-    viable = [r for r in eligible if r["free"] >= reserve + (model_mib if layers == 99 else 0)]
+    # Partial offload still allocates weights. Allow headroom for embeddings and scratch buffers.
+    fraction = min(1.0, (layers + 4) / blocks) if blocks and layers < 99 else 1.0
+    weights = int(model_mib * fraction + 0.999)
+
+    def required(r):
+        # A full 7B Q8 on a 12 GiB laptop approached the driver limit even at a single slot.
+        runtime_extra = 1536 if r["id"].startswith("CUDA") and weights >= 8000 else 0
+        return reserve + weights + runtime_extra
+
+    viable = [r for r in eligible if r["free"] >= required(r)]
     if not viable:
         raise DeviceError(
-            f"当前显存不足，需为设备和上下文预留约 {reserve} MiB。请减少卸载层数或手动切换至 CPU。"
+            f"当前显存不足，含权重、上下文和余量预计需 {min(map(required, eligible))} MiB。请减少卸载层数或手动切换至 CPU。"
         )
     return max(viable, key=lambda r: ("nvidia" in r["name"].lower(), -r["index"]))
 
@@ -60,6 +83,7 @@ def plan(exe, env, runtime, settings, model, layers, context, parallel, kv):
         context,
         parallel,
         kv,
+        layer_count(model) if layers < 99 else None,
     )
     name = f"{gpu['id']} · {gpu['name']}"
     layers_label = "全部" if layers == 99 else str(layers)
