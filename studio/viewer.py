@@ -18,6 +18,7 @@ from .ui import Elided, auxiliary, box, ib, label, row, short
 class Canvas(QGraphicsView):
     picked = Signal(str)
     region = Signal(list)
+    scrolled = Signal(str, float)
     pageInfo = Signal(int, int)
     magnified = Signal(float)
 
@@ -43,6 +44,7 @@ class Canvas(QGraphicsView):
         self.later = QTimer(self)
         self.later.setSingleShot(True)
         self.later.timeout.connect(self.request)
+        self.verticalScrollBar().sliderMoved.connect(lambda *_: self.map_scroll())
 
     def message(self, text):
         self.highlight = None
@@ -148,6 +150,32 @@ class Canvas(QGraphicsView):
             event.accept()
         else:
             super().wheelEvent(event)
+            self.map_scroll()
+
+    def map_scroll(self):
+        if (
+            not self.loaded
+            or not self.boxes
+            or not self.isVisible()
+            or self.receivers("2scrolled(QString,double)") == 0
+        ):
+            return
+        center = self.mapToScene(self.viewport().rect().center())
+        bounds = {k: self.transformed(r) for k, r in self.boxes.items()}
+        key = min(
+            bounds,
+            key=lambda k: (
+                abs(bounds[k].center().y() - center.y()),
+                abs(bounds[k].center().x() - center.x()),
+            ),
+        )
+        hit = bounds[key]
+        self.scrolled.emit(key, max(0, min(1, (center.y() - hit.top()) / max(1, hit.height()))))
+
+    def align_block(self, key, ratio):
+        if self.loaded and self.isVisible() and key in self.boxes:
+            box = self.transformed(self.boxes[key])
+            self.centerOn(box.center().x(), box.top() + box.height() * ratio)
 
     def mousePressEvent(self, event):
         self.press_pos = event.position()
@@ -155,6 +183,8 @@ class Canvas(QGraphicsView):
 
     def mouseReleaseEvent(self, event):
         super().mouseReleaseEvent(event)
+        if self.press_pos and (event.position() - self.press_pos).manhattanLength() > 6:
+            self.map_scroll()
         if not self.press_pos or not self.loaded:
             return
         if self.dragMode() == QGraphicsView.DragMode.RubberBandDrag:

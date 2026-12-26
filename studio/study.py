@@ -2,11 +2,13 @@
 
 from pathlib import Path
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox,
     QFileDialog,
     QGraphicsView,
     QListWidget,
+    QListWidgetItem,
     QPlainTextEdit,
     QSpinBox,
     QTabWidget,
@@ -67,6 +69,7 @@ def memory_dialog(parent, review=None):
     source = Combo({"auto": "请选择源语言", **TARGETS}, prefs.get("source", "auto"), "记忆源语言")
     domain = entry("专业或文档类型", prefs.get("genre", "学术论文"))
     scope = QCheckBox("检索其他文献和导入的候选")
+    scope.setChecked(prefs.get("tm_scope") == "global")
     machine = QCheckBox("同时收录机器候选")
     if review:
         d.layout_box.addLayout(row(source, scope, machine))
@@ -345,7 +348,14 @@ def study_dialog(r):
         d.accept()
         memory_dialog(r, r)
 
-    terms.addLayout(row(button("查看使用位置", locate), None, button("文档记忆与匹配", tm, "primary")))
+    terms.addLayout(
+        row(
+            button("查看使用位置", locate),
+            button("统一译名…", lambda: term_dialog(d, r, q.text())),
+            None,
+            button("文档记忆与匹配", tm, "primary"),
+        )
+    )
     notebook = tab("笔记与导出")
     title, doi, link = library.metadata(r.value, r.data)
     title_box = entry("题名", title)
@@ -419,4 +429,70 @@ def study_dialog(r):
         )
     )
     d.outer.addWidget(button("返回阅读", d.reject, "flat"))
+    d.exec()
+
+
+def term_dialog(parent, review, search):
+    d = Dialog(parent, "统一译名 · 先预览再创建候选", 765, 610)
+    term = entry("原文术语", search)
+    current = entry("当前译名")
+    target = entry("建议译名")
+    d.layout_box.addLayout(
+        row(field("原文术语", term), field("当前译名", current), field("建议译名", target))
+    )
+    result = QListWidget()
+    result.setAccessibleName("术语修改影响范围")
+    result.setWordWrap(True)
+    hint = label("仅检查本文。已确认段落、保留项、已有候选和科学信息变化项只列出，不改动。", "sub", True)
+
+    def reset(*_):
+        result.clear()
+        d.ok.setEnabled(False)
+
+    def propose():
+        ids = [
+            result.item(i).data(Qt.ItemDataRole.UserRole)
+            for i in range(result.count())
+            if result.item(i).checkState() == Qt.CheckState.Checked
+        ]
+        try:
+            count = library.propose_terms(
+                review.uid, review.value["revision"], term.text(), current.text(), target.text(), ids
+            )
+        except ValueError as exc:
+            warn(d, exc)
+            return
+        d.accept()
+        parent.accept()
+        review.load(review.uid, ids[0])
+        review.host.toast(f"已创建 {count} 条候选，原译文未覆盖。可在校对区核对或撤销整批。")
+
+    def preview():
+        reset()
+        try:
+            rows = library.term_preview(review.blocks.values(), term.text(), current.text(), target.text())
+        except ValueError as exc:
+            warn(d, exc)
+            return
+        for record in rows:
+            prefix = record["skip"] or "可建议"
+            item = QListWidgetItem(
+                f"第 {record['page'] + 1} 页 · {prefix}\n{record['source']}\n{record['before']}\n→ {record['after']}"
+            )
+            item.setData(Qt.ItemDataRole.UserRole, record["id"])
+            if record["skip"]:
+                item.setFlags(Qt.ItemFlag.NoItemFlags)
+            else:
+                item.setCheckState(Qt.CheckState.Checked)
+            result.addItem(item)
+        count = sum(not e["skip"] for e in rows)
+        hint.setText(f"查到 {len(rows)} 段，其中 {count} 段可创建候选。勾选需要的段落，再逐条确认。")
+        d.ok.setEnabled(bool(count))
+
+    d.layout_box.addLayout(row((hint, 1), button("全文预览", preview, "flat")))
+    d.layout_box.addWidget(result, 1)
+    d.actions("创建所选候选", propose)
+    for control in (term, current, target):
+        control.textChanged.connect(reset)
+    reset()
     d.exec()

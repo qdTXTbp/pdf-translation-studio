@@ -9,7 +9,7 @@ from datetime import datetime
 from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtWidgets import QHeaderView, QProgressBar, QStackedWidget, QWidget
 
-from . import recycle, store, theme
+from . import library, recycle, store, theme
 from .engines import options, remote
 from .outputs import DirectExport, Editions
 from .paths import taskdir
@@ -78,7 +78,7 @@ class History(QWidget):
         self.stack.addWidget(self.empty)
         full, body = frame("panel", pad=16, gap=12)
         self.stack.addWidget(full)
-        self.query = entry("按文件名或路径搜索")
+        self.query = entry("搜索题名、DOI、文件名、路径或 SHA")
         self.filter = Combo(
             ["全部任务", "运行中", "待校对", "疑似漏译", "已完成", "可继续", "历史成品"], name="筛选任务"
         )
@@ -197,6 +197,7 @@ class History(QWidget):
 
     def refresh(self, *_):
         values = store.all_jobs(self.in_trash)
+        library.index_jobs(values)
         for job in values:
             job["display_state"] = job["state"]
             if self.in_trash or job["readonly"] or job["state"] not in ("已完成", "待校对", "已修订"):
@@ -239,7 +240,7 @@ class History(QWidget):
         self.jobs = [
             v
             for v in values
-            if (query in v["source"].casefold() or query in v["name"].casefold())
+            if any(query in v[k].casefold() for k in ("source", "name", "title", "doi", "sha"))
             and (f == "全部任务" or v["display_state"] in filters.get(f, {f}))
         ]
         self.list.blockSignals(True)
@@ -261,7 +262,9 @@ class History(QWidget):
                     datetime.fromtimestamp(v.get("removed", v["updated"])).strftime("%m-%d %H:%M"),
                 ],
             )
-            self.list.item(i, 0).setToolTip(v["source"] + "\n" + v["id"][:10])
+            self.list.item(i, 0).setToolTip(
+                "\n".join(filter(None, (v["title"], v["doi"], v["source"], v["sha"] or v["id"][:10])))
+            )
             self.list.item(i, 2).setToolTip(
                 f"单语版页面可见译文 / 应译片段。已处理 {v['done']}/{v['total']} 个内容块，含原样保留的图表和数字。"
             )
@@ -313,6 +316,14 @@ class History(QWidget):
             detail += "   ·   " + j["message"]
         if j["sha"]:
             detail += f" · {j['sha'][:8]} · r{j['revision']}"
+        if s.get("backend_label"):
+            detail += " · " + s["backend_label"]
+        if j.get("exported"):
+            detail += f" · 已试排 r{j['exported']}"
+        if j.get("pending"):
+            detail += f" · 待核对 {j['pending']} 段"
+        if j.get("doi"):
+            detail += " · DOI " + j["doi"]
         if s.get("call_limit"):
             detail += f" · 限额 {s['call_limit']} 次"
         self.detail.setText(detail if not j["readonly"] else "从旧版导入的只读成品。")
@@ -432,6 +443,7 @@ class History(QWidget):
             self.more,
             [
                 ("查看任务原件", self.original, bool(j["sha"])),
+                ("查看同一原件的所有译稿", lambda: self.query.setText(j["sha"]), bool(j["sha"])),
                 ("调整请求预算", self.change_budget, not self.host.queue.busy(j["id"]) and not j["readonly"]),
                 (
                     "优先处理",

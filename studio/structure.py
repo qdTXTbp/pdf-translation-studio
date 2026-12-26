@@ -168,6 +168,15 @@ def revise(
                         page=page,
                         kind="text",
                         ocr=True,
+                        backdrop=True,
+                        source_rows=[
+                            dict(
+                                text=line["src"],
+                                rect=line["rect"],
+                                confidence=line.get("confidence"),
+                                origin="ocr",
+                            )
+                        ],
                         rect=line["rect"],
                         lines=[line["rect"]],
                         size=line["size"],
@@ -205,7 +214,19 @@ def revise(
                 or b.get("column") != rows[pos + 1].get("column")
             ):
                 raise ValueError("仅可合并同栏相邻普通段落。")
-            nxt = rows.pop(pos + 1)
+            nxt = rows[pos + 1]
+            left, right = fitz.Rect(b["rect"]), fitz.Rect(nxt["rect"])
+            if (
+                right.y0 < left.y0
+                or right.y0 - left.y1 > max(5 * max(b["size"], nxt["size"]), new["meta"]["h"] * 0.10)
+                or any(fitz.Rect(r).intersects(left | right) for r in new["meta"].get("images", []))
+                or right.x1 <= left.x0
+                or left.x1 <= right.x0
+                or b["kind"] in ("figure", "formula")
+                or nxt["kind"] in ("figure", "formula")
+            ):
+                raise ValueError("两段之间有较大间隔、图形或顺序冲突，请分别编辑。")
+            rows.pop(pos + 1)
             b["lines"] += nxt["lines"]
             b["rect"] = documents.combine(b["lines"])
             b["source_rows"] = b.get("source_rows", []) + nxt.get("source_rows", [])
@@ -216,6 +237,8 @@ def revise(
             parts = b.get("source_rows", [])
             if b.get("cell") or len(parts) != len(b["lines"]) or not 0 < cut < len(parts):
                 raise ValueError("只能按原始文字行拆分多行普通段落。")
+            if documents.joined([r["text"] for r in parts]) != b["src"]:
+                raise ValueError("本段已有人工原文更正，不能按旧文字行拆分。请先撤销更正或保留整段。")
             pair = []
             for group in (parts[:cut], parts[cut:]):
                 rects = [r["rect"] for r in group]

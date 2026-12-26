@@ -32,7 +32,18 @@ CREATE INDEX IF NOT EXISTS tm_pair ON memory(pair,domain,src);
 def metadata(job, record):
     with store.db() as c:
         row = c.execute("SELECT title,doi,link FROM bookshelf WHERE job=?", (job["id"],)).fetchone()
-    return tuple(row) if row else (record.get("title") or job["name"], record.get("doi", ""), "")
+    if row:
+        return row[0] or job["name"], row[1] or "", row[2] or ""
+    return record.get("title") or job["name"], record.get("doi", ""), ""
+
+
+def index_jobs(jobs):
+    with store.db() as c:
+        meta = {k: (t, d) for k, t, d in c.execute("SELECT job,title,doi FROM bookshelf")}
+        exported = {k: v for k, v in c.execute("SELECT job, MAX(rev) FROM exports GROUP BY job")}
+    for j in jobs:
+        title, doi = meta.get(j["id"], ("", ""))
+        j.update(title=title or "", doi=doi or "", exported=exported.get(j["id"]))
 
 
 def describe(key, title, doi, link):
@@ -144,12 +155,31 @@ def candidates(key, settings, b, shared=False):
         return []
     ctx = context(b)
     results = []
-    for item in entries(key, shared):
-        if item["pair"] != pair(settings) or item["domain"] != settings.get("genre", ""):
+    with store.db() as c:
+        # Do not load other projects or language pairs unless explicitly requested.
+        pool = c.execute(
+            """SELECT * FROM memory WHERE retired=0 AND (job IS ? OR ?)
+            AND (job IS NULL OR job NOT IN (SELECT job FROM trash)) AND pair=? AND domain=?
+            AND (context=? OR (context='' AND ?)) AND length(src) BETWEEN ? AND ?
+            ORDER BY (src=?) DESC,id DESC LIMIT 1500""",
+            (
+                key,
+                shared,
+                pair(settings),
+                settings.get("genre", ""),
+                ctx,
+                not b.get("cell"),
+                int(len(src) * 0.51),
+                int(len(src) * 1.95) + 1,
+                src,
+            ),
+        ).fetchall()
+    for row in pool:
+        item = dict(row)
+        matcher = SequenceMatcher(None, src, item["src"])
+        if matcher.quick_ratio() < 0.68:
             continue
-        if item["context"] != ctx and (b.get("cell") or item["context"]):
-            continue
-        ratio = SequenceMatcher(None, src, item["src"]).ratio()
+        ratio = matcher.ratio()
         if ratio >= 0.68:
             safe = (
                 ratio == 1
@@ -158,7 +188,11 @@ def candidates(key, settings, b, shared=False):
                 and item["origin"].startswith("人工确认")
             )
             results.append(dict(item, score=round(ratio * 100, 1), exact=safe))
-    return sorted(results, key=lambda r: r["score"], reverse=True)
+    if len({r["tgt"] for r in results if r["src"] == src}) > 1:
+        for r in results:
+            if r["src"] == src:
+                r.update(exact=False, conflict=True)
+    return sorted(results, key=lambda r: (r["exact"], r["score"]), reverse=True)
 
 
 def import_tmx(path, domain):
@@ -295,3 +329,67 @@ def exchange(key, folder, fmt):
     with path.open("x", encoding="utf8", newline="") as f:
         f.write(text)
     return path
+
+
+def term_preview(blocks, term, old, preferred):
+    """Scope a literal target change by its source term. Preserve every existing decision."""
+    term, old, preferred = (s.strip() for s in (term, old, preferred))
+    if not all([term, old, preferred]) or old == preferred or max(map(len, (term, old, preferred))) > 160:
+        raise ValueError("请填写原文术语、当前译名和不同的建议译名，每项不超过 160 字。")
+
+    def pattern(value, flags=0):
+        left = r"(?<![a-zA-Z0-9_])" if value[0].isascii() and value[0].isalnum() else ""
+        right = r"(?![a-zA-Z0-9_])" if value[-1].isascii() and value[-1].isalnum() else ""
+        return re.compile(left + re.escape(value) + right, flags)
+
+    source = pattern(term, re.I)
+    target = pattern(old)
+    out = []
+    for b in blocks:
+        if not source.search(b["src"]) or not target.search(b["text"]):
+            continue
+        candidate = target.sub(lambda _: preferred, b["text"])
+        if b.get("confirmed"):
+            reason = "人工已确认"
+        elif b.get("preserve") or b.get("skip"):
+            reason = "保留原文"
+        elif b.get("pending"):
+            reason = "已有候选"
+        elif b.get("error") or not b["text"]:
+            reason = "待翻译"
+        elif b.get("conflicts"):
+            reason = "存在歧义"
+        elif changes(b["text"], candidate):
+            reason = "科学符号变化"
+        else:
+            reason = ""
+        out.append(
+            dict(id=b["id"], page=b["page"], source=b["src"], before=b["text"], after=candidate, skip=reason)
+        )
+    return out
+
+
+def propose_terms(key, revision, term, old, preferred, ids):
+    wanted = set(ids)
+    if not wanted:
+        raise ValueError("没有选择可建议的段落。")
+    with store.db(True) as c:
+        store._active(c, key)
+        job = c.execute("SELECT revision,state,readonly FROM jobs WHERE id=?", (key,)).fetchone()
+        if not job or job[0] != revision or job[1] in store.BUSY | {"排队"} or job[2]:
+            raise ValueError("任务正在运行或内容已变化，请刷新后重新预览。")
+        blocks = [store._load(c, key, i) for i in wanted]
+        checked = {x["id"]: x for x in term_preview(blocks, term, old, preferred) if not x["skip"]}
+        if set(checked) != wanted:
+            raise ValueError("选择包含需单独核对的段落。未写入任何建议。")
+        for b in blocks:
+            issue = f"术语统一建议 · {term.strip()} → {preferred.strip()}"
+            new = dict(
+                b,
+                pending=checked[b["id"]]["after"],
+                reason=issue,
+                issues=list(dict.fromkeys([issue, *b.get("issues", [])])),
+            )
+            store._store(c, key, b, new, revision + 1, "术语统一建议")
+        c.execute("UPDATE jobs SET state='已修订',message='术语建议待确认，原有译文保留' WHERE id=?", (key,))
+    return len(wanted)

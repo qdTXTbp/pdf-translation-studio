@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QSpinBox,
     QSplitter,
     QStackedWidget,
+    QTextBrowser,
     QWidget,
 )
 
@@ -182,7 +183,17 @@ class Review(QWidget):
         self.pageno.setAccessibleName("跳到原文页码")
         self.pageno.valueChanged.connect(self.jump)
         self.total = label("", "sub")
-        self.view = Combo({"both": "双页", "original": "原文", "translated": "译文"}, "both", "对照视图")
+        self.view = Combo(
+            {
+                "both": "双页",
+                "original": "原文",
+                "translated": "译文",
+                "sentences": "逐句",
+                "changes": "差异",
+            },
+            "both",
+            "对照视图",
+        )
         self.view.setFixedWidth(94)
         self.view.currentIndexChanged.connect(self.sync_view)
         self.prev = ib("left", "上一原页", lambda: self.pageno.stepDown())
@@ -226,6 +237,18 @@ class Review(QWidget):
         self.panes.addWidget(self.origin_panel)
         self.panes.addWidget(self.trans_panel)
         self.main.addWidget(self.panes, 1)
+        self.left.scrolled.connect(self.right.align_block)
+        self.right.scrolled.connect(self.left.align_block)
+        self.text_sheet = QTextBrowser()
+        self.text_sheet.setOpenExternalLinks(False)
+        self.text_sheet.setOpenLinks(False)
+        self.text_sheet.setAccessibleName("逐句原译对照和修订差异，点击段号定位")
+        self.text_sheet.document().setDocumentMargin(18)
+        self.text_sheet.anchorClicked.connect(
+            lambda link: self.pick(link.path()) if link.scheme() == "block" else None
+        )
+        self.main.addWidget(self.text_sheet, 1)
+        self.text_sheet.hide()
         self.position = Elided("", "sub")
         self.cont_prev = ib("left", "上一张译文续页", lambda: self.turn(-1))
         self.cont_next = ib("right", "下一张译文续页", lambda: self.turn(1))
@@ -345,7 +368,8 @@ class Review(QWidget):
             self.study_short.setVisible(narrow > 0)
             self.edit_toggle.setVisible(narrow > 0)
             self.edit_toggle.setText("收起编辑" if narrow == 1 else "校对文字")
-            self.view.choose("both" if narrow == 0 else "translated")
+            if self.view.value() not in ("sentences", "changes"):
+                self.view.choose("both" if narrow == 0 else "translated" if self.outputs else "original")
             self.split.setSizes([248, 780, 326] if not narrow else [0, 580, 305])
             self.sync_view()
 
@@ -379,6 +403,9 @@ class Review(QWidget):
         )
 
     def sync_view(self, *args):
+        reading = self.view.value() in ("sentences", "changes")
+        self.panes.setVisible(not reading)
+        self.text_sheet.setVisible(reading)
         self.origin_panel.setVisible(self.view.value() != "translated")
         self.trans_panel.setVisible(self.view.value() != "original")
         if self.uid:
@@ -429,6 +456,11 @@ class Review(QWidget):
             self.by_page[b["page"]][key] = b["rect"]
         self.folder, self.outputs = store.products(uid)
         self.stale = bool(self.outputs and self.value["revision"] != self.outputs["revision"])
+        if not self.outputs and self.view.value() == "translated":
+            with QSignalBlocker(self.view):
+                self.view.choose("original")
+            self.origin_panel.show()
+            self.trans_panel.hide()
         self.warnings = defaultdict(list)
         self.page_warnings = defaultdict(list)
         self.outgoing = defaultdict(dict)
@@ -672,9 +704,19 @@ class Review(QWidget):
         self.position.setText(location(self.selected()) if self.current else f"第 {self.idx + 1} 页")
         self.page_title.setText(f"  原文  /  {self.idx + 1}")
         self.trans_title.setText(f"  译文  /  {self.out_index + 1}" if self.outputs else "  尚未试排")
-        if self.view.value() != "translated":
+        reading = self.view.value() in ("sentences", "changes")
+        if reading:
+            from .reading import sheet
+
+            keys = list(self.by_page[self.idx])
+            self.text_sheet.setHtml(
+                sheet([self.blocks[k] for k in keys], self.current, self.view.value(), theme.CURRENT)
+            )
+            if self.current in keys:
+                self.text_sheet.scrollToAnchor(f"p{keys.index(self.current)}")
+        if not reading and self.view.value() != "translated":
             self.left.display(store.original(self.uid), self.idx, self.by_page[self.idx], self.current)
-        if self.view.value() != "original":
+        if not reading and self.view.value() != "original":
             self.right.display(
                 self.folder / "mono.pdf" if self.outputs else None,
                 self.out_index,
@@ -683,7 +725,7 @@ class Review(QWidget):
             )
         pages = [i for i, p in enumerate(self.origins) if p == self.idx]
         for w in (self.cont_prev, self.cont_next):
-            w.setVisible(len(pages) > 1 and self.view.value() != "original")
+            w.setVisible(not reading and len(pages) > 1 and self.view.value() != "original")
         if pages:
             self.cont_prev.setEnabled(pages[0] < self.out_index)
             self.cont_next.setEnabled(pages[-1] > self.out_index)
@@ -713,6 +755,14 @@ class Review(QWidget):
             Reader(self, store.original(self.uid), "原文", self.idx, len(self.data["pages"])).exec()
 
     def zoom(self, amount):
+        if self.view.value() in ("sentences", "changes"):
+            if not amount:
+                self.text_sheet.setFont(self.font())
+            elif amount > 1:
+                self.text_sheet.zoomIn()
+            else:
+                self.text_sheet.zoomOut()
+            return
         self.left.zoom(amount)
         self.right.zoom(amount)
 

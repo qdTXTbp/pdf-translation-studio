@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import base64
 from copy import deepcopy
 from pathlib import Path
 
 from PySide6.QtCore import QSignalBlocker, QSize, Qt, Signal
+from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (
     QBoxLayout,
     QCheckBox,
@@ -327,6 +329,8 @@ class Fields(QFrame):
 
     def refresh(self):
         self.engine.fill(options(), self.prefs["engine"])
+        with QSignalBlocker(self.profile):
+            self.profile.choose(self.prefs["profile"])
         for k in ("source", "target", "genre", "mode", "dual"):
             with QSignalBlocker(getattr(self, k)):
                 getattr(self, k).choose(self.prefs[k])
@@ -411,6 +415,7 @@ class Home(QWidget):
         full.addLayout(row(self.summary, None, self.plus, self.remove))
         self.files = QListWidget()
         self.files.setAccessibleName("待译文档")
+        self.files.setIconSize(QSize(53, 68))
         self.files.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.files.setTextElideMode(Qt.TextElideMode.ElideMiddle)
         self.files.setMinimumHeight(130)
@@ -544,9 +549,17 @@ class Home(QWidget):
                 status += "   ·   重新识别扫描页"
             if r["path"] in self.overrides:
                 status += "   ·   独立设置"
-            item = QListWidgetItem(name + "\n" + status)
-            item.setToolTip(r["path"] + "\n" + status)
-            item.setSizeHint(QSize(50, 67))
+            title = r.get("title") if not r.get("original_name") else name
+            title = (title or name).strip().replace("\n", " ")[:200]
+            if title == Path(name).stem:
+                title = name
+            item = QListWidgetItem(title + "\n" + status)
+            if r.get("thumb"):
+                pix = QPixmap()
+                if pix.loadFromData(base64.b64decode(r["thumb"]), "PNG"):
+                    item.setIcon(QIcon(pix))
+            item.setToolTip(title + "\n" + r["path"] + "\n" + status)
+            item.setSizeHint(QSize(50, 81))
             self.files.addItem(item)
         self.files.blockSignals(False)
         n = len(self.records)
@@ -584,7 +597,10 @@ class Home(QWidget):
         self.recommend.setText(
             "建议专业   " + ("、".join(libs[k]["name"] for k in rec if k in libs) or "暂未匹配")
         )
-        self.detail.setText(r.get("error") or f"{pretty(r['size'])}   ·   " + str(Path(r["path"]).parent))
+        self.detail.setText(
+            r.get("error") or f"{pretty(r['size'])}   ·   " + (r.get("original_name") or Path(r["path"]).name)
+        )
+        self.detail.setToolTip(r["path"])
 
     def erase(self):
         i = self.files.currentRow()
