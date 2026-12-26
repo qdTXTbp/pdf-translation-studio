@@ -228,6 +228,10 @@ class Fields(QFrame):
         lay.addLayout(row(field("文档类型", self.genre), field("排版策略", self.mode), gap=10))
         self.mode_tip = label("", "sub", True)
         lay.addWidget(self.mode_tip)
+        self.continuation = QCheckBox("放不下的正文另排续页")
+        self.continuation.setChecked(prefs.get("continuation", True))
+        self.continuation.toggled.connect(self.sync)
+        lay.addWidget(self.continuation)
         lay.addWidget(self.dual_title)
         lay.addWidget(self.dual)
         lay.addWidget(line())
@@ -280,6 +284,8 @@ class Fields(QFrame):
         for k in ("source", "target", "engine", "genre", "mode", "dual"):
             self.prefs[k] = getattr(self, k).value()
         self.prefs["profile"] = self.profile.value()
+        self.prefs["continuation"] = self.continuation.isChecked()
+        self.continuation.setVisible(self.mode.value() == "smart")
         key = self.engine.value()
         if key in PROVIDERS:
             p = self.prefs["providers"][key]
@@ -337,6 +343,8 @@ class Fields(QFrame):
 
     def refresh(self):
         self.engine.fill(options(), self.prefs["engine"])
+        with QSignalBlocker(self.continuation):
+            self.continuation.setChecked(self.prefs.get("continuation", True))
         with QSignalBlocker(self.profile):
             self.profile.choose(self.prefs["profile"])
         for k in ("source", "target", "genre", "mode", "dual"):

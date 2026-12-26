@@ -190,6 +190,7 @@ def execute(data, emit, stop):
                 data["dual"],
                 skip_review=data.get("skip_review", False),
                 use_candidates=data.get("use_candidates", False),
+                continuation=data.get("continuation"),
             )
             if data.get("save_to"):
                 from . import store

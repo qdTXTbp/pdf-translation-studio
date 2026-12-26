@@ -88,13 +88,14 @@ def _items(meta, blocks):
 
 
 class Reader:
-    def __init__(self, src, fixed, mapping, paired, stop):
+    def __init__(self, src, fixed, mapping, paired, stop, *, supplement=False):
         self.original = src
         self.fixed = fixed
         self.replaced = mapping
         self.paired = paired
         self.columns = 2 if paired else 1
-        self.doc = fitz.open()
+        self.supplement = supplement
+        self.doc = fixed if supplement else fitz.open()
         self.origins = []
         self.locations = {}
         self.intact = {}
@@ -103,13 +104,14 @@ class Reader:
     def new_sheet(self):
         if self.stop():
             raise InterruptedError()
-        self.sheet = self.doc.new_page(width=self.columns * W, height=H)
+        pos = len(self.origins) if self.supplement and len(self.origins) < len(self.doc) else -1
+        self.sheet = self.doc.new_page(pno=pos, width=self.columns * W, height=H)
         self.origins.append(self.index)
         self.sequence += 1
         header = fitz.TextWriter(self.sheet.rect)
         for col in range(self.columns):
             x = col * W + X
-            label = "原文" if self.paired and col == 0 else "译文"
+            label = "补充译文" if self.supplement else "原文" if self.paired and col == 0 else "译文"
             title = f"{label}     /     原第 {self.index + 1} 页"
             if self.sequence > 1:
                 title += f"    ·    续 {self.sequence - 1}"
@@ -118,6 +120,16 @@ class Reader:
             self.sheet.draw_line((x, 47), (x + WIDTH, 47), color=(0.73, 0.70, 0.67), width=0.5)
         if self.paired:
             self.sheet.draw_line((W, 0), (W, H), color=(0.83, 0.81, 0.78), width=0.7)
+        if self.supplement:
+            draw(header, ["返回原页"], W - X - 50, 27, 9, 12)
+            self.sheet.insert_link(
+                {
+                    "kind": fitz.LINK_GOTO,
+                    "from": fitz.Rect(W - X - 54, 20, W - X, 42),
+                    "page": self.anchor_page,
+                    "to": fitz.Point(0, 0),
+                }
+            )
         header.write_text(self.sheet, color=GRAY)
         self.y = TOP
 
@@ -237,3 +249,56 @@ def paginate(src, fixed, mapping, pages, groups, paired, stop, emit):
         src, reader.doc, reader.origins, groups, reader.locations, W if paired else 0, stop, reader.intact
     )
     return reader.doc, reader.origins, reader.locations
+
+
+def supplements(src, fixed, mapping, pages, groups, stop, emit):
+    """Insert visible overflow only. Never paint on an unsafe original region."""
+    reader = Reader(src, fixed, mapping, False, stop, supplement=True)
+    for i, meta in enumerate(pages):
+        if stop():
+            raise InterruptedError()
+        emit(i, len(pages), "排入补充译页")
+        base = len(reader.origins)
+        reader.origins.append(i)
+        reader.index = i
+        reader.anchor_page = base
+        reader.sequence = 0
+        for number, b in enumerate(groups[i], 1):
+            key = b["id"]
+            first = dict(mapping[key][0], page=base)
+            if (
+                first["method"] != "note"
+                or meta.get("policy") == "strict"
+                or meta.get("original_only")
+                or meta.get("skip")
+                or b.get("rotated")
+                or b.get("preserve")
+                or artwork.protected(b)
+                or b.get("error")
+            ):
+                reader.locations[key] = [first]
+                continue
+            if not reader.sequence or reader.y + 74 > BOTTOM:
+                reader.new_sheet()
+            marker = fitz.TextWriter(reader.sheet.rect)
+            label = f"原第 {i + 1} 页  ·  第 {number} 段    /    返回原段"
+            draw(marker, [label], X, reader.y, 9, 12)
+            scientific_fonts.finish(marker, reader.sheet, color=RED)
+            # Navigate to the original paragraph in this edition, including
+            # the right pane of a bilingual spread. Source links stay intact.
+            target = fitz.Point(*b["rect"][:2]) * src[i].rotation_matrix
+            reader.sheet.insert_link(
+                dict(
+                    kind=fitz.LINK_GOTO,
+                    **{"from": fitz.Rect(X, reader.y - 2, X + 205, reader.y + 15)},
+                    page=base,
+                    to=target,
+                )
+            )
+            reader.y += 20
+            reader.paragraph(b)
+            for row in reader.locations[key]:
+                row.update(method="continuation", origin_rect=b["rect"], ordinal=number)
+            first.update(method="anchor", ordinal=number)
+            reader.locations[key].append(first)
+    return reader.origins, reader.locations

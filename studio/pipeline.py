@@ -561,7 +561,7 @@ class JobRun:
             )
         self.export()
 
-    def export(self, mode=None, dual=None, *, skip_review=False, use_candidates=False):
+    def export(self, mode=None, dual=None, *, skip_review=False, use_candidates=False, continuation=None):
         self.phase("试排", "核对修订与来源")
         source = store.ensure_original(self.key, self.stop)
         meta = store.job(self.key)
@@ -583,6 +583,9 @@ class JobRun:
             self.stop,
             skip_review=skip_review,
             use_candidates=use_candidates,
+            continuation=self.settings.get("continuation", True)
+            if continuation is None
+            else bool(continuation),
         )
         if self.stop():
             raise InterruptedError()

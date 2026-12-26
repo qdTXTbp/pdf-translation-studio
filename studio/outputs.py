@@ -38,6 +38,13 @@ class DirectExport(Dialog):
         self.pair.setEnabled(self.mode.value() == "reading")
         self.mode.currentIndexChanged.connect(lambda: self.pair.setEnabled(self.mode.value() == "reading"))
         lay.addLayout(row(field("排版方式", self.mode), field("双语方式", self.pair)))
+        self.continuation = QCheckBox("正文放不下时另排续页，双语版左侧重复原页")
+        self.continuation.setChecked(prefs.get("continuation", True))
+        self.continuation.setVisible(self.mode.value() == "smart")
+        self.mode.currentIndexChanged.connect(
+            lambda: self.continuation.setVisible(self.mode.value() == "smart")
+        )
+        lay.addWidget(self.continuation)
         self.candidates = QCheckBox("采用待确认的机器译文")
         lay.addWidget(self.candidates)
         lay.addWidget(
@@ -77,6 +84,7 @@ class DirectExport(Dialog):
                     job=self.uid,
                     mode=self.mode.value(),
                     dual=self.pair.value(),
+                    continuation=self.continuation.isChecked(),
                     skip_review=True,
                     use_candidates=self.candidates.isChecked(),
                     save_to=str(Path(dest).resolve()),
@@ -122,6 +130,10 @@ class Editions(Dialog):
         self.mode.currentIndexChanged.connect(self.change)
         self.pair.currentIndexChanged.connect(self.change)
         lay.addLayout(row(field("当前修订的排版", self.mode), field("双语方式", self.pair)))
+        self.continuation = QCheckBox("放不下的正文另排续页")
+        self.continuation.setChecked(self.value["settings"].get("continuation", True))
+        self.continuation.toggled.connect(self.change)
+        lay.addWidget(self.continuation)
         self.explain = label("", "sub", True)
         lay.addWidget(self.explain)
         self.path = entry("选择成品保存目录", host.prefs.get("output", "") or str(Path.home() / "Documents"))
@@ -158,6 +170,8 @@ class Editions(Dialog):
                 )
             elif m["draft"]:
                 msg += f"  ·  {len(m['unresolved'])} 段待核查，{len(m['warnings'])} 项版面提示"
+            if m.get("overflow_blocks"):
+                msg += f"  ·  {len(m['overflow_blocks'])} 段已另排续页"
             if om.get("coverage"):
                 msg += "\n" + summary(om["coverage"])
                 if od.get("coverage") != om["coverage"]:
@@ -172,6 +186,8 @@ class Editions(Dialog):
             )
             self.mode.choose(m["mode"])
             self.pair.choose(m["dual_mode"])
+            if m["mode"] == "smart":
+                self.continuation.setChecked(m.get("continuation", False))
             self.ok.setText(
                 "保存未校对 PDF"
                 if m.get("review_skipped")
@@ -190,6 +206,7 @@ class Editions(Dialog):
     def change(self, *_):
         reading = self.mode.value() == "reading"
         self.pair.setEnabled(reading)
+        self.continuation.setVisible(self.mode.value() == "smart")
         self.explain.setText(
             {
                 "repeat": "译文增页时，在每张双语续页左边重复对应原页。",
@@ -197,12 +214,16 @@ class Editions(Dialog):
                 "fixed": "单语文件可增页，双语保持每张原页对应一张译页。",
             }[self.pair.value()]
             if reading
+            else "正文续页可返回原段，双语版左侧重复对应原页。"
+            if self.mode.value() == "smart" and self.continuation.isChecked()
             else "与原文逐页对应。重新试排只读取当前译稿，不发起翻译请求。"
         )
         m = self.manifest
         if m:
             self.ok.setEnabled(
-                m["mode"] == self.mode.value() and (not reading or m["dual_mode"] == self.pair.value())
+                m["mode"] == self.mode.value()
+                and (not reading or m["dual_mode"] == self.pair.value())
+                and (m["mode"] != "smart" or m.get("continuation", False) == self.continuation.isChecked())
             )
 
     def view(self, key):
@@ -222,7 +243,13 @@ class Editions(Dialog):
     def rebuild(self):
         try:
             self.host.queue.append(
-                dict(op="export", job=self.uid, mode=self.mode.value(), dual=self.pair.value())
+                dict(
+                    op="export",
+                    job=self.uid,
+                    mode=self.mode.value(),
+                    dual=self.pair.value(),
+                    continuation=self.continuation.isChecked(),
+                )
             )
         except ValueError as e:
             warn(self, e)

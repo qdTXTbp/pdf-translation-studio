@@ -18,6 +18,7 @@ def defaults():
         engine="argos-en-zh",
         mode="smart",
         dual="repeat",
+        continuation=True,
         genre="自动识别",
         ocr="auto",
         source="auto",
@@ -114,6 +115,7 @@ def snapshot(prefs):
             )
         }
     )
+    data["continuation"] = bool(prefs.get("continuation", True))
     if data["vocabulary"] == "manual":
         data["selected"] = list(prefs.get("manual", []))
     if prefs["engine"] in PROVIDERS:

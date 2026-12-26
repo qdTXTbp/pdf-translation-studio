@@ -13,7 +13,7 @@ import pymupdf as fitz
 from .annotations import spread_navigation
 from .audit import inspect
 from .documents import boxlist
-from .flow import paginate, transfer_toc
+from .flow import paginate, supplements, transfer_toc
 from .paths import digest, save
 from .performance import trim_pdf
 from .quality import needs_review
@@ -60,6 +60,9 @@ def _spread(src, right, origins, mapping, stop, emit):
                 if attr in span:
                     mapped[attr] = boxlist(fitz.Rect(span[attr]) * transform)
             locations[key].append(mapped)
+    for spans in locations.values():
+        if len(spans) > 1:
+            spans.sort(key=lambda row: row["method"] == "anchor")
     spread_navigation(src, paired, origins, left_shifts, stop)
     spread_navigation(right, paired, range(len(right)), right_shifts, stop)
     transfer_toc(src, paired, origins)
@@ -108,11 +111,11 @@ def _check(path, origins, mapping, blocks, stop, emit):
                 rect = fitz.Rect(span["rect"])
                 if rect.is_empty or not rect.intersects(page.rect * page.derotation_matrix):
                     problems.append([key, "内容超出页边界"])
-                if span["method"] == "note":
+                if span["method"] in ("note", "anchor"):
                     if _normal(note_text(b)) not in notes:
                         problems.append([key, "批注译文未能回读"])
                 elif (
-                    span["method"] in ("replace", "paragraph", "table")
+                    span["method"] in ("replace", "paragraph", "table", "continuation")
                     and b["src"] != b["text"]
                     and b["text"]
                 ):
@@ -152,6 +155,7 @@ def render(
     *,
     skip_review=False,
     use_candidates=False,
+    continuation=False,
 ):
     """Build in a new directory. The caller publishes the resulting manifest atomically."""
     if mode not in LAYOUTS or dual not in DUALS:
@@ -234,6 +238,8 @@ def render(
                 )
             )
         mono, mono_pages, mono_map = fixed, origins, fixed_map
+        if mode == "smart" and continuation:
+            mono_pages, mono_map = supplements(src, fixed, fixed_map, pages, groups, stop, emit)
         if mode == "reading":
             mono, mono_pages, mono_map = paginate(src, fixed, fixed_map, pages, groups, False, stop, emit)
             docs.append(mono)
@@ -252,6 +258,7 @@ def render(
         for key, spans in fixed_map.items():
             if (
                 spans[0]["method"] == "note"
+                and mono_map[key][0]["method"] != "continuation"
                 and not index[key].get("note_only")
                 and (mode != "reading" or dual == "fixed")
             ):
@@ -262,6 +269,8 @@ def render(
         result = dict(
             protected_art=sum(artwork.protected(b) for b in blocks),
             artwork_notes=[b["id"] for b in blocks if b.get("note_only")],
+            continuation=bool(mode == "smart" and continuation),
+            overflow_blocks=[key for key, spans in mono_map.items() if spans[0]["method"] == "continuation"],
             revision=rev,
             mode=mode,
             dual_mode=dual,

@@ -134,6 +134,7 @@ def _safe(settings):
         "genre",
         "mode",
         "dual",
+        "continuation",
         "ocr",
         "pages",
         "qps",
