@@ -394,7 +394,59 @@ def study_dialog(r):
         except ValueError as e:
             warn(d, e)
 
-    notebook.addLayout(row((link_box, 1), button("保存资料", save_meta)))
+    def read_meta():
+        from PySide6.QtWidgets import QInputDialog
+
+        path, _ = QFileDialog.getOpenFileName(d, "选择本地导出的 CSL JSON 文件", "", "CSL JSON (*.json)")
+        if not path:
+            return
+        try:
+            items = library.citations(path)
+        except (ValueError, OSError) as exc:
+            warn(d, exc)
+            return
+        choices = [f"{i + 1}.  {title}   {doi}" for i, (title, doi, _) in enumerate(items)]
+        default = next(
+            (
+                i
+                for i, (_, doi, _) in enumerate(items)
+                if doi and doi.casefold() == doi_box.text().strip().casefold()
+            ),
+            0,
+        )
+        choice, yes = QInputDialog.getItem(
+            d, "导入文献资料", "选择记录，核对后点击「保存资料」", choices, default, False
+        )
+        if yes:
+            title, doi, link = items[choices.index(choice)]
+            title_box.setText(title)
+            doi_box.setText(doi)
+            link_box.setText(link)
+            title_box.setFocus()
+
+    def open_zotero():
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+
+        from .engines import offline
+
+        if offline(r.value["settings"]):
+            return warn(d, "严格离线模式不启动外部应用。")
+        url = link_box.text().strip()
+        if not library.ZOTERO.fullmatch(url):
+            return warn(d, "请先选择或填写有效的 Zotero 条目回链。")
+        if not QDesktopServices.openUrl(QUrl(url)):
+            warn(d, "请检查 Zotero 是否已安装并注册了本地回链。")
+
+    notebook.addWidget(link_box)
+    notebook.addLayout(
+        row(
+            button("导入 CSL JSON", read_meta),
+            button("打开 Zotero", open_zotero),
+            None,
+            button("保存资料", save_meta),
+        )
+    )
     notebook.addWidget(
         label(
             f"原件 {r.value['sha'][:16]} · 同一原件共 {sum(j['sha'] == r.value['sha'] for j in store.all_jobs())} 份译稿",

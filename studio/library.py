@@ -46,8 +46,64 @@ def index_jobs(jobs):
         j.update(title=title or "", doi=doi or "", exported=exported.get(j["id"]))
 
 
+ZOTERO = re.compile(
+    r"zotero://(?:select|open-pdf)/(?:library|groups/[1-9][0-9]*)/items/[0-9A-Z]{8}"
+    r"(?:\?page=[1-9][0-9]{0,6}(?:&annotation=[0-9A-Z]{8})?)?"
+)
+
+
+def citations(path):
+    """Read title and DOI only. Never interpret file attachments, text as HTML, or web URLs as commands."""
+    import json
+
+    if Path(path).stat().st_size > 12 * 1024**2:
+        raise ValueError("文件过大，请按文献分批导出 CSL JSON。")
+    try:
+        obj = json.loads(Path(path).read_text("utf-8-sig"))
+    except (ValueError, RecursionError) as exc:
+        raise ValueError("请使用 UTF-8 编码的 CSL JSON 文件。") from exc
+    items = obj.get("items", [obj]) if isinstance(obj, dict) else obj
+    if not isinstance(items, list) or len(items) > 5000:
+        raise ValueError("请选择不超过 5000 条记录的 CSL JSON 文件。")
+    result = []
+    for item in items:
+        if not isinstance(item, dict) or not isinstance(item.get("title"), str):
+            continue
+        title = " ".join(item["title"].split())[:1000]
+        if not title:
+            continue
+        doi = re.sub(
+            r"^(?:doi:\s*|https?://(?:dx\.)?doi\.org/)",
+            "",
+            " ".join(str(item.get("DOI", "")).split()),
+            flags=re.I,
+        )
+        if not re.fullmatch(r"10\.\d{4,9}/[^\s<>\x00-\x1f]{1,300}", doi):
+            doi = ""
+        link = ""
+        for k in ("id", "uri", "zotero"):
+            value = item.get(k)
+            if not isinstance(value, str):
+                continue
+            if ZOTERO.fullmatch(value):
+                link = value
+                break
+            m = re.fullmatch(
+                r"https?://(?:www\.)?zotero\.org/(users/(?:local/[A-Za-z0-9]+|\d+)|groups/[1-9]\d*)/items/([0-9A-Z]{8})",
+                value,
+            )
+            if m:
+                collection = m[1] if m[1].startswith("groups/") else "library"
+                link = f"zotero://select/{collection}/items/{m[2]}"
+                break
+        result.append((title, doi, link))
+    if not result:
+        raise ValueError("没有找到含题名的 CSL JSON 记录。")
+    return result
+
+
 def describe(key, title, doi, link):
-    if link and not re.fullmatch(r"zotero://(?:select|open-pdf)/[A-Za-z0-9_/?=&.-]+", link):
+    if link and not ZOTERO.fullmatch(link):
         raise ValueError("只接受 Zotero 条目或 PDF 回链。")
     with store.db(True) as c:
         store._active(c, key)

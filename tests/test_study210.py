@@ -222,3 +222,43 @@ def test_review_resumes_only_unfinished_risks(tmp_path, monkeypatch):
         for b in store.record(key)["blocks"]
         if not b.get("preserve")
     )
+
+
+def test_local_citations_are_staged_and_scoped(tmp_path):
+    p = tmp_path / "Zotero.json"
+    p.write_text(
+        json.dumps(
+            [
+                dict(
+                    title="Optics",
+                    DOI="https://doi.org/10.9999/test",
+                    id="http://zotero.org/users/12/items/ABC12345",
+                ),
+                dict(
+                    title="Methods",
+                    uri="https://www.zotero.org/groups/34/items/ABC12345",
+                    attachments=[{"path": "not-opened"}],
+                ),
+                dict(title="Microscope", id="file:///item", DOI="javascript:alert(1)"),
+                dict(id=12),
+            ]
+        ),
+        encoding="utf-8",
+    )
+    items = library.citations(p)
+    assert items == [
+        ("Optics", "10.9999/test", "zotero://select/library/items/ABC12345"),
+        ("Methods", "", "zotero://select/groups/34/items/ABC12345"),
+        ("Microscope", "", ""),
+    ]
+    assert library.ZOTERO.fullmatch("zotero://open-pdf/library/items/ABCDEFGH?page=2&annotation=BBCC1122")
+    for value in (
+        "zotero://select/path/../../item",
+        "https://example.org",
+        "zotero://select/library/items/ABC12345?arg=malformed",
+    ):
+        with pytest.raises(ValueError, match="Zotero"):
+            library.describe("x", "", "", value)
+    p.write_text("null")
+    with pytest.raises(ValueError):
+        library.citations(p)
