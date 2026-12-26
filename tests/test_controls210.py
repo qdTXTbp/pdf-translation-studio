@@ -179,3 +179,67 @@ def test_profile_does_not_leak_into_local_benchmarks(tmp_path, monkeypatch):
         trial.compare(opts, lambda *a: None, lambda: True)
     with pytest.raises(ValueError):
         trial.compare(dict(opts, engine="openai"), lambda *a: None, lambda: False)
+
+
+def test_reported_cost_is_not_guessed_and_counts_only_external_requests(tmp_path, monkeypatch):
+    from studio import usage
+
+    options = dict(
+        engine="openai", endpoint="https://example.org", model="example", target="zh", call_limit=2
+    )
+    key = store.create(short(tmp_path / "cost.pdf"), options)
+    replies = iter(
+        [
+            httpx.Response(429),
+            httpx.Response(
+                200,
+                json={
+                    "choices": [{"message": {"content": "设计原则"}}],
+                    "usage": {"cost": "0.0025", "currency": "CNY", "total_tokens": 16, "secret": "not saved"},
+                },
+            ),
+        ]
+    )
+    http = httpx.Client
+    monkeypatch.setattr(
+        engines.httpx,
+        "Client",
+        lambda **kw: http(transport=httpx.MockTransport(lambda req: next(replies)), **kw),
+    )
+    monkeypatch.setattr(engines.credentials, "get", lambda *a: "")
+    monkeypatch.setattr(engines.Engine, "_wait", lambda *_: None)
+    attempt = store.start(key, "准备")
+    pipeline.JobRun(key, attempt).run()
+    assert store.job(key)["tokens"] == 16
+    info = usage.summary(key)
+    assert "0.0025 CNY" in info["price"] and info["missing"] == 1 and info["token_unknown"] == 1
+    usage.record(key, attempt, 2, dict(total_tokens=900))
+    assert store.job(key)["tokens"] == 16
+    with store.db(True) as db:
+        db.execute("UPDATE jobs SET calls=calls+5 WHERE id=?", (key,))
+        assert "not saved" not in str([tuple(i) for i in db.execute("SELECT * FROM provider_requests")])
+    assert usage.reserve(key, attempt, 3) == 3
+    with pytest.raises(engines.BudgetExhausted):
+        usage.reserve(key, attempt, 3)
+    assert usage.summary(key)["missing"] == 2
+    usage.record(key, attempt, 3, dict(total_tokens=11, cost=0, cost_currency="USD"))
+    assert "0 USD" in usage.summary(key)["price"]
+    assert store.job(key)["tokens"] == 27
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        {},
+        {"cost": 0},
+        {"currency": "CNY", "cost": "NaN"},
+        {"cost": -1, "currency": "CNY"},
+        {"currency": "CNY", "cost": "1e10000000"},
+    ],
+)
+def test_unknown_charges_stay_unknown(value):
+    from studio import usage
+
+    assert usage.charge(value) == (None, None)
+    assert usage.tokens({"total_tokens": False}) is None
+    assert "余额" in engines._failure(402)

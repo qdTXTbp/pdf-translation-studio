@@ -401,7 +401,7 @@ class JobRun:
                             rev,
                             self.attempt,
                             0 if getattr(engine, "reserved", False) else engine.calls - calls,
-                            engine.tokens - tokens,
+                            0 if getattr(engine, "reserved", False) else engine.tokens - tokens,
                         )
                         if not any(w in str(exc) for w in ("公式标记", "空译文", "长度限制", "结果为空")):
                             raise
@@ -412,7 +412,7 @@ class JobRun:
                         rev,
                         self.attempt,
                         0 if getattr(engine, "reserved", False) else engine.calls - calls,
-                        engine.tokens - tokens,
+                        0 if getattr(engine, "reserved", False) else engine.tokens - tokens,
                     )
         self.second_pass(blocks, rev)
         self.export(
@@ -478,7 +478,7 @@ class JobRun:
                 value,
                 expected=revision,
                 calls=0 if getattr(engine, "reserved", False) else engine.calls,
-                tokens=engine.tokens,
+                tokens=0 if getattr(engine, "reserved", False) else engine.tokens,
                 attempt=self.attempt,
             )
         self.export()

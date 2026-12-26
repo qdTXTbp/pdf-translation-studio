@@ -77,6 +77,8 @@ def _headers(key):
 def _failure(code):
     if code in (401, 403):
         return "认证失败，请检查该地址的密钥和服务权限。"
+    if code == 402:
+        return "服务提示余额或付款条件不足。请核对账户后继续，已保留断点。"
     if code == 404:
         return "服务路径或模型不存在，请检查基础地址和模型名。"
     if code == 429:
@@ -330,7 +332,10 @@ class Engine(AbstractContextManager):
             )
         if self.key == "deepseek" and urlsplit(self.url).hostname == "api.deepseek.com":
             payload["thinking"] = {"type": "disabled"}
+        from . import usage
+
         for attempt in range(3):
+            seq = None
             if self.stop():
                 raise InterruptedError()
             if not self.server:
@@ -341,9 +346,7 @@ class Engine(AbstractContextManager):
                     raise InterruptedError()
                 limit = int(self.settings.get("call_limit", 0))
                 if self.settings.get("_job"):
-                    from .store import reserve
-
-                    reserve(self.settings["_job"], self.settings["_attempt"], limit)
+                    seq = usage.reserve(self.settings["_job"], self.settings["_attempt"], limit)
                     self.reserved = True
                 elif limit and self.calls >= limit:
                     raise BudgetExhausted("请求预算已用尽，可在任务菜单调整上限后继续。")
@@ -356,8 +359,16 @@ class Engine(AbstractContextManager):
                     continue
                 if r.status_code != 200:
                     raise ValueError(_failure(r.status_code))
-                data = r.json()
-                self.tokens += int((data.get("usage") or {}).get("total_tokens", 0))
+                try:
+                    data = r.json()
+                except ValueError as exc:
+                    raise ValueError("服务返回的数据无法读取，已保留断点。") from exc
+                stats = data.get("usage")
+                if not isinstance(stats, dict):
+                    stats = {}
+                if seq is not None:
+                    usage.record(self.settings["_job"], self.settings["_attempt"], seq, stats)
+                self.tokens += usage.tokens(stats) or 0
                 if self.server:
                     self.timings.append(
                         {

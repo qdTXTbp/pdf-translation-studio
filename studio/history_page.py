@@ -10,7 +10,7 @@ from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtWidgets import QHeaderView, QProgressBar, QStackedWidget, QWidget
 
 from . import library, recycle, store, theme
-from .engines import options, remote
+from .engines import PROVIDERS, options, remote
 from .outputs import DirectExport, Editions
 from .paths import taskdir
 from .ui import (
@@ -312,6 +312,13 @@ class History(QWidget):
         interrupted = j["state"] in ("失败", "已中断", "已暂停")
         pages = f"{j['page_count']} 页" if j["page_count"] else "待解析"
         detail = f"{engine}   ·   {pages}   ·   {j['calls']} 次调用  /  {j['tokens']} tokens"
+        if s.get("engine") in PROVIDERS:
+            from .usage import summary
+
+            receipt = summary(j["id"], j["calls"])
+            detail += "  ·  " + receipt["price"]
+            if receipt["token_unknown"]:
+                detail += f"  ·  {receipt['token_unknown']} 次未报告用量"
         if not interrupted and j["message"]:
             detail += "   ·   " + j["message"]
         if j["sha"]:
@@ -464,10 +471,13 @@ class History(QWidget):
         from PySide6.QtWidgets import QInputDialog
 
         j = self.current()
+        from .usage import summary
+
+        receipt = summary(j["id"], j["calls"])
         limit, ok = QInputDialog.getInt(
             self,
             "API 请求总上限",
-            f"已请求 {j['calls']} 次。含重试，0 表示无限制。",
+            f"已请求 {receipt['count']} 次。含重试，0 表示无限制。\n{receipt['price']}。以服务方账单为准。",
             j["settings"].get("call_limit", 0),
             0,
             1000000,

@@ -76,9 +76,9 @@ def initialize(recover=False):
         job TEXT REFERENCES jobs(id) ON DELETE CASCADE,page INTEGER,meta TEXT,PRIMARY KEY(job,page));
         PRAGMA user_version=2;
         """)
-        from .library import SCHEMA
+        from . import library, usage
 
-        conn.executescript(SCHEMA)
+        conn.executescript(library.SCHEMA + usage.SCHEMA)
         if recover:
             states = tuple(BUSY | {"排队"})
             placeholders = ",".join("?" for _ in states)
@@ -350,21 +350,6 @@ def _store(c, key, old, new, rev=None, action="", calls=0, tokens=0):
           calls=calls+?,tokens=tokens+?,updated=? WHERE id=?""",
         (flags[0] - prev[0], flags[1] - prev[1], rev, calls, tokens, time.time(), key),
     )
-
-
-def reserve(key, attempt, limit):
-    from .engines import BudgetExhausted
-
-    with db(True) as c:
-        check_attempt(c, key, attempt)
-        result = c.execute(
-            "UPDATE jobs SET calls=calls+1 WHERE id=? AND state!='正在停止' AND (?=0 OR calls<?)",
-            (key, limit, limit),
-        )
-        if result.rowcount != 1:
-            if c.execute("SELECT state FROM jobs WHERE id=?", (key,)).fetchone()[0] == "正在停止":
-                raise InterruptedError()
-            raise BudgetExhausted("请求预算已用尽，已暂停。可在任务菜单调整上限后继续。")
 
 
 def set_limit(key, limit):
