@@ -206,6 +206,20 @@ class Preferences(QWidget):
             row((label("可分别导入设置、密钥、自定义词库与原有 PDF 成品。", "sub", True), 1), self.import_btn)
         )
         fl.addWidget(line())
+        if not PRIVATE:
+            self.resource_cache = Elided(self.p.get("resource_cache") or "使用工作目录", "sub")
+            fl.addLayout(
+                row(
+                    (label("模型下载缓存", "smalltitle"), 0),
+                    (self.resource_cache, 1),
+                    button("选择目录", self.choose_cache, "flat", "folder"),
+                    button("恢复默认", lambda: self.choose_cache(reset=True), "flat"),
+                )
+            )
+            fl.addWidget(
+                label("新下载使用所选目录下的专用文件夹。切换目录会保留已有分片和已安装模型。", "sub", True)
+            )
+            fl.addWidget(line())
         self.cache = Combo(
             {128: "128 MB", 256: "256 MB", 512: "512 MB", 1024: "1 GB", 2048: "2 GB"},
             self.p["cache_mb"],
@@ -264,6 +278,26 @@ class Preferences(QWidget):
             start()
         except (ValueError, OSError) as exc:
             warn(self, exc)
+
+    def choose_cache(self, *, reset=False):
+        from .downloads import cache_dir
+
+        selected = (
+            ""
+            if reset
+            else QFileDialog.getExistingDirectory(
+                self, "选择模型下载缓存的上级目录", self.p.get("resource_cache", "")
+            )
+        )
+        if not selected and not reset:
+            return
+        try:
+            cache_dir(selected, create=True)
+        except (ValueError, OSError) as exc:
+            return warn(self, exc)
+        self.p["resource_cache"] = selected
+        self.resource_cache.setText(selected or "使用工作目录")
+        self.host.persist()
 
     def choose_output(self):
         folder = QFileDialog.getExistingDirectory(self, "默认导出位置", self.p["output"])

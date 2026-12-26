@@ -15,8 +15,8 @@ from PySide6.QtWidgets import (
 )
 
 from . import credentials, resources, settings
+from .downloads import resumable
 from .engines import PROVIDERS, remote, validate_endpoint
-from .paths import HOME
 from .resources import CATALOG, external_models, pretty, status
 from .ui import (
     Combo,
@@ -261,7 +261,7 @@ class EnginePage(QWidget):
             else:
                 spec = CATALOG[key]
                 state = status(key)
-                if state == "未安装" and (HOME / "cache" / (key + ".partial")).exists():
+                if state == "未安装" and resumable(key, self.host.prefs.get("resource_cache", "")):
                     state = "可续传"
                 values = [spec.name, spec.version, pretty(spec.size), state]
             cells(self.resources, i, values)
@@ -314,7 +314,7 @@ class EnginePage(QWidget):
         self.obtain_btn.setVisible(not ready and not external)
         self.obtain_btn.setText(
             "  继续下载"
-            if (HOME / "cache" / (key + ".partial")).exists()
+            if resumable(key, self.host.prefs.get("resource_cache", ""))
             else "  在线下载"
             if not ready and status(key) == "未安装"
             else "  更新或修复"

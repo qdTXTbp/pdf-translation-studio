@@ -118,3 +118,46 @@ def test_nonportable_provider_addresses():
     assert validate_endpoint("http://localhost:11434/v1/") == "http://localhost:11434/v1"
     assert remote(dict(engine="openai", endpoint="https://example.org/v1"))
     assert not remote(dict(engine="hy-7"))
+
+
+def test_owned_custom_cache_keeps_unrelated_files(catalog, tmp_path, monkeypatch):
+    from studio import settings
+
+    key, item, payload = catalog
+    location = tmp_path / "本地模型"
+    location.mkdir()
+    outside = location / "fixture.partial"
+    outside.write_bytes(b"unrelated")
+    monkeypatch.setattr(
+        settings, "preferences", lambda: dict(resource_cache=str(location), strict_offline=False)
+    )
+    folder = downloads.cache_dir(create=True)
+    orphan = folder / "preserve.txt"
+    orphan.write_text("unrelated")
+    assert not downloads.resumable(key)
+    with httpx.Client(
+        transport=httpx.MockTransport(lambda req: httpx.Response(200, content=payload))
+    ) as client:
+        downloads.download(key, client=client)
+    assert outside.read_bytes() == b"unrelated" and orphan.read_text() == "unrelated"
+    assert resources.verify(key)
+    assert not (folder / "fixture.partial").exists()
+    assert downloads.cache_dir("") == tmp_path / "cache"
+    (folder / ".pts-downloads").unlink()
+    with pytest.raises(ValueError, match="未被工作台管理"):
+        downloads.cache_dir(create=True)
+
+
+def test_strict_switch_stops_resource_stream(catalog, monkeypatch):
+    from studio import engines
+
+    enabled = []
+    monkeypatch.setattr(engines, "offline", lambda: bool(enabled))
+    key, item, payload = catalog
+    with httpx.Client(
+        transport=httpx.MockTransport(lambda req: httpx.Response(200, content=payload))
+    ) as client:
+        with pytest.raises(InterruptedError, match="严格离线"):
+            downloads.download(key, client=client, emit=lambda n, *args: enabled.append(True) if n else None)
+    assert downloads.resumable(key)
+    assert resources.status(key) == "未安装"

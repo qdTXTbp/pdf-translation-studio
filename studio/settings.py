@@ -30,6 +30,7 @@ def defaults():
         qps=3,
         auto_fix=True,
         cache_mb=512,
+        resource_cache="",
         local_only=False,
         strict_offline=False,
         auto_check=True,
