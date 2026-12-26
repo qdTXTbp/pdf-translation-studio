@@ -249,13 +249,24 @@ class TermsPage(QWidget):
         self.libraries = {}
         layout = box(self, pad=(25, 24, 25, 20), gap=16)
         header = box(gap=3)
-        header.addWidget(label("专业术语库", "h1"))
+        header.addWidget(label("术语与记忆", "h1"))
         self.description = label("", "sub", True)
         header.addWidget(self.description)
         self.more = ib("more", "词库操作", self.menu)
         self.undo = ib("undo", "撤销上一次词库变更", self.rollback)
         self.load = button("导入词库", self.import_library, "primary", "upload")
-        layout.addLayout(row((header, 1), self.undo, self.more, self.load, gap=5))
+        from .study import memory_dialog
+
+        layout.addLayout(
+            row(
+                (header, 1),
+                button("记忆库", lambda: memory_dialog(self), "flat"),
+                self.undo,
+                self.more,
+                self.load,
+                gap=5,
+            )
+        )
         self.split = QSplitter(Qt.Orientation.Horizontal)
         self.split.setChildrenCollapsible(False)
         side, sl = frame("panel", pad=12, gap=10)

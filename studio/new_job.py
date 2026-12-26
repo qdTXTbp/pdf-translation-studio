@@ -259,7 +259,11 @@ class Fields(QFrame):
         if key in PROVIDERS:
             p = self.prefs["providers"][key]
             msg = p["model"] or "请先选择服务模型"
-            note = "文本将发给 " + p["endpoint"] if remote({**p, "engine": key}) else "使用本机服务"
+            note = (
+                "文本将发给 " + p["endpoint"]
+                if remote({**p, "engine": key})
+                else "本机外部服务可能转发 · " + p["endpoint"]
+            )
             self.engine_note.setText(msg + "  ·  " + note)
         else:
             state = status(key) if key in CATALOG else "已登记"
@@ -349,7 +353,7 @@ class Home(QWidget):
         surface = QWidget()
         lay = box(surface, pad=(30, 24, 30, 18), gap=19)
         head = box(gap=5)
-        head.addWidget(label("新建翻译", "h1"))
+        head.addWidget(label("文献与新建", "h1"))
         head.addWidget(label("导入 PDF，选择翻译引擎和排版方式。", "sub", True))
         self.shortcut = button("历史任务", lambda: self.host.go("history"), "flat", "history")
         lay.addLayout(row((head, 1), self.shortcut))
@@ -391,6 +395,9 @@ class Home(QWidget):
         self.files.currentRowChanged.connect(self.select)
         self.files.itemDoubleClicked.connect(lambda *_: self.customize())
         full.addWidget(self.files, 1)
+        self.risk = button("逐页预检", self.preflight, "flat")
+        self.read_btn = button("只读原文", self.read_only, "flat")
+        full.addLayout(row(self.risk, self.read_btn, None))
         self.detail = label("", "sub", True)
         self.change = button("单独设置", self.customize, "link", "settings")
         full.addLayout(row((self.detail, 1), self.change))
@@ -423,6 +430,9 @@ class Home(QWidget):
         self.run = button("开始翻译", self.start, "primary", "arrow", "开始翻译  Ctrl+Enter")
         self.run.setMinimumWidth(158)
         footer.addWidget(self.foot, 1)
+        self.trial = button("三页试译", lambda: self.start(trial=True), "flat")
+        self.trial.setEnabled(False)
+        footer.addWidget(self.trial)
         footer.addWidget(self.run)
         outer.addWidget(bottom)
 
@@ -506,7 +516,7 @@ class Home(QWidget):
             name = r.get("original_name") or Path(r["path"]).name
             status = (
                 r.get("error")
-                or f"{r['pages']} 页    ·    {r['scans']} 页扫描    ·    {r['language']}    ·    {r['genre']}"
+                or f"{r['pages']} 页    ·    {r['scans']} 页需识别    ·    {r['language']}    ·    {r['genre']}"
             )
             if r.get("rescan"):
                 status += "   ·   重新识别扫描页"
@@ -523,6 +533,7 @@ class Home(QWidget):
         self.stack.setCurrentIndex(int(bool(n)))
         self.summary.setText(f"待译文档   {n}")
         self.run.setEnabled(bool(n) and not self.pending and all(not v.get("error") for v in self.records))
+        self.trial.setEnabled(self.run.isEnabled() and n == 1)
         self.run.setText(f"  翻译 {n} 份文档" if n > 1 else "  开始翻译")
         self.foot.setText(
             "正在本机检查 PDF…"
@@ -545,6 +556,8 @@ class Home(QWidget):
         rec = r.get("recommend", [])
         self.fields.rec = rec
         self.change.setEnabled(not r.get("error"))
+        self.read_btn.setEnabled(not r.get("error"))
+        self.risk.setEnabled(not r.get("error"))
         libs = libraries()
         self.recommend.setText(
             "建议专业   " + ("、".join(libs[k]["name"] for k in rec if k in libs) or "暂未匹配")
@@ -583,7 +596,26 @@ class Home(QWidget):
             self.overrides[path] = dict(prefs=preferences, pages=edit.pages)
         self._display(idx)
 
-    def start(self):
+    def preflight(self):
+        from .study import risk_dialog
+
+        i = self.files.currentRow()
+        if 0 <= i < len(self.records):
+            risk_dialog(self, self.records[i])
+
+    def read_only(self):
+        i = self.files.currentRow()
+        if i < 0:
+            return
+        r = self.records[i]
+        override = self.overrides.get(r["path"])
+        data = settings.snapshot(override["prefs"]) if override else self.fields.data()
+        data.update(pages="", skip_review=False, use_candidates=False)
+        key = store.create(r["path"], data)
+        self.host.show_task(key)
+        self.host.queue.append(dict(op="read", job=key))
+
+    def start(self, *, trial=False):
         if not self.run.isEnabled():
             return
         items = []
@@ -603,7 +635,11 @@ class Home(QWidget):
                     skip_review=self.skip.isChecked(),
                     use_candidates=self.skip.isChecked() and self.candidates.isChecked(),
                 )
-                page_range(data["pages"], rec["pages"])
+                chosen = sorted(page_range(data["pages"], rec["pages"]))
+                if trial:
+                    data["pages"] = ",".join(str(v + 1) for v in chosen[:3])
+                data["strict_offline"] = self.host.prefs["strict_offline"]
+                data["call_limit"] = self.host.prefs["call_limit"]
                 key = data["engine"]
                 if data["source"] == data["target"]:
                     raise ValueError("源语言和译入语言相同，请检查设置。")
@@ -619,6 +655,8 @@ class Home(QWidget):
                             f"{Path(rec['path']).name} 的预检语种可能不受当前语言包支持，请核对源语言或切换引擎。"
                         )
                 if key in PROVIDERS:
+                    if data["strict_offline"]:
+                        raise ValueError("严格离线已启用，请选工作台托管的本地引擎。")
                     url = validate_endpoint(data["endpoint"])
                     if not data["model"] or (key == "deepseek" and not credentials.get(url)):
                         self.host.go("engines")
@@ -630,12 +668,18 @@ class Home(QWidget):
                         return
                     if remote(data) and self.host.prefs["local_only"]:
                         raise ValueError("已启用仅本机翻译。请切换本机引擎或更改隐私设置。")
+                    direction = "外部本机服务，可能转发" if not remote(data) else "在线服务"
+                    estimate = f"文档约 {rec.get('chars', 0)} 字符（未含 OCR）"
                     if remote(data):
-                        destinations.add(url + "   ·   " + data["model"])
+                        destinations.add(
+                            f"{direction} · {url} · {data['model']} · 第 {data['pages'] or '全部'} 页 · {estimate} · 请求上限 {data['call_limit'] or '未设'} · 费用未知"
+                        )
                 else:
                     required = ([key] if key in CATALOG else []) + (
                         [] if key.startswith("argos-") else [data["runtime"]]
                     )
+                    if "llama-cuda" in required:
+                        required.append("cuda-libs")
                     missing = [CATALOG[k].name for k in required if status(k) != "已安装"]
                     if missing:
                         self.host.go("engines")
@@ -659,6 +703,8 @@ class Home(QWidget):
             if index == 0:
                 self.host.show_task(uid)
             self.host.queue.append(dict(op="translate", job=uid))
+        if trial:
+            return
         self.records.clear()
         self.overrides.clear()
         self.skip.setChecked(False)

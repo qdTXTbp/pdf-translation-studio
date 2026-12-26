@@ -151,7 +151,13 @@ class Queue(QObject):
             return
         data = self.waiting.popleft()
         if key := data.get("job"):
-            state = {"translate": "准备", "retry": "重译", "export": "试排"}[data["op"]]
+            state = {
+                "structure": "分析",
+                "read": "准备",
+                "translate": "准备",
+                "retry": "重译",
+                "export": "试排",
+            }[data["op"]]
             data["attempt"] = store.start(key, state)
         try:
             self.active = Process(data, self)

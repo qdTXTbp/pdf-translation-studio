@@ -60,8 +60,8 @@ def inspect(path, original, metadata, blocks, origins, mapping, paired, stop):
                 if method not in ("paragraph", "replace", "table"):
                     continue
 
-                def flag(reason, k=key):
-                    issues.append(dict(block=k, reason=reason))
+                def flag(reason, k=key, target=issues):
+                    target.append(dict(block=k, reason=reason))
 
                 if not (page.rect + (-1, -1, 1, 1)).contains(box):
                     flag("译文边缘超出页面")

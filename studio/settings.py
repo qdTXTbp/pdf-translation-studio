@@ -31,6 +31,15 @@ def defaults():
         auto_fix=True,
         cache_mb=512,
         local_only=False,
+        strict_offline=False,
+        call_limit=0,
+        tm_scope="document",
+        gpu_layers=99,
+        context_size=4096,
+        kv_type="f16",
+        parallel=1,
+        profile="custom",
+        review_engine="",
         runtime="llama-cpu",
         providers={k: dict(endpoint=v[1], model=v[2]) for k, v in PROVIDERS.items()},
     )
@@ -79,6 +88,15 @@ def snapshot(prefs):
                 "qps",
                 "auto_fix",
                 "runtime",
+                "strict_offline",
+                "call_limit",
+                "tm_scope",
+                "gpu_layers",
+                "context_size",
+                "kv_type",
+                "parallel",
+                "profile",
+                "review_engine",
             )
         }
     )

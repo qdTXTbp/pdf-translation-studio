@@ -188,7 +188,15 @@ def render(
             if stop():
                 raise InterruptedError()
             emit(i, len(src), "原版试排")
-            fixed_map.update(replace(page, groups[i], record["pages"][i], mode == "strict"))
+            policy = record["pages"][i].get("policy", "inherit")
+            fixed_map.update(
+                replace(
+                    page,
+                    groups[i],
+                    record["pages"][i],
+                    mode == "strict" if policy == "inherit" else policy == "strict",
+                )
+            )
         mono, mono_pages, mono_map = fixed, origins, fixed_map
         if mode == "reading":
             mono, mono_pages, mono_map = paginate(

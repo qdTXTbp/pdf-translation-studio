@@ -1,0 +1,297 @@
+"""Local research metadata, explicit translation memories and safe text exchange."""
+
+import csv
+import html
+import io
+import re
+import time
+import uuid
+from difflib import SequenceMatcher
+from pathlib import Path
+from xml.etree import ElementTree as ET
+
+from defusedxml.ElementTree import parse
+
+from . import store
+from .paths import fingerprint
+from .quality import changes, symbols
+from .science import anchors
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS bookshelf(
+ job TEXT PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,title TEXT,doi TEXT,link TEXT);
+CREATE TABLE IF NOT EXISTS notes(
+ id INTEGER PRIMARY KEY,job TEXT REFERENCES jobs(id) ON DELETE CASCADE,page INTEGER,bid TEXT,body TEXT,stamp REAL);
+CREATE TABLE IF NOT EXISTS memory(
+ id INTEGER PRIMARY KEY, job TEXT REFERENCES jobs(id) ON DELETE CASCADE,
+ pair TEXT, domain TEXT, context TEXT, src TEXT, tgt TEXT, signature TEXT, origin TEXT, batch TEXT, stamp REAL, retired INTEGER DEFAULT 0);
+CREATE INDEX IF NOT EXISTS tm_pair ON memory(pair,domain,src);
+"""
+
+
+def metadata(job, record):
+    with store.db() as c:
+        row = c.execute("SELECT title,doi,link FROM bookshelf WHERE job=?", (job["id"],)).fetchone()
+    return tuple(row) if row else (record.get("title") or job["name"], record.get("doi", ""), "")
+
+
+def describe(key, title, doi, link):
+    if link and not re.fullmatch(r"zotero://(?:select|open-pdf)/[A-Za-z0-9_/?=&.-]+", link):
+        raise ValueError("只接受 Zotero 条目或 PDF 回链。")
+    with store.db(True) as c:
+        store._active(c, key)
+        c.execute("INSERT OR REPLACE INTO bookshelf VALUES(?,?,?,?)", (key, title, doi, link))
+
+
+def annotate(key, page, bid, text):
+    with store.db(True) as c:
+        store._active(c, key)
+        if bid and store._load(c, key, bid)["page"] != page:
+            raise ValueError("段落位置已更新。")
+        c.execute(
+            "INSERT INTO notes(job,page,bid,body,stamp) VALUES(?,?,?,?,?)",
+            (key, page, bid, text.strip() or "书签", time.time()),
+        )
+
+
+def notes(key):
+    with store.db() as c:
+        return [dict(r) for r in c.execute("SELECT * FROM notes WHERE job=? ORDER BY page,id", (key,))]
+
+
+def pair(settings):
+    return settings.get("source", "auto") + "|" + settings["target"]
+
+
+def context(b):
+    return fingerprint(
+        [b.get("kind"), b.get("cell", [0, 0, None])[-1], b.get("context", ""), b.get("terms", [])]
+    )
+
+
+def signature(s):
+    return fingerprint([symbols(s), anchors(s)])
+
+
+def add(rows):
+    batch = uuid.uuid4().hex
+    inserted = conflicts = 0
+    with store.db(True) as c:
+        for key, langs, domain, ctx, src, tgt, origin in rows:
+            if not src.strip() or not tgt.strip():
+                continue
+            if key:
+                store._active(c, key)
+            old = c.execute(
+                "SELECT tgt FROM memory WHERE job IS ? AND pair=? AND domain=? AND context=? AND src=? AND retired=0",
+                (key, langs, domain, ctx, src),
+            ).fetchall()
+            if any(r[0] == tgt for r in old):
+                continue
+            conflicts += int(bool(old))
+            c.execute(
+                "INSERT INTO memory(job,pair,domain,context,src,tgt,signature,origin,batch,stamp) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                (key, langs, domain, ctx, src, tgt, signature(src), origin, batch, time.time()),
+            )
+            inserted += 1
+    return inserted, conflicts
+
+
+def collect(key, include_machine=False, source=None):
+    job = store.job(key)
+    prefs = job["settings"]
+    if source:
+        prefs["source"] = source
+    if prefs.get("source", "auto") == "auto":
+        raise ValueError("请先指定实际源语言，再建立语言对记忆。")
+    return add(
+        (
+            key,
+            pair(prefs),
+            prefs.get("genre", ""),
+            context(b),
+            b["src"],
+            b["text"],
+            ("人工确认" if b.get("confirmed") else "机器候选") + f" · r{job['revision']}",
+        )
+        for b in store.record(key)["blocks"]
+        if not b.get("preserve")
+        and b["text"]
+        and (b.get("confirmed") or include_machine and not b.get("pending") and not b.get("error"))
+    )
+
+
+def retire(key):
+    with store.db(True) as c:
+        latest = c.execute(
+            "SELECT batch FROM memory WHERE job IS ? AND retired=0 ORDER BY id DESC LIMIT 1", (key,)
+        ).fetchone()
+        if not latest:
+            raise ValueError("没有可撤销的记忆批次。")
+        c.execute("UPDATE memory SET retired=1 WHERE batch=? AND job IS ?", (latest[0], key))
+
+
+def entries(key, shared=False):
+    query = """SELECT * FROM memory WHERE retired=0 AND (job IS ? OR ?)
+      AND (job IS NULL OR job NOT IN (SELECT job FROM trash)) ORDER BY id DESC"""
+    with store.db() as c:
+        return [dict(r) for r in c.execute(query, (key, shared))]
+
+
+def candidates(key, settings, b, shared=False):
+    src = b["src"]
+    if not src or settings.get("source", "auto") == "auto":
+        return []
+    ctx = context(b)
+    results = []
+    for item in entries(key, shared):
+        if item["pair"] != pair(settings) or item["domain"] != settings.get("genre", ""):
+            continue
+        if item["context"] != ctx and (b.get("cell") or item["context"]):
+            continue
+        ratio = SequenceMatcher(None, src, item["src"]).ratio()
+        if ratio >= 0.68:
+            safe = (
+                ratio == 1
+                and item["signature"] == signature(src)
+                and not changes(src, item["tgt"])
+                and item["origin"].startswith("人工确认")
+            )
+            results.append(dict(item, score=round(ratio * 100, 1), exact=safe))
+    return sorted(results, key=lambda r: r["score"], reverse=True)
+
+
+def import_tmx(path, domain):
+    if Path(path).stat().st_size > 32 * 1024**2:
+        raise ValueError("TMX 超过 32 MB，请分批导入。")
+    try:
+        root = parse(path).getroot()
+    except (ET.ParseError, ValueError) as e:
+        raise ValueError("请检查 TMX 的 XML 结构。") from e
+    if root.tag != "tmx":
+        raise ValueError("文件不是 TMX。")
+
+    def rows():
+        for unit in root.findall("./body/tu"):
+            variants = []
+            for tuv in unit.findall("tuv"):
+                lang = tuv.get("{http://www.w3.org/XML/1998/namespace}lang", tuv.get("lang", ""))
+                seg = tuv.find("seg")
+                if not re.fullmatch("[A-Za-z0-9-]+", lang) or seg is None:
+                    raise ValueError("TMX 语言对或段落缺失。")
+                variants.append((lang, "".join(seg.itertext())))
+            if len(variants) != 2:
+                raise ValueError("请选择双语 TMX。")
+            (s, src), (t, tgt) = variants
+            props = {p.get("type"): p.text for p in unit.findall("prop")}
+            yield (
+                None,
+                s + "|" + t,
+                props.get("domain") or domain,
+                props.get("pts-context") or "",
+                src,
+                tgt,
+                "TMX 候选",
+            )
+
+    return add(rows())
+
+
+def export_tmx(path, items):
+    root = ET.Element("tmx", version="1.4")
+    ET.SubElement(
+        root,
+        "header",
+        creationtool="PDFTranslationStudio",
+        creationtoolversion="2.1",
+        segtype="paragraph",
+        o_tmf="PTS",
+        adminlang="zh",
+        srclang="*all*",
+        datatype="PlainText",
+    )
+    body = ET.SubElement(root, "body")
+    for item in items:
+        unit = ET.SubElement(body, "tu")
+        for k, v in (("domain", item["domain"]), ("pts-context", item["context"])):
+            ET.SubElement(unit, "prop", type=k).text = v
+        for lang, text in zip(item["pair"].split("|"), (item["src"], item["tgt"]), strict=True):
+            ET.SubElement(ET.SubElement(unit, "tuv", {"xml:lang": lang}), "seg").text = text
+    with Path(path).open("xb") as f:
+        ET.ElementTree(root).write(f, encoding="utf-8", xml_declaration=True)
+
+
+def exchange(key, folder, fmt):
+    job = store.job(key)
+    rec = store.record(key)
+    title, doi, link = metadata(job, rec)
+    rows = [
+        dict(
+            page=b["page"] + 1,
+            id=b["id"],
+            kind=b["kind"],
+            status="保留"
+            if b["preserve"]
+            else "待确认"
+            if b.get("pending")
+            else "已确认"
+            if b.get("confirmed")
+            else "未译"
+            if not b["text"]
+            else "待核查"
+            if b.get("issues")
+            else "机器译文",
+            source=b["src"],
+            translation=b["text"],
+            revision=job["revision"],
+            doi=doi,
+        )
+        for b in rec["blocks"]
+    ]
+    memo = notes(key)
+    if fmt == "jsonl":
+        text = "".join(store.encode(r) + "\n" for r in rows)
+    elif fmt == "tsv":
+        stream = io.StringIO()
+        writer = csv.writer(stream, delimiter="\t")
+        writer.writerow(["page", "id", "kind", "status", "source", "translation", "revision", "doi"])
+        for r in rows:
+            writer.writerow(
+                [
+                    "'" + v if isinstance(v, str) and v.lstrip().startswith(("=", "+", "-", "@")) else v
+                    for v in r.values()
+                ]
+            )
+        text = "\ufeff" + stream.getvalue()
+    elif fmt in ("md", "html"):
+
+        def esc(v):
+            x = html.escape(str(v))
+            return re.sub(r"([\\*_\[\]\x60#!])", r"\\\1", x) if fmt == "md" else x
+
+        groups = (
+            [(title, doi, link)]
+            + [
+                (f"第 {r['page']} 页 · {r['id']} · {r['status']}", r["source"], r["translation"])
+                for r in rows
+            ]
+            + [(f"笔记 · 第 {r['page'] + 1} 页", r["body"], r["bid"] or "") for r in memo]
+        )
+        if fmt == "html":
+            text = (
+                '<!doctype html><meta charset="utf-8"><title>'
+                + esc(title)
+                + "</title><style>body{margin:5% auto;max-width:52rem;background:#fffbf3;color:#302823;line-height:1.8}h2{color:#7c3436;font-size:1rem}p{white-space:pre-wrap}</style>"
+            )
+            text += "".join(
+                f"<section><h2>{esc(h)}</h2><p dir='auto'>{esc(a)}</p><p dir='auto'>{esc(b)}</p></section>"
+                for h, a, b in groups
+            )
+        else:
+            text = "".join(f"## {esc(h)}\n\n{esc(a)}\n\n{esc(b)}\n\n" for h, a, b in groups)
+    else:
+        raise ValueError("格式不支持")
+    path = Path(folder) / f"双语摘录-r{job['revision']}-{uuid.uuid4().hex[:8]}.{fmt}"
+    with path.open("x", encoding="utf8", newline="") as f:
+        f.write(text)
+    return path

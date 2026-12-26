@@ -158,7 +158,11 @@ class Review(QWidget):
         self.filter = Combo(FILTERS, "issue", "筛选问题")
         self.filter.currentIndexChanged.connect(self.populate)
         side.addWidget(self.filter)
-        self.search = entry("搜索原文或译文")
+        from .study import study_dialog
+
+        self.study = button("页图 · 结构与笔记", lambda: study_dialog(self), "flat")
+        side.addWidget(self.study)
+        self.search = entry("原文、译文、术语、页码或风险")
         self.search.textChanged.connect(self.populate)
         side.addWidget(self.search)
         self.list = QListWidget()
@@ -228,12 +232,14 @@ class Review(QWidget):
         self.main.addLayout(row((self.position, 1), self.cont_prev, self.cont_next, gap=3))
         self.split.addWidget(self.center)
         self._edit_panel()
-        self.split.setSizes([207, 760, 310])
+        self.split.setSizes([248, 760, 310])
         self.split.setStretchFactor(1, 1)
         bottom, foot = frame("bottom", pad=(15, 8, 15, 8), gap=8, axis="h")
         self.status = Elided("", "sub")
         self.issue_prev = ib("up", "上一项  Alt+Up", lambda: self.walk(-1))
         self.issue_next = ib("down", "下一项  Alt+Down", lambda: self.walk(1))
+        self.study_short = button("文献工具", lambda: study_dialog(self), "link")
+        foot.addWidget(self.study_short)
         self.edit_toggle = button("校对文字", self.toggle_edit, "link")
         foot.addWidget(self.status, 1)
         for w in (self.issue_prev, self.issue_next, self.edit_toggle):
@@ -336,10 +342,11 @@ class Review(QWidget):
             self.panel.setVisible(narrow != 2)
             self.panel.setMaximumWidth(16777215 if narrow == 2 else 480)
             self.center.show()
+            self.study_short.setVisible(narrow > 0)
             self.edit_toggle.setVisible(narrow > 0)
             self.edit_toggle.setText("收起编辑" if narrow == 1 else "校对文字")
             self.view.choose("both" if narrow == 0 else "translated")
-            self.split.setSizes([198, 780, 318] if not narrow else [0, 580, 305])
+            self.split.setSizes([248, 780, 326] if not narrow else [0, 580, 305])
             self.sync_view()
 
     def shrink(self):
@@ -381,6 +388,8 @@ class Review(QWidget):
         if not self.uid:
             return
         self.busy = self.host.queue.busy(self.uid)
+        self.study.setEnabled(not self.busy)
+        self.study_short.setEnabled(not self.busy)
         allowed = not self.busy and bool(self.current)
         for w in [
             self.commit,
@@ -469,7 +478,7 @@ class Review(QWidget):
         number = sum(bool(self.issues(b)) for b in self.blocks.values())
         self.count.setText(f"待核查  {number}")
         search = {
-            "high": r"数值|公式|单位|上下标|符号",
+            "high": r"数值|公式|单位|上下标|符号|实体|否定|比较|引文",
             "missing": "未译|原样|缺少|漏译|失败|异常",
             "terms": "术语",
             "layout": "识别|重叠|批注|版面|区域|复制|OCR|映射|边界",
@@ -485,7 +494,18 @@ class Review(QWidget):
                     continue
                 if mode == "fixed" and not b.get("auto"):
                     continue
-                if q and q not in (b["src"] + b["text"] + b.get("pending", "")).casefold():
+                if (
+                    q
+                    and q
+                    not in (
+                        b["src"]
+                        + b["text"]
+                        + b.get("pending", "")
+                        + str(b.get("terms", []))
+                        + " ".join(issues)
+                        + f"第{b['page'] + 1}页"
+                    ).casefold()
+                ):
                     continue
                 name = (
                     issues[0]
@@ -838,6 +858,6 @@ class Review(QWidget):
     def on_finish(self, data, reply):
         if self.uid and data.get("job") == self.uid:
             if not self.dirty:
-                self.load(self.uid, self.current, True)
+                self.load(self.uid, (reply.get("data") or {}).get("selected", self.current), True)
             if not reply["ok"]:
                 self.host.toast(reply["message"], True)

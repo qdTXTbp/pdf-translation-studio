@@ -58,12 +58,12 @@ from .ui import (
 )
 
 NAV = {
-    "home": ("新建翻译", "new"),
-    "history": ("任务与历史", "jobs"),
-    "review": ("校对工作台", "review"),
-    "terms": ("专业术语库", "terms"),
-    "engines": ("翻译引擎", "engine"),
-    "settings": ("偏好设置", "settings"),
+    "home": ("文献与新建", "new"),
+    "history": ("任务队列", "jobs"),
+    "review": ("阅读与校对", "review"),
+    "terms": ("术语与记忆", "terms"),
+    "engines": ("引擎与资源", "engine"),
+    "settings": ("设置", "settings"),
 }
 
 
@@ -343,6 +343,13 @@ class Window(QMainWindow):
             self.toast(warning + "已保存未校对的单语和双语 PDF 至 " + str(path), bool(warning))
         elif data["op"] == "export" and reply.get("data", {}).get("save_error"):
             self.toast(reply["data"]["save_error"], True)
+        elif (
+            data["op"] == "read"
+            and self.current == "history"
+            and self.pages["history"].current()
+            and self.pages["history"].current()["id"] == data["job"]
+        ):
+            self.review_job(data["job"])
         elif data.get("job"):
             value = store.job(data["job"])
             self.toast(value["name"] + "  ·  " + value["message"])

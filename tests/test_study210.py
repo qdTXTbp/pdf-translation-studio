@@ -1,0 +1,80 @@
+import json
+
+import pytest
+
+from studio import library, pipeline, store, structure, worker
+
+from .test_tasks import Fake, create, run
+
+
+def ready(tmp_path, monkeypatch):
+    monkeypatch.setattr(pipeline, "Engine", Fake)
+    key = create(tmp_path)
+    run(key)
+    old = store.record(key)["blocks"]
+    rev = store.edit(key, old[1]["id"], "人工修订", "已核准的译文")
+    return key, store.record(key)["blocks"], rev
+
+
+def test_structure_undo_and_race(tmp_path, monkeypatch):
+    key, old, rev = ready(tmp_path, monkeypatch)
+    new = structure.revise(key, 0, rev, "更正原文", old[0]["id"], src="The corrected sample.")
+    rows = store.record(key)["blocks"]
+    assert rows[0]["id"] == new and not rows[0]["text"] and rows[1:] == old[1:]
+    with pytest.raises(ValueError):
+        structure.revise(key, 0, rev, "下移", new)
+    assert store.job(key)["revision"] == rev + 1
+    store.undo(key)
+    assert store.record(key)["blocks"] == old
+    assert store.products(key)[1]["revision"] < store.job(key)["revision"]
+
+
+def test_ocr_only_read(tmp_path, monkeypatch):
+    key = create(tmp_path)
+    monkeypatch.setattr(pipeline, "Engine", lambda *a: pytest.fail("network"))
+    worker.execute(dict(op="read", job=key, attempt=store.start(key, "准备")), lambda *a: None, lambda: False)
+    assert store.job(key)["revision"] == 1 and store.job(key)["calls"] == 0
+    assert store.job(key)["state"] == "已暂停"
+    old = store.record(key)
+    monkeypatch.setattr(structure.documents, "_ocr", lambda page: [])
+    with pytest.raises(ValueError):
+        structure.revise(key, 0, 1, "重新识别")
+    assert old == store.record(key)
+
+
+def test_tmx_scopes_and_notes(tmp_path, monkeypatch):
+    key, blocks, _ = ready(tmp_path, monkeypatch)
+    library.describe(key, "<script>alert()</script>", "10.1111/x", "")
+    library.annotate(key, 0, blocks[0]["id"], "test & <img>")
+    assert library.collect(key) == (1, 0)
+    assert library.collect(key) == (0, 0)
+    prefs = store.job(key)["settings"]
+    assert library.candidates(key, prefs, blocks[1])[0]["exact"]
+    assert not library.candidates(key, dict(prefs, target="it"), blocks[1])
+    assert not library.candidates("another", prefs, blocks[1])
+    assert library.candidates("another", prefs, blocks[1], True)
+    assert not library.candidates(key, prefs, dict(blocks[1], cell=[1, 1, 2]))
+    path = tmp_path / "test.tmx"
+    library.export_tmx(path, library.entries(key))
+    assert library.import_tmx(path, "学术论文") == (1, 0)
+    library.retire(key)
+    assert not library.entries(key)
+    assert not library.candidates(key, prefs, blocks[1], True)[0]["exact"]
+    for ext in ("jsonl", "html", "md", "tsv"):
+        txt = library.exchange(key, tmp_path, ext).read_text("utf8")
+        assert blocks[1]["id"] in txt
+        if ext == "html":
+            assert "<script>" not in txt and "<img>" not in txt
+        if ext == "jsonl":
+            assert json.loads(txt.splitlines()[0])["page"] == 1
+
+
+def test_merge_split(tmp_path, monkeypatch):
+    key, blocks, rev = ready(tmp_path, monkeypatch)
+    merged = structure.revise(key, 0, rev, "合并下段", blocks[0]["id"])
+    assert len(store.record(key)["blocks"]) == len(blocks) - 1
+    structure.revise(key, 0, rev + 1, "拆分", merged, src="1")
+    assert [b["src"] for b in store.record(key)["blocks"]] == [b["src"] for b in blocks]
+    store.undo(key)
+    store.undo(key)
+    assert store.record(key)["blocks"] == blocks

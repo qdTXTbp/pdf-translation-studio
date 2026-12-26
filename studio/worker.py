@@ -128,11 +128,30 @@ def execute(data, emit, stop):
         return preview(data)
     if op == "inspect":
         return inspect_files(data["paths"], data["target"], emit, stop)
-    if op in ("translate", "export", "retry"):
+    if op == "structure":
+        from .structure import revise
+
+        return dict(
+            selected=revise(
+                data["job"],
+                data["page"],
+                data["rev"],
+                data["action"],
+                attempt=data["attempt"],
+                clip=data.get("clip"),
+                stop=stop,
+            )
+        )
+    if op in ("translate", "export", "retry", "read"):
         from .pipeline import JobRun
 
         t = JobRun(data["job"], data["attempt"], emit, stop)
-        if op == "translate":
+        if op == "read":
+            from . import store
+
+            t.prepare()
+            store.set_state(data["job"], "已暂停", "仅阅读 · 可继续翻译", data["attempt"])
+        elif op == "translate":
             t.run()
         elif op == "export":
             folder, manifest = t.export(

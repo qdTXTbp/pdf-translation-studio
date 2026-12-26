@@ -17,6 +17,7 @@ from .ui import Elided, auxiliary, box, ib, label, row, short
 
 class Canvas(QGraphicsView):
     picked = Signal(str)
+    region = Signal(list)
     pageInfo = Signal(int, int)
     magnified = Signal(float)
 
@@ -155,6 +156,14 @@ class Canvas(QGraphicsView):
     def mouseReleaseEvent(self, event):
         super().mouseReleaseEvent(event)
         if not self.press_pos or not self.loaded:
+            return
+        if self.dragMode() == QGraphicsView.DragMode.RubberBandDrag:
+            a = self.mapToScene(self.press_pos.toPoint())
+            b = self.mapToScene(event.position().toPoint())
+            rect = QRectF(a, b).normalized().intersected(self.sceneRect())
+            inv, valid = QTransform(*self.loaded["matrix"]).inverted()
+            if valid and rect.width() > 4 and rect.height() > 4:
+                self.region.emit(list(inv.mapRect(rect).getCoords()))
             return
         if (self.press_pos - event.position()).manhattanLength() > 5:
             return

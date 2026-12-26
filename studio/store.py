@@ -70,8 +70,13 @@ def initialize(recover=False):
         CREATE TABLE IF NOT EXISTS trash(
           job TEXT PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
           stamp REAL NOT NULL, purging INTEGER NOT NULL DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS page_versions(
+        job TEXT REFERENCES jobs(id) ON DELETE CASCADE,page INTEGER,meta TEXT,PRIMARY KEY(job,page));
         PRAGMA user_version=2;
         """)
+        from .library import SCHEMA
+
+        conn.executescript(SCHEMA)
         if recover:
             states = tuple(BUSY | {"排队"})
             placeholders = ",".join("?" for _ in states)
@@ -142,6 +147,15 @@ def _safe(settings):
         "glossary_hash",
         "estimated_cost",
         "source_language",
+        "strict_offline",
+        "call_limit",
+        "tm_scope",
+        "gpu_layers",
+        "context_size",
+        "kv_type",
+        "parallel",
+        "profile",
+        "review_engine",
     }
     return {k: v for k, v in settings.items() if k in keys}
 
@@ -291,6 +305,9 @@ def record(key):
     if not obj:
         raise ValueError("任务尚未解析。")
     with db() as c:
+        c.execute("BEGIN")
+        for p, data in c.execute("SELECT page,meta FROM page_versions WHERE job=?", (key,)):
+            obj["pages"][p] = json.loads(data)
         obj["blocks"] = [
             json.loads(b[0]) for b in c.execute("SELECT data FROM blocks WHERE job=? ORDER BY pos", (key,))
         ]
@@ -418,6 +435,13 @@ def undo(key):
         ).fetchone()
         if not row:
             raise ValueError("暂无可撤销的修订。")
+        if row["bid"].startswith("@page:"):
+            from .structure import write_page
+
+            snap = json.loads(row["before"])
+            write_page(c, key, snap, value["revision"] + 1)
+            c.execute("UPDATE edits SET undone=1 WHERE number=?", (row["number"],))
+            return snap["blocks"][0]["id"] if snap["blocks"] else None
         before = _load(c, key, row["bid"])
         previous = json.loads(row["before"])
         _store(c, key, before, previous, value["revision"] + 1, "撤销")
