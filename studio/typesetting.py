@@ -130,7 +130,9 @@ def _regions(b, blocks, meta, strict, rectangles=None):
     if b.get("bound") or b.get("inset") or strict:
         return
     right = meta["w"] - min(max(6, r.x0 * 0.09), 30)
-    if b.get("column") == 1:
+    if b.get("column_bounds"):
+        right = min(right, max(r.x1, b["column_bounds"][1] - 2))
+    elif b.get("column") == 1:
         right = min(right, max(r.x1, meta["w"] * 0.496))
     if b.get("kind") == "title":
         right = min(right, r.x1 + min(35, r.width * 0.2))

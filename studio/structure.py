@@ -78,6 +78,9 @@ def reset(block, src, preserve=False):
             "rich",
             "kind",
             "column",
+            "column_bounds",
+            "column_group",
+            "inset",
             "bound",
             "cell",
             "backdrop",
@@ -201,6 +204,20 @@ def revise(
             if kind not in KINDS or bool(b.get("cell")) != (kind == "cell"):
                 raise ValueError("请保留原有单元格边界。")
             rows[pos] = reset({**b, "kind": kind}, src, preserve)
+        elif action == "反转栏序":
+            group = b.get("column_group")
+            if not group:
+                raise ValueError("当前段落不在多栏区域，请选择正文栏。")
+            slots = [i for i, v in enumerate(rows) if v.get("column_group") == group]
+            if slots != list(range(slots[0], slots[-1] + 1)):
+                raise ValueError("该组已被其他段落隔开，请先逐段调整。")
+            order = {}
+            for i in slots:
+                order.setdefault(rows[i]["column"], []).append(rows[i])
+            if len(order) < 2:
+                raise ValueError("当前区域不足两栏。")
+            rows[slots[0] : slots[-1] + 1] = [item for col in reversed(order.values()) for item in col]
+            pos = rows.index(b)
         elif action in ("上移", "下移"):
             end = pos + (-1 if action == "上移" else 1)
             if not 0 <= end < len(rows):
@@ -212,6 +229,7 @@ def revise(
                 or b.get("cell")
                 or rows[pos + 1].get("cell")
                 or b.get("column") != rows[pos + 1].get("column")
+                or b.get("column_group") != rows[pos + 1].get("column_group")
             ):
                 raise ValueError("仅可合并同栏相邻普通段落。")
             nxt = rows[pos + 1]

@@ -116,6 +116,8 @@ def _arrange(items, width, height):
     units = []
     for item in items:
         item["column"] = 0
+        item.pop("column_bounds", None)
+        item.pop("column_group", None)
         if item.get("cell"):
             tables.setdefault(item["cell"][0], []).append(item)
         else:
@@ -136,7 +138,57 @@ def _arrange(items, width, height):
                 out.append(b)
         return out
 
+    group_id = 0
+
+    def columns(buckets):
+        nonlocal group_id
+        group_id += 1
+        out = []
+        edges = [0.0]
+        for before, after in zip(buckets, buckets[1:]):
+            edges.append((max(v["rect"][2] for v in before) + min(v["rect"][0] for v in after)) / 2)
+        edges.append(float(width))
+        for i, bucket in enumerate(buckets):
+            ordered = flatten(bucket, i + 1)
+            for b in ordered:
+                b["column_group"] = group_id
+                b["column_bounds"] = [round(edges[i], 3), round(edges[i + 1], 3)]
+            out.extend(ordered)
+        return out
+
+    def triple(group):
+        if len(group) < 6:
+            return None
+        # Uniformly narrow units alone are not evidence of a third column.
+        # Require two genuine gutters and overlapping body text on all three sides.
+        for start, end in ((0.35, 0.65), (0.33, 0.67), (0.38, 0.67), (0.33, 0.62), (0.37, 0.63)):
+            buckets = [[], [], []]
+            for item in group:
+                left, _, right, _ = item["rect"]
+                if right <= width * start + 2:
+                    buckets[0].append(item)
+                elif left >= width * start - 2 and right <= width * end + 2:
+                    buckets[1].append(item)
+                elif left >= width * end - 2:
+                    buckets[2].append(item)
+                else:
+                    break
+            else:
+                if any(
+                    sum(v["rect"][2] - v["rect"][0] >= width * 0.10 for v in bucket) < 2 for bucket in buckets
+                ):
+                    continue
+                rects = [fitz.Rect(combine(v["rect"] for v in bucket)) for bucket in buckets]
+                if min(r.y1 for r in rects) - max(r.y0 for r in rects) < 12 or any(
+                    a.x1 + 3 > b.x0 for a, b in zip(rects, rects[1:])
+                ):
+                    continue
+                return buckets
+        return None
+
     def order(group):
+        if grid := triple(group):
+            return columns(grid)
         # Some producers report a slight overlap at a zero-width gutter.
         # Both columns must have multiple vertically overlapping blocks.
         viable = []
@@ -161,7 +213,7 @@ def _arrange(items, width, height):
             viable.append((overlap - abs(mid - width * 0.5) * 0.2, left, right))
         if viable:
             _, left, right = max(viable, key=lambda v: v[0])
-            return flatten(left, 1) + flatten(right, 2)
+            return columns([left, right])
         return flatten(group)
 
     # A large, uninterrupted gap permits the abstract and body to use different grids.
@@ -169,10 +221,19 @@ def _arrange(items, width, height):
     result = []
     body = []
     bottom = 0
+    tripartite = triple(
+        [
+            u
+            for u in units
+            if u["rect"][2] - u["rect"][0] < 0.36 * width
+            and u["rect"][1] > 0.065 * height
+            and u["rect"][3] < 0.925 * height
+        ]
+    )
     for u in ordered:
         x, y, x1, y1 = u["rect"]
         top_or_bottom = y1 < 0.065 * height or y > 0.925 * height
-        spans = x < width * 0.43 and x1 > width * 0.54
+        spans = (x1 - x > width * 0.36) if tripartite else (x < width * 0.43 and x1 > width * 0.54)
         if spans or top_or_bottom or y - bottom > max(25, height * 0.042):
             result.extend(order(body))
             body = []
@@ -239,6 +300,11 @@ def _text_lines(page, cells):
                         rect=box,
                         size=round(main["size"], 2),
                         color=main["color"],
+                        unknown_glyphs=[
+                            dict(offset=i, font=s["font"], rect=boxlist(g["bbox"]))
+                            for i, (g, s) in enumerate(chars)
+                            if undecoded(g["c"])
+                        ],
                         opaque_math=any(undecoded(g["c"]) and math_font(s["font"]) for g, s in chars),
                         hidden=all(s.get("alpha", 255) == 0 for _, s in chars),
                         mixed_hidden=any(s.get("alpha", 255) == 0 for _, s in chars)
@@ -538,6 +604,7 @@ def extract(page, ocr_mode="auto", *, cache=None, refresh=False):
                     text=v["src"],
                     rect=v["rect"],
                     confidence=v.get("confidence"),
+                    **({"unknown_glyphs": v["unknown_glyphs"]} if v.get("unknown_glyphs") else {}),
                     origin="hidden" if v.get("hidden") else "ocr" if v.get("ocr") else "pdf",
                 )
                 for v in rows

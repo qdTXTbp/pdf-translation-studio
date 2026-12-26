@@ -78,3 +78,41 @@ def test_merge_split(tmp_path, monkeypatch):
     store.undo(key)
     store.undo(key)
     assert store.record(key)["blocks"] == blocks
+
+
+def test_three_columns_and_manual_direction_preserve_translation(tmp_path, monkeypatch):
+    import pymupdf as fitz
+
+    src = tmp_path / "three.pdf"
+    with fitz.open() as doc:
+        page = doc.new_page(width=600, height=800)
+        page.insert_text(
+            (60, 65), "A long full-width heading spanning all the columns of the article", fontsize=16
+        )
+        for i in range(3):
+            for name, x in zip(("Left", "Centre", "Right"), (30, 222, 415)):
+                page.insert_text((x, 122 + i * 19), f"{name} paragraph {i}.", fontsize=11)
+        doc.save(src)
+    monkeypatch.setattr(pipeline, "Engine", Fake)
+    key = store.create(
+        src,
+        {
+            "source": "en",
+            "target": "zh",
+            "engine": "argos-en-zh",
+            "genre": "学术论文",
+            "mode": "smart",
+            "dual": "repeat",
+        },
+    )
+    run(key)
+    old = store.record(key)["blocks"]
+    assert [b["column"] for b in old] == [0, 1, 1, 1, 2, 2, 2, 3, 3, 3]
+    assert old[1]["column_bounds"][1] <= old[4]["rect"][0]
+    rev = store.edit(key, old[4]["id"], "人工修订", "保留本文")
+    before = store.record(key)["blocks"]
+    selected = structure.revise(key, 0, rev, "反转栏序", old[1]["id"])
+    assert selected == old[1]["id"]
+    assert store.record(key)["blocks"] == before[:1] + before[7:] + before[4:7] + before[1:4]
+    store.undo(key)
+    assert store.record(key)["blocks"] == before

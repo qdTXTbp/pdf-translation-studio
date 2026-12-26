@@ -114,7 +114,12 @@ def unruled(page, lines, existing):
     for group in regions:
         if len(group) < 3:
             continue
-        if sum(any(re.search(r"\d", t) for _, _, t in row) for row in group) < 2:
+        # Keep aligned prose (e.g. numbered sections in a three-column paper)
+        # independent. A data column needs at least two quantitative entries.
+        if not any(
+            sum(bool(re.match(r"^\s*[\[(<>≤≥±+−~-]*\s*(?:\d|\.\d)", t)) for _, _, t in column) >= 2
+            for column in zip(*group)
+        ):
             continue
         left = [min(v[1].x0 for v in col) for col in zip(*group)]
         right = [max(v[1].x1 for v in col) for col in zip(*group)]

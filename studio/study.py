@@ -247,7 +247,7 @@ def study_dialog(r):
                 )
                 d.accept()
                 return
-            if action not in ("本页排版", "上移", "下移") and not ask(
+            if action not in ("本页排版", "上移", "下移", "反转栏序") and not ask(
                 d, "保存来源修订？", "受影响的段落需要重新翻译。之前的内容可撤销恢复。", "保存"
             ):
                 return
@@ -284,6 +284,16 @@ def study_dialog(r):
         meta.get("policy", "inherit"),
         "本页保真策略",
     )
+    if old.get("column_group"):
+        edit.addLayout(
+            row(
+                label(
+                    f"第 {old['column']} 栏  ·  仅改变所选区域的阅读顺序，栏内次序和译文保持不变", "sub", True
+                ),
+                None,
+                button("反转栏序", lambda: submit("反转栏序")),
+            )
+        )
     edit.addLayout(
         row(label("保真底页策略"), policy, None, button("保存本页排版", lambda: submit("本页排版")))
     )

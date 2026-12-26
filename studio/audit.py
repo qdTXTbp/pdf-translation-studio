@@ -85,7 +85,14 @@ def inspect(path, original, metadata, blocks, origins, mapping, paired, stop):
                         inner
                     ):
                         flag("可能跨越单元格边界")
-                    if (
+                    if block.get("column_bounds"):
+                        left, right = block["column_bounds"]
+                        if (
+                            inner.x0 < min(left, block["rect"][0]) - 1
+                            or inner.x1 > max(right, block["rect"][2]) + 1
+                        ):
+                            flag("可能跨栏")
+                    elif (
                         block.get("column") == 1
                         and block["rect"][2] <= meta["w"] / 2
                         and inner.x1 > meta["w"] / 2 + 2
