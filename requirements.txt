@@ -12,3 +12,4 @@ ctranslate2==4.9.4
 sentencepiece==0.2.3
 Pillow==13.0.0
 fonttools==4.69.1
+cryptography==51.0.1

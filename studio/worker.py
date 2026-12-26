@@ -21,7 +21,7 @@ def request_path(ticket, suffix):
 def inspect_files(paths, target="zh", emit=lambda *a: None, stop=lambda: False):
     import pymupdf as fitz
 
-    from .analysis import analyze
+    from .analysis import FLAGS, analyze
     from .vocabulary import Matcher, detect_genre, libraries
 
     matcher = Matcher(libraries(), target)
@@ -44,13 +44,12 @@ def inspect_files(paths, target="zh", emit=lambda *a: None, stop=lambda: False):
                     if stop():
                         raise InterruptedError()
                     emit(i, len(pdf), f"文档 {idx + 1}/{len(paths)} · 检查扫描页")
-                    raw = page.get_text("text")
                     evidence = analyze(page)
                     risks.append(evidence.public())
                     chars += evidence.chars
                     scan += int(evidence.route != "native")
-                    if i in points:
-                        sample.append(raw[:2000])
+                    if i in points and not (evidence.unknown or evidence.suspect or evidence.hidden):
+                        sample.append(page.get_text("text", flags=FLAGS)[:2000])
                 content = "\n".join(sample)
                 jp = len(re.findall("[ぁ-ヿ]", content))
                 zh = len(re.findall("[一-龥]", content))
@@ -124,6 +123,10 @@ def preview(data):
 
 def execute(data, emit, stop):
     op = data["op"]
+    if op == "software":
+        from .updates import operation
+
+        return operation(data, emit, stop)
     if op == "preview":
         return preview(data)
     if op == "inspect":

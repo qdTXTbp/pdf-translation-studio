@@ -3,9 +3,11 @@
 [Setup]
 AppId={{24AFCE19-5B84-4F6D-93B5-43DDE75BD45A}
 AppName={#Product}
-AppVersion=2.0.3
+AppVersion=2.1.0-rc.1
+Uninstallable=not Staging
+CreateUninstallRegKey=not Staging
 AppPublisher=PDF Translation Studio
-VersionInfoVersion=2.0.3.0
+VersionInfoVersion=2.1.0.1
 AppPublisherURL=https://github.com/qdTXTbp/pdf-translation-studio
 DefaultDirName={localappdata}\Programs\PDFTranslationStudio
 DefaultGroupName={#Product}
@@ -18,7 +20,7 @@ DisableProgramGroupPage=yes
 DisableDirPage=no
 UninstallDisplayIcon={app}\{#Bin}
 OutputDir=..\release
-OutputBaseFilename=PDFTranslationStudio-2.0.3-win-x64-setup
+OutputBaseFilename=PDFTranslationStudio-2.1.0-rc.1-win-x64-setup
 SetupIconFile=..\studio\assets\book.ico
 Compression=lzma2/normal
 SolidCompression=yes
@@ -79,12 +81,18 @@ ConfirmUninstall=确认卸载 %1？%n%n任务、PDF、术语库、引擎资源�
 UninstalledAll=%1 已卸载，工作数据已保留。
 StatusUninstalling=正在卸载 %1…
 
+[Code]
+function Staging: Boolean;
+begin
+  Result := ExpandConstant('{param:PTSSTAGE|0}') = '1';
+end;
+
 [Tasks]
 Name: "desktopicon"; Description: "在桌面创建快捷方式"; GroupDescription: "工作台图标"
 [Files]
 Source: "..\dist\PDFTranslationStudio\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 [Icons]
-Name: "{userprograms}\{#Product}"; Filename: "{app}\{#Bin}"; WorkingDir: "{app}"; AppUserModelID: "PDFTranslationStudio.Desktop.2"
-Name: "{userdesktop}\{#Product}"; Filename: "{app}\{#Bin}"; WorkingDir: "{app}"; Tasks: desktopicon; AppUserModelID: "PDFTranslationStudio.Desktop.2"
+Name: "{userprograms}\{#Product}"; Check: not Staging; Filename: "{app}\{#Bin}"; WorkingDir: "{app}"; AppUserModelID: "PDFTranslationStudio.Desktop.2"
+Name: "{userdesktop}\{#Product}"; Filename: "{app}\{#Bin}"; WorkingDir: "{app}"; Tasks: desktopicon; Check: not Staging; AppUserModelID: "PDFTranslationStudio.Desktop.2"
 [Run]
 Filename: "{app}\{#Bin}"; Description: "启动 PDF 翻译工作台"; Flags: nowait postinstall skipifsilent

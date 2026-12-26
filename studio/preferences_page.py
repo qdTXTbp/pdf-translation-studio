@@ -218,6 +218,9 @@ class Preferences(QWidget):
             )
         )
         lay.addWidget(files)
+        from .update_page import panel
+
+        lay.addWidget(panel(self))
         lay.addWidget(label(f"PDF Translation Studio  ·  {VERSION}     Windows x64", "sub"))
         lay.addStretch()
         outer.addWidget(scroll(body))
@@ -257,6 +260,7 @@ class Preferences(QWidget):
         self.host.persist()
 
     def refresh(self):
+        self.update_status()
         for w in (self.theme, self.scale, self.mirror, self.qps):
             w.blockSignals(True)
         self.theme.choose(self.p["theme"])

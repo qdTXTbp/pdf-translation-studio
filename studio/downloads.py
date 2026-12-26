@@ -16,7 +16,7 @@ def _fetch(client, item, url, path, sidecar, emit, stop):
     if offset and (resume.get("sha") != item.sha or resume.get("size") != item.size):
         path.unlink()
         offset = 0
-    headers = {"User-Agent": "PDFTranslationStudio/2.0", "Accept-Encoding": "identity"}
+    headers = {"User-Agent": "PDFTranslationStudio/2.1", "Accept-Encoding": "identity"}
     if offset:
         headers["Range"] = f"bytes={offset}-"
         if resume.get("validator") and resume.get("origin") == url:
@@ -30,7 +30,12 @@ def _fetch(client, item, url, path, sidecar, emit, stop):
             raise ValueError("下载源未使用 HTTPS。")
         if r.status_code == 206:
             part = re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)", r.headers.get("content-range", ""))
-            if not part or int(part[1]) != offset or int(part[3]) != item.size:
+            if (
+                not part
+                or int(part[1]) != offset
+                or int(part[2]) != item.size - 1
+                or int(part[3]) != item.size
+            ):
                 raise ValueError("服务器返回的起点或文件长度不匹配。")
         elif r.status_code == 200:
             offset = 0

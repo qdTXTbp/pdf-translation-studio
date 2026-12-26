@@ -3,6 +3,7 @@ param(
     [string]$Python = "",
     [switch]$SkipInstaller,
     [switch]$SkipTest,
+    [switch]$SignUpdate,
     [string]$Iscc = ""
 )
 $ErrorActionPreference = 'Stop'
@@ -42,9 +43,13 @@ Assert-ToolExit 'icon'
 Assert-ToolExit 'third party notices'
 & $Python -X utf8 -m PyInstaller --noconfirm packaging/studio.spec
 Assert-ToolExit 'PyInstaller'
+if ($SignUpdate) {
+    & $Python -X utf8 tools/sign_release.py --version 2.1.0-rc.1 --tree --folder dist/PDFTranslationStudio
+    Assert-ToolExit 'program signature'
+}
 $release = Join-Path $PSScriptRoot 'release'
 New-Item -Path $release -ItemType Directory -Force | Out-Null
-$name = 'PDFTranslationStudio-2.0.3-win-x64'
+$name = 'PDFTranslationStudio-2.1.0-rc.1-win-x64'
 $portable = Join-Path $release "$name-portable.zip"
 $artifacts = @($portable)
 & $Python -X utf8 tools/portable.py $portable
@@ -59,6 +64,11 @@ if (-not $SkipInstaller) {
     & $Iscc '/Q' 'packaging\installer.iss'
     Assert-ToolExit 'installer'
     $artifacts += Join-Path $release "$name-setup.exe"
+    if ($SignUpdate) {
+        & $Python -X utf8 tools/sign_release.py --version 2.1.0-rc.1 --folder $release
+        Assert-ToolExit 'update manifest'
+        $artifacts += Join-Path $release 'update-2.1.0-rc.1.json'
+    }
 }
 $checks = foreach ($file in $artifacts) {
     $sha = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()

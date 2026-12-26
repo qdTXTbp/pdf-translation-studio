@@ -333,6 +333,13 @@ class Window(QMainWindow):
     def finish(self, data, reply):
         if self.shutting:
             return
+        if data.get("op") == "software":
+            info = reply.get("data") or {}
+            if reply["ok"] and info.get("version"):
+                self.toast(info["status"] + "  前往设置 → 关于与更新")
+            elif not data.get("automatic"):
+                self.toast(info.get("status") or reply.get("message", "检查结束"), not reply["ok"])
+            return
         if not reply["ok"]:
             self.toast(reply.get("message", "当前操作未完成。"), not reply.get("canceled"))
         elif data["op"] == "export" and reply.get("data", {}).get("saved_to"):
@@ -521,7 +528,11 @@ def run(args):
         return 1
     try:
         sys.excepthook = _handle_crash
-        interrupted = store.initialize(recover=True)
+        try:
+            interrupted = store.initialize(recover=True)
+        except ValueError as exc:
+            warn(None, exc, "未打开工作库")
+            return 1
         prefs = settings.preferences()
         theme.apply(prefs["theme"], prefs["scale"])
         window = Window(prefs)
@@ -531,6 +542,9 @@ def run(args):
             lambda *_: window.apply_theme() if prefs["theme"] == "system" else None
         )
         window.show()
+        from .update_page import scheduled
+
+        QTimer.singleShot(7500, window, lambda: scheduled(window))
         if files or primary.queue:
             window.activate(files + primary.queue)
         elif interrupted:
