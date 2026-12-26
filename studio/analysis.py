@@ -45,7 +45,9 @@ def analyze(page):
     images = [fitz.Rect(i["bbox"]) for i in page.get_image_info() if i.get("bbox")]
     total = max(1, page.cropbox.get_area())
     hidden = bool(images and lines and invisible_text(page))
-    witnesses = [list(l["bbox"]) for l in lines if sum(len(s["text"].strip()) for s in l["spans"]) >= 4]
+    witnesses = [
+        list(line["bbox"]) for line in lines if sum(len(s["text"].strip()) for s in line["spans"]) >= 4
+    ]
     regions = [
         list(r)
         for r in images
@@ -73,7 +75,7 @@ def analyze(page):
         labels.append("空白")
     if page.rotation:
         labels.append("旋转")
-    if any(l.get("wmode") or abs(l["dir"][1]) > 0.1 or l["dir"][0] < 0 for l in lines):
+    if any(line.get("wmode") or abs(line["dir"][1]) > 0.1 or line["dir"][0] < 0 for line in lines):
         labels.append("竖排或旋转文字")
     route = "native"
     if (
@@ -96,7 +98,7 @@ def analyze(page):
         hidden,
         page.rotation,
         regions,
-        witnesses,
+        [list(w[:4]) for w in page.get_text("words", flags=FLAGS) if len(w[4]) >= 3],
         missing,
     )
 

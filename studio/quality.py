@@ -6,9 +6,11 @@ import re
 import unicodedata
 from collections import Counter
 
+from .science import language_risk, risks, sentences
+
 NUM = re.compile(r"(?:[+\-−±]?\s*)(?:\d+(?:[.．,]\d+)*|\.\d+)(?:[eE][+\-]?\d+)?")
 UNITS = re.compile(
-    r"(?<![A-Za-z'’])(?:[nμµumckMG]?m(?:ol)?|[mμµnk]?g|[mkMG]?Hz|[kMGh]?Pa|°[CF]|[mk]?V|m?L|[km]?s|mol|K|k?J|dB|rpm|wt\.?%|vol\.?%|at\.?%|%|℃|℉|Ω|[μµ]A|mAh)(?![A-Za-z])"
+    r"(?<![A-Za-z'’])(?:[nμµumckMG]?m(?:ol)?|[mμµnk]?g|[mkMG]?Hz|Å|[kMGh]?Pa|°[CF]|[mk]?V|m?L|[km]?s|mol|K|k?J|dB|rpm|wt\.?%|vol\.?%|at\.?%|%|℃|℉|Ω|[μµ]A|mAh)(?![A-Za-z])"
 )
 # Require actual element symbols. This keeps title words and CamelCase identifiers
 # translatable while retaining grouped chemical formulas, charges and hydrates.
@@ -116,7 +118,7 @@ ALIASES = {
 }
 WORD_UNIT = re.compile(r"(?<=\d)\s*(" + "|".join(sorted(ALIASES, key=len, reverse=True)) + ")")
 QUANTITY_UNIT = re.compile(
-    r"(?<=\d)\s*(?:[fpnumμmkMG]?mol|[fpnumμckMG]?m|[μmk]?g|[μmkMG]?Hz|[kMGh]?Pa|°[CF]|[μmk]?V|[μm]?L|[μmn]?s|min|h|K|[km]?J|dB|rpm|wt\.?%|vol\.?%|at\.?%|%|Ω|[μm]?A|mAh|[mkM]?W|[kμm]?N|eV|bar|ppm|mg|psi|mmHg)(?![A-Za-z])"
+    r"(?<=\d)\s*(?:[fpnumμmkMG]?mol|[fpnumμckMG]?m|[μmk]?g|[μmkMG]?Hz|Å|[kMGh]?Pa|°[CF]|[μmk]?V|[μm]?L|[μmn]?s|min|h|K|[km]?J|dB|rpm|wt\.?%|vol\.?%|at\.?%|%|Ω|[μm]?A|mAh|[mkM]?W|[kμm]?N|eV|bar|ppm|mg|psi|mmHg)(?![A-Za-z])"
 )
 EQUATION = re.compile(
     r"(?<![A-Za-z0-9₀-₉])[a-zA-Zα-ωΑ-Ω][\d₀-₉]*(?:\s*[+*/^_−\-≈=<>≤≥]\s*[a-zA-Zα-ωΑ-Ω0-9²³₀-₉]+)+(?![A-Za-z])"
@@ -184,7 +186,7 @@ def changes(src, tgt):
     diff = [(k + "顺序" if Counter(a[k]) == Counter(b[k]) else k) for k in a if a[k] != b[k]]
     if "单位" not in diff and unit_forms(src)[0] != unit_forms(tgt)[0]:
         diff.append("单位译名")
-    return diff
+    return diff + risks(src, tgt)
 
 
 def norm(s):
@@ -248,6 +250,10 @@ def diagnose(block, target="zh"):
     if "\ufffd" in txt or re.search(r"(\S{7,50})\1{3,}", txt):
         warnings.append("异常文本")
     if not block.get("confirmed"):
+        if warning := language_risk(txt, target):
+            warnings.append(warning)
+        if len(sentences(src)) >= 2 and len(sentences(txt)) < len(sentences(src)):
+            warnings.append("句数减少，核对漏句或合句")
         ch = changes(src, txt)
         if ch:
             warnings.append("、".join(ch) + "变化")
@@ -287,7 +293,10 @@ def review_result(block, raw, lang="zh", *, retry=False, auto_fix=True):
                 if fixed != txt and not changes(txt, fixed):
                     block.setdefault("auto", []).append([txt, fixed, "术语统一"])
                     txt = fixed
-    if ch or (retry and block.get("confirmed")):
+    ch = list(dict.fromkeys(ch + changes(src, txt)))
+    if warning := language_risk(txt, lang):
+        ch.append(warning)
+    if ch or block.get("confirmed"):
         block["pending"] = txt
         block["reason"] = "、".join(ch) + "变化" if ch else "保护人工修订"
         if not prev:

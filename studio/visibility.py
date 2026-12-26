@@ -7,9 +7,12 @@ from collections import defaultdict
 
 from .quality import norm
 from .scans import prose
+from .science import language_risk
 
 
 def _language_ok(text, target):
+    if language_risk(text, target):
+        return False
     if target in ("zh", "zh-TW"):
         return bool(re.search(r"[\u3400-\u9fff]", text))
     if target == "ja":

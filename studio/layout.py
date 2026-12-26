@@ -11,6 +11,7 @@ from pathlib import Path
 import pymupdf as fitz
 
 from .annotations import spread_navigation
+from .audit import inspect
 from .documents import boxlist
 from .flow import paginate, transfer_toc
 from .paths import digest, save
@@ -247,6 +248,15 @@ def render(
             emit(num, 2, "写出单语 PDF" if name == "mono" else "写出双语 PDF")
             _write(doc, path)
             issues = _check(path, seq, lookup, index, stop, emit)
+            audit = inspect(
+                path, src, record["pages"], index, seq, lookup, name == "dual" and dual != "paragraph", stop
+            )
+            for row in audit:
+                for item in row["issues"]:
+                    if item["block"] and "墨迹" in item["reason"]:
+                        issues.append((item["block"], item["reason"]))
+                    else:
+                        warnings.append(dict(page=row["page"], output=name, **item))
             for key, msg in issues:
                 warnings.append(dict(page=index[key]["page"], block=key, reason=msg, output=name))
             check = measure(record["pages"], index, lookup, issues, record.get("target"))
@@ -257,14 +267,22 @@ def render(
                 for number in check[key]:
                     warnings.append(dict(page=number - 1, reason=reason, output=name))
             result["outputs"][name] = dict(
-                file=path.name, sha256=digest(path), origins=seq, locations=lookup, coverage=check
+                file=path.name,
+                audit=audit,
+                sha256=digest(path),
+                origins=seq,
+                locations=lookup,
+                coverage=check,
             )
         result["coverage"] = result["outputs"]["mono"]["coverage"]
         result["coverage_alert"] = any(
             item["coverage"]["gaps"] or item["coverage"]["low"] for item in result["outputs"].values()
         )
         result["draft"] = bool(
-            missing or result["coverage_alert"] or (not skipped and (incomplete or warnings))
+            missing
+            or any(row["issues"] for out in result["outputs"].values() for row in out["audit"])
+            or result["coverage_alert"]
+            or (not skipped and (incomplete or warnings))
         )
         if stop():
             raise InterruptedError()
