@@ -24,6 +24,21 @@ def face():
     return fitz.Font("cjk")
 
 
+@lru_cache(8192)
+def glyph_ok(char):
+    import unicodedata
+
+    if char.isspace():
+        return True
+    if unicodedata.bidirectional(char) in {"R", "AL", "RLE", "RLO", "RLI"}:
+        return False
+    return bool(face().has_glyph(ord(char), fallback=True))
+
+
+def supported(text):
+    return all(map(glyph_ok, set(text)))
+
+
 @lru_cache(16384)
 def length(s):
     return face().text_length(s, fontsize=1)
@@ -155,7 +170,7 @@ def make_plan(b, blocks, meta, strict, occupied, rectangles=None):
     text = b.get("text", "")
     if not text or b["src"] == text:
         return None
-    if any(not face().has_glyph(ord(c), fallback=True) for c in set(text) if not c.isspace()):
+    if not supported(text):
         return None
     start = min(68.0, max(5.0, b["size"]))
     center = False
@@ -330,6 +345,8 @@ def replace(page, blocks, meta, strict):
 
 def _replace(page, blocks, meta, strict):
     results = {}
+    if meta.get("skip") or meta.get("original_only"):
+        return {b["id"]: [dict(page=page.number, rect=b["rect"], method="source")] for b in blocks}
     occupied = []
     protected = any(True for _ in page.annots(types=[fitz.PDF_ANNOT_REDACT]))
     plans = []

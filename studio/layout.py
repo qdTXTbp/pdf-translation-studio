@@ -194,31 +194,44 @@ def render(
                 raise ValueError("段落编号重复。")
             index[b["id"]] = b
             groups[b["page"]].append(b)
+        pages = []
+        from .typesetting import supported
+
+        for i, info in enumerate(record["pages"]):
+            text = [b for b in groups[i] if b.get("text") and b["src"] != b["text"]]
+            if not info.get("skip") and any(
+                not supported(b["text"]) or (mode == "reading" and not supported(b["src"])) for b in text
+            ):
+                info = {
+                    **info,
+                    "original_only": True,
+                    "warnings": [
+                        *info["warnings"],
+                        "文字方向或字体无法可靠排版，本页保留原样，译文可在校对或文本导出中查看",
+                    ],
+                }
+            pages.append(info)
         fixed_map = {}
         origins = list(range(len(src)))
         for i, page in enumerate(fixed):
             if stop():
                 raise InterruptedError()
             emit(i, len(src), "原版试排")
-            policy = record["pages"][i].get("policy", "inherit")
+            policy = pages[i].get("policy", "inherit")
             fixed_map.update(
                 replace(
                     page,
                     groups[i],
-                    record["pages"][i],
+                    pages[i],
                     mode == "strict" if policy == "inherit" else policy == "strict",
                 )
             )
         mono, mono_pages, mono_map = fixed, origins, fixed_map
         if mode == "reading":
-            mono, mono_pages, mono_map = paginate(
-                src, fixed, fixed_map, record["pages"], groups, False, stop, emit
-            )
+            mono, mono_pages, mono_map = paginate(src, fixed, fixed_map, pages, groups, False, stop, emit)
             docs.append(mono)
         if dual == "paragraph":
-            both, dual_pages, dual_map = paginate(
-                src, fixed, fixed_map, record["pages"], groups, True, stop, emit
-            )
+            both, dual_pages, dual_map = paginate(src, fixed, fixed_map, pages, groups, True, stop, emit)
         else:
             right, dual_pages, right_map = (
                 (fixed, origins, fixed_map) if dual == "fixed" else (mono, mono_pages, mono_map)
@@ -226,7 +239,7 @@ def render(
             both, dual_map = _spread(src, right, dual_pages, right_map, stop, emit)
         docs.append(both)
         warnings = []
-        for p, meta in enumerate(record["pages"]):
+        for p, meta in enumerate(pages):
             for text in meta["warnings"]:
                 warnings.append({"page": p, "reason": text})
         for key, spans in fixed_map.items():
@@ -269,7 +282,7 @@ def render(
             _write(doc, path)
             issues = _check(path, seq, lookup, index, stop, emit)
             audit = inspect(
-                path, src, record["pages"], index, seq, lookup, name == "dual" and dual != "paragraph", stop
+                path, src, pages, index, seq, lookup, name == "dual" and dual != "paragraph", stop
             )
             for row in audit:
                 for item in row["issues"]:
@@ -279,7 +292,7 @@ def render(
                         warnings.append(dict(page=row["page"], output=name, **item))
             for key, msg in issues:
                 warnings.append(dict(page=index[key]["page"], block=key, reason=msg, output=name))
-            check = measure(record["pages"], index, lookup, issues, record.get("target"))
+            check = measure(pages, index, lookup, issues, record.get("target"))
             for key, reason in (
                 ("gaps", "未见有效译文，请检查 OCR 或被保留的原文"),
                 ("low", "部分正文未显示译文"),

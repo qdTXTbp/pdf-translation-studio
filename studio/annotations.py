@@ -96,11 +96,12 @@ def spread_navigation(source, dest, origins, translations, stop):
                 continue
 
 
-def reading_navigation(source, dest, origins, groups, locations, column_width, stop):
+def reading_navigation(source, dest, origins, groups, locations, column_width, stop, intact=None):
     """Attach references to corresponding blocks and resolve destinations after pagination."""
     first = {}
     for i, p in enumerate(origins):
         first.setdefault(p, i)
+    intact = intact or {}
     regions = defaultdict(list)
     for p, blocks in groups.items():
         for b in blocks:
@@ -125,16 +126,34 @@ def reading_navigation(source, dest, origins, groups, locations, column_width, s
     def destination(p, point):
         if p not in first:
             return None
+        if p in intact:
+            return first[p], point + fitz.Point(0 if offset else intact[p], 0)
         point = point * source[p].derotation_matrix
         if point.y > 20:
             match = locate(p, fitz.Rect(point, point + fitz.Point(2, 2)))
             if match:
-                return match[0], match[1].tl - fitz.Point(offset, 0)
-        return first[p], fitz.Point(column_width - offset, 0)
+                return match[0], match[1].tl - fitz.Point(column_width if offset else 0, 0)
+        return first[p], fitz.Point(0 if offset else column_width, 0)
 
     for p, src in enumerate(source):
         if stop():
             raise InterruptedError()
+        if p in intact:
+            page = dest[first[p]]
+            for offset in [0, intact[p]] if intact[p] else [0]:
+                move = fitz.Matrix(1, 0, 0, 1, intact[p] - offset, 0)
+                for link in src.get_links():
+                    try:
+                        _copy_link(page, link, link["from"] * move, destination)
+                    except (ValueError, RuntimeError, KeyError):
+                        continue
+                for a in src.annots():
+                    try:
+                        mat = src.rotation_matrix * move
+                        _copy_annotation(page, a, a.rect * mat, mat)
+                    except (ValueError, RuntimeError):
+                        continue
+            continue
         for offset in [0, column_width] if column_width else [0]:
             shift = (-offset, 0, -offset, 0)
             for link in src.get_links():

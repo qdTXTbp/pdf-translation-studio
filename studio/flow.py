@@ -93,6 +93,7 @@ class Reader:
         self.doc = fitz.open()
         self.origins = []
         self.locations = {}
+        self.intact = {}
         self.stop = stop
 
     def new_sheet(self):
@@ -116,9 +117,9 @@ class Reader:
         header.write_text(self.sheet, color=GRAY)
         self.y = TOP
 
-    def record(self, b, r, method):
+    def record(self, b, r, method, **meta):
         self.locations.setdefault(b["id"], []).append(
-            {"page": self.sheet.number, "rect": boxlist(r), "method": method}
+            {"page": self.sheet.number, "rect": boxlist(r), "method": method, **meta}
         )
 
     def paragraph(self, b):
@@ -145,7 +146,15 @@ class Reader:
             draw(writer, target[ix : ix + take], x, self.y, size, step)
             writer.write_text(self.sheet, color=RED if title else INK)
             new_y = self.y + step * take
-            self.record(b, (x, self.y, x + WIDTH, new_y), "paragraph")
+            # Paired continuations can carry only the longer source column.
+            # Preserve the navigation anchor without claiming translated ink there.
+            n_target = max(0, min(take, len(target) - ix))
+            self.record(
+                b,
+                (x, self.y, x + WIDTH, self.y + step * n_target if n_target else new_y),
+                "paragraph" if n_target else "source_continuation",
+                size=size,
+            )
             self.y = new_y
             ix += take
         self.y += 8 if title else 10
@@ -170,7 +179,8 @@ class Reader:
         for b in group:
             current = self.replaced[b["id"]][0]
             part = (fitz.Rect(current["rect"]) * page.rotation_matrix) * view.torect(dst)
-            self.record(b, part, "table" if table else "graphic")
+            extra = {"size": round(scale * current["size"], 3)} if current.get("size") else {}
+            self.record(b, part, "table" if table and current["method"] == "replace" else "graphic", **extra)
         self.y += hh + 10
         for b in group:
             if self.replaced[b["id"]][0]["method"] == "note":
@@ -179,6 +189,21 @@ class Reader:
     def append(self, i, meta, blocks):
         self.index = i
         self.sequence = 0
+        if meta.get("skip") or meta.get("original_only"):
+            # Out-of-range and unsupported pages must keep their native geometry.
+            src = self.original[i]
+            size = src.rect
+            self.sheet = self.doc.new_page(width=self.columns * size.width, height=size.height)
+            self.origins.append(i)
+            shift = (self.columns - 1) * size.width
+            self.intact[i] = shift
+            for col in range(self.columns):
+                delta = col * size.width
+                place_copy(self.sheet, size + (delta, 0, delta, 0), self.original, i)
+            for block in blocks:
+                area = fitz.Rect(block["rect"]) * src.rotation_matrix
+                self.record(block, area + (shift, 0, shift, 0), "source")
+            return
         self.new_sheet()
         if not blocks or meta["scan"] or meta["rot"] or meta.get("partial_ocr"):
             # Complex scans have no reliable image/text separation. Retain a facsimile
@@ -200,5 +225,7 @@ def paginate(src, fixed, mapping, pages, groups, paired, stop, emit):
         emit(i, len(pages), "逐段对照" if paired else "阅读排版")
         reader.append(i, meta, groups[i])
     transfer_toc(src, reader.doc, reader.origins)
-    reading_navigation(src, reader.doc, reader.origins, groups, reader.locations, W if paired else 0, stop)
+    reading_navigation(
+        src, reader.doc, reader.origins, groups, reader.locations, W if paired else 0, stop, reader.intact
+    )
     return reader.doc, reader.origins, reader.locations

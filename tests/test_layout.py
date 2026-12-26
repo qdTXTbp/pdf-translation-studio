@@ -301,3 +301,52 @@ def test_asymmetric_page_crop(tmp_path, media, crop, angle):
             if key == "mono":
                 assert abs(area.y0 - record["blocks"][0]["rect"][1]) < 4
                 assert doc[0].cropbox == fitz.Rect(crop)
+
+
+@pytest.mark.parametrize("pair", ["repeat", "paragraph", "fixed"])
+def test_unselected_pages_keep_geometry_ink_and_navigation(tmp_path, pair):
+    src = tmp_path / "selection.pdf"
+    with fitz.open() as doc:
+        p = doc.new_page()
+        p.insert_text((70, 70), "Please translate this part.")
+        q = doc.new_page(width=440, height=340)
+        q.insert_text((80, 100), "Unselected material")
+        q.draw_line((20, 245), (416, 185), width=1.2)
+        q.insert_link(
+            {"kind": fitz.LINK_URI, "from": fitz.Rect(75, 85, 179, 110), "uri": "https://example.org/source"}
+        )
+        q.set_rotation(90)
+        doc.save(src)
+    from studio.pipeline import configure
+
+    rec = configure(parse(src, "off"), dict(engine="hy-7", target="zh", source="en", pages="1"))
+    accept(rec["blocks"][0], "仅翻译这个段落。")
+    folder, result = render(src, rec, tmp_path, 4, mode="reading", dual=pair)
+    assert result["coverage"]["expected"] == 1
+    with (
+        fitz.open(src) as original,
+        fitz.open(folder / "mono.pdf") as mono,
+        fitz.open(folder / "dual.pdf") as dual,
+    ):
+        assert original[1].rect == mono[-1].rect
+        assert mono[-1].get_pixmap(annots=False).samples == original[1].get_pixmap(annots=False).samples
+        assert "Unselected material" in mono[-1].get_text()
+        assert len(mono[-1].get_links()) == 1
+        assert len(dual[-1].get_links()) == 2
+        assert dual[-1].get_text().count("Unselected material") == 2
+
+
+@pytest.mark.parametrize("mode", ["smart", "reading"])
+def test_rtl_is_not_reversed_or_counted_as_success(tmp_path, mode):
+    src = tmp_path / "rtl.pdf"
+    with fitz.open() as doc:
+        doc.new_page().insert_text((60, 80), "Research article")
+        doc.save(src)
+    rec = parse(src, "off")
+    rec["target"] = "ar"
+    accept(rec["blocks"][0], "مقال علمي")
+    folder, m = render(src, rec, tmp_path, 5, mode=mode)
+    assert m["coverage"]["visible"] == 0 and m["coverage"]["gaps"] == [1]
+    assert m["draft"] and any("文字方向" in w["reason"] for w in m["warnings"])
+    with fitz.open(folder / "mono.pdf") as doc:
+        assert "Research article" in doc[0].get_text()
