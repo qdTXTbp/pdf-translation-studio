@@ -95,11 +95,31 @@ def profile_check(home):
         assert json.loads(block)["text"] == "人工确认译文"
         assert db.execute("SELECT count(*) FROM notes").fetchone() == (1,)
         assert db.execute("SELECT count(*) FROM memory").fetchone()[0] > 0
-    return {
+        # WAL checkpointing changes raw database bytes even without row edits.
+        # Compare the complete logical database, including all revisions.
+        sql = tuple(db.iterdump())
+    files = {
         p.relative_to(home).as_posix(): digest(p)
         for p in home.rglob("*")
-        if p.is_file() and p.relative_to(home).parts[0] in {"models", "jobs", "settings.json", "vocab"}
+        if p.is_file() and p.relative_to(home).parts[0] in {"models", "jobs", "vocab"}
     }
+    return files, sql, read(home / "settings.json")
+
+
+def verify_profile(home, before, stable, reverse):
+    files, db, prefs = profile_check(home)
+    old_files, old_db, old_prefs = before
+    assert files == old_files, "Source, editions, vocabulary or model changed"
+    assert db == old_db, "Database contents changed"
+    assert all(k in prefs and prefs[k] == v for k, v in old_prefs.items())
+    additions = {k: v for k, v in prefs.items() if k not in old_prefs}
+    if stable and not reverse:
+        assert additions == {"continuation": True}
+    elif stable:
+        assert additions in ({}, {"continuation": True})
+    else:
+        assert not additions
+    return dict(existing_preferences=len(old_prefs), additions=additions, all_database_rows_preserved=True)
 
 
 def cycle(home, env, app, code, version, reverse):
@@ -198,9 +218,11 @@ def run(root, base, first, second, kind, *, stable=False):
     )
     assert reply["kind"] == kind and reply["ready"]
     one = cycle(home, env, app, first, v2, False)
-    assert before == profile_check(home) and extra.read_text(encoding="utf8") == "retain"
+    one.update(verify_profile(home, before, stable, False))
+    assert extra.read_text(encoding="utf8") == "retain"
     two = cycle(home, env, app, second, v1, True)
-    assert before == profile_check(home) and extra.read_text(encoding="utf8") == "retain"
+    two.update(verify_profile(home, before, stable, True))
+    assert extra.read_text(encoding="utf8") == "retain"
     return dict(
         kind=kind,
         profile_from="2.0.3",
@@ -209,8 +231,8 @@ def run(root, base, first, second, kind, *, stable=False):
         migration="simulated job + confirmed human edit",
         install=one,
         rollback=two,
-        original_and_export_files=sum(p.endswith(".pdf") for p in before),
-        verified_profile_files=len(before),
+        original_and_export_files=sum(p.endswith(".pdf") for p in before[0]),
+        verified_profile_files=len(before[0]) + 1,
         verified_notes_and_memory=True,
         simulated_installer_marker=kind == "setup",
     )

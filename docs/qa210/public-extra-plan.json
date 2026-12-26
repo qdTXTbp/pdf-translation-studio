@@ -1,0 +1,78 @@
+{
+  "code": "9d388fae95375da5382361e678f20d9d6c0b23ff",
+  "source": "W3C WAI WCAG 2.2 PDF techniques",
+  "notice": "https://www.w3.org/copyright/document-license-2023/",
+  "scope": "New non-interactive examples. No input redistribution, no model calls. Check all accessible examples in this list; retain failed and uncertain results.",
+  "files": [
+    {
+      "technique": "https://www.w3.org/WAI/WCAG22/Techniques/pdf/PDF7",
+      "url": "https://www.w3.org/WAI/WCAG22/working-examples/pdf-ocr/ocr-example-tagged.pdf",
+      "filename": "ocr-example-tagged.pdf"
+    },
+    {
+      "technique": "https://www.w3.org/WAI/WCAG22/Techniques/pdf/PDF7",
+      "url": "https://www.w3.org/WAI/WCAG22/working-examples/pdf-ocr/ocr-example.pdf",
+      "filename": "ocr-example.pdf"
+    },
+    {
+      "technique": "https://www.w3.org/WAI/WCAG22/Techniques/pdf/PDF17",
+      "url": "https://www.w3.org/WAI/WCAG22/working-examples/pdf-page-numbers/page-numbers.pdf",
+      "filename": "page-numbers.pdf"
+    },
+    {
+      "technique": "https://www.w3.org/WAI/WCAG22/Techniques/pdf/PDF19",
+      "url": "https://www.w3.org/WAI/WCAG22/working-examples/pdf-lang-phrase/lang-of-phrase.pdf",
+      "filename": "lang-of-phrase.pdf"
+    },
+    {
+      "technique": "https://www.w3.org/WAI/WCAG22/Techniques/pdf/PDF20",
+      "url": "https://www.w3.org/WAI/WCAG22/working-examples/pdf-complex-table/complex-table.pdf",
+      "filename": "complex-table.pdf"
+    },
+    {
+      "technique": "https://www.w3.org/WAI/WCAG22/Techniques/pdf/PDF21",
+      "url": "https://www.w3.org/WAI/WCAG22/working-examples/pdf-lists/lists.pdf",
+      "filename": "lists.pdf"
+    },
+    {
+      "technique": "https://www.w3.org/WAI/WCAG22/Techniques/pdf/PDF4",
+      "url": "https://www.w3.org/WAI/WCAG22/working-examples/pdf-decorative-image/decorative-image.pdf",
+      "filename": "decorative-image.pdf"
+    },
+    {
+      "technique": "https://www.w3.org/WAI/WCAG22/Techniques/pdf/PDF8",
+      "url": "https://www.w3.org/WAI/WCAG22/working-examples/pdf-abbreviation-definitions/pdf-abbreviation-definitions.pdf",
+      "filename": "pdf-abbreviation-definitions.pdf"
+    },
+    {
+      "technique": "https://www.w3.org/WAI/WCAG22/Techniques/pdf/PDF11",
+      "url": "https://www.w3.org/WAI/WCAG22/working-examples/pdf-links/links.pdf",
+      "filename": "links.pdf"
+    },
+    {
+      "technique": "https://www.w3.org/WAI/WCAG22/Techniques/pdf/PDF1",
+      "url": "https://www.w3.org/WAI/WCAG22/working-examples/pdf-alt-entry-to-an-image/alt-entry-to-an-image.pdf",
+      "filename": "alt-entry-to-an-image.pdf"
+    },
+    {
+      "technique": "https://www.w3.org/WAI/WCAG22/Techniques/pdf/PDF2",
+      "url": "https://www.w3.org/WAI/WCAG22/working-examples/pdf-bookmarks/bookmarks.pdf",
+      "filename": "bookmarks.pdf"
+    },
+    {
+      "technique": "https://www.w3.org/WAI/WCAG22/Techniques/pdf/PDF13",
+      "url": "https://www.w3.org/WAI/WCAG22/working-examples/pdf-link-alt-text/link-text-oo.pdf",
+      "filename": "link-text-oo.pdf"
+    },
+    {
+      "technique": "https://www.w3.org/WAI/WCAG22/Techniques/pdf/PDF14",
+      "url": "https://www.w3.org/WAI/WCAG22/working-examples/pdf-headers-footers/headers-footers-oo.pdf",
+      "filename": "headers-footers-oo.pdf"
+    },
+    {
+      "technique": "https://www.w3.org/WAI/WCAG22/Techniques/pdf/PDF14",
+      "url": "https://www.w3.org/WAI/WCAG22/working-examples/pdf-headers-footers/headers-footers-word.pdf",
+      "filename": "headers-footers-word.pdf"
+    }
+  ]
+}
