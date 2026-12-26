@@ -185,7 +185,7 @@ def _cache_key(b, settings):
             )
         ]
         + [
-            "science210.5",
+            "science210.6",
             b.get("cell"),
             b["src"],
             b["terms"],
@@ -329,6 +329,29 @@ def _warmup(job, stop):
             end.set()
 
 
+def review_reasons(block):
+    """Reasons to request a second, independent local opinion, never an edit."""
+    src = block["src"]
+    triggers = []
+    if block.get("pending") or block.get("issues"):
+        triggers.append("校验提示")
+    if block["kind"] in ("title", "caption") or re.match(
+        r"^\s*(?:abstract\b|summary\b|摘要|结论|conclusions?\b)", src, re.I
+    ):
+        triggers.append("题名、图注或摘要")
+    if re.search(r"\d|[₀-₉⁰-⁹α-ωΑ-Ω∂∑≈±]", src):
+        triggers.append("数值或科学符号")
+    if (
+        block.get("conflicts")
+        or block.get("protected_names")
+        or (re.search(r"\b[A-Z]{3,}[a-z]?\b", src) and not block.get("terms"))
+    ):
+        triggers.append("术语待核对")
+    if len(src) >= 450 or (len(src) >= 180 and len(re.findall(r"[,;:，；：]", src)) >= 4):
+        triggers.append("长句或复杂句")
+    return triggers
+
+
 class JobRun:
     def __init__(self, key, attempt, emit=lambda *a: None, stop=lambda: False):
         self.key = key
@@ -367,9 +390,18 @@ class JobRun:
         store.seed(self.key, record, self.settings, self.attempt)
         return record
 
-    def run(self):
+    def run(self, failed_pages=None):
+        if failed_pages is not None:
+            job = store.job(self.key)
+            if (
+                not job["revision"]
+                or not isinstance(failed_pages, list)
+                or not failed_pages
+                or not all(type(p) is int and 0 <= p < job["page_count"] for p in failed_pages)
+            ):
+                raise ValueError("请选择有翻译失败记录的有效页码。")
         with _warmup(store.job(self.key), self.stop) as startup:
-            blocks, rev = self._translate_document(startup)
+            blocks, rev = self._translate_document(startup, failed_pages)
         if blocks is None:
             return
         self.second_pass(blocks, rev)
@@ -378,12 +410,25 @@ class JobRun:
             use_candidates=self.settings.get("use_candidates", False),
         )
 
-    def _translate_document(self, startup):
+    def _translate_document(self, startup, failed_pages=None):
         record = self.prepare()
         if not record:
             return None, None
         self.settings = performance.effective(self.settings)
         blocks = record["blocks"]
+        if failed_pages is not None:
+            pages = set(failed_pages)
+            blocks = [
+                b
+                for b in blocks
+                if b["page"] in pages
+                and b.get("error")
+                and not artwork.protected(b)
+                and not b.get("preserve")
+                and not b.get("confirmed")
+            ]
+            if not blocks:
+                raise ValueError("所选页已无需要重试的失败段落。")
         work = [
             b
             for b in blocks
@@ -505,7 +550,7 @@ class JobRun:
             and not b.get("memory")
             and b.get("text")
             and (b.get("second_opinion") or {}).get("model") != key
-            and (b.get("pending") or b.get("issues") or b["kind"] == "title" or re.search(r"\d", b["src"]))
+            and review_reasons(b)
         ]
         if not risks or key not in ("hy-7", "hy-3-7") or key == self.settings["engine"]:
             return
@@ -526,7 +571,14 @@ class JobRun:
                 reason = "、".join(evidence) or (
                     "两次译文一致" if alternate == target else "措辞不同，请对照原文"
                 )
-                b["second_opinion"] = dict(model=key, text=alternate, reason=reason)
+                b["second_opinion"] = dict(
+                    model=key,
+                    text=alternate,
+                    reason=reason,
+                    triggers=review_reasons(b),
+                    source_diffs=changes(b["src"], alternate),
+                    compared_to="pending" if b.get("pending") else "text",
+                )
                 if evidence:
                     b["issues"].append("复核存在差异 · " + reason)
                 store.checkpoint(

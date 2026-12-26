@@ -369,14 +369,18 @@ class History(QWidget):
         if self.host.queue.busy(j["id"]):
             self.host.queue.cancel(j["id"])
             return
+        self.enqueue_translation(j)
+
+    def enqueue_translation(self, j, failed=None):
         if j["settings"].get("engine") and remote(j["settings"]):
             if self.host.prefs["local_only"]:
                 self.host.toast("已启用仅本机翻译，无法恢复在线任务。请检查隐私设置。", True)
                 return
             if not ask(
                 self,
-                "恢复在线翻译？",
-                "只继续所选的这一条任务。待译正文、图表外的标题与说明及命中术语将发送到以下服务，可能产生费用。\n"
+                "重试失败段落？" if failed else "恢复在线翻译？",
+                (f"仅重试所选 {len(failed)} 页的失败段落。" if failed else "只继续所选的这一条任务。")
+                + "待译正文、图表外的标题与说明及命中术语将发送到以下服务，可能产生费用。\n"
                 + j["settings"]["endpoint"]
                 + "   ·   "
                 + j["settings"].get("model", ""),
@@ -384,7 +388,40 @@ class History(QWidget):
             ):
                 return
         self.host.notice.hide()
-        self.host.queue.append(dict(op="translate", job=j["id"]))
+        item = dict(op="translate", job=j["id"])
+        if failed:
+            item["failed_pages"] = sorted(failed)
+        self.host.queue.append(item)
+
+    def retry_pages(self):
+        from PySide6.QtWidgets import QInputDialog
+
+        from .pipeline import page_range
+
+        j = self.current()
+        if not j or self.in_trash or j["readonly"] or self.host.queue.busy(j["id"]):
+            return
+        failed = store.failed_pages(j["id"])
+        if not failed:
+            self.host.toast("当前没有可重试的失败段落。尚未翻译的正文可用「继续」处理。")
+            return
+        pages = ", ".join(str(n + 1) for n in list(failed)[:12])
+        spec, ok = QInputDialog.getText(
+            self,
+            "仅重试失败段落",
+            f"{len(failed)} 页共 {sum(failed.values())} 段失败  ·  页码 {pages}"
+            + (" …" if len(failed) > 12 else "")
+            + "\n输入页码，如 1-3,5。留空重试全部失败段，不改动已完成和未开始的段落。",
+        )
+        if not ok:
+            return
+        try:
+            selected = set(failed).intersection(page_range(spec, j["page_count"]))
+            if not selected:
+                raise ValueError("所选页没有可重试的失败段落。")
+            self.enqueue_translation(j, selected)
+        except ValueError as exc:
+            self.host.toast(str(exc), True)
 
     def open(self):
         j = self.current()
@@ -451,6 +488,11 @@ class History(QWidget):
             [
                 ("查看任务原件", self.original, bool(j["sha"])),
                 ("查看同一原件的所有译稿", lambda: self.query.setText(j["sha"]), bool(j["sha"])),
+                (
+                    "仅重试失败段落…",
+                    self.retry_pages,
+                    bool(j["revision"]) and not self.host.queue.busy(j["id"]) and not j["readonly"],
+                ),
                 ("调整请求预算", self.change_budget, not self.host.queue.busy(j["id"]) and not j["readonly"]),
                 (
                     "优先处理",

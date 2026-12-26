@@ -13,7 +13,7 @@ CRYSTAL = re.compile(
     r"(?:\(|\[)\s*(?:[-]?[0-9hkluvw]\s*){3,4}[\])]|\[[0-9 ,;\-–]+\]|2θ|Å|[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻₀-₉]+|[<>≤≥≠]"
 )
 NEG = re.compile(
-    r"\b(?:not(?!\s+only\b)|never|without|neither|no(?!\.\s*(?:\d|of\b|unique\b|reflections?\b))|cannot|absent|lacks?|asymmetr(?:y|ies|ic|ical|ically)|irregular(?:ly|ity|ities)?|invalid|impossible|unchanged|unable|unrelated|disorder(?:ed)?)\b|没有|并非|未(?!来|知)|不(?!同|仅|断|均)|无(?!机|色|定形)|缺乏",
+    r"\b(?:not(?!\s+only\b)|never|without|neither|no(?!\.\s*(?:\d|of\b|unique\b|reflections?\b))|cannot|absen(?:t|ce)|lack(?:s|ed|ing)?|asymmetr(?:y|ies|ic|ical|ically)|irregular(?:ly|ity|ities)?|invalid|impossible|unchanged|unable|unrelated|disorder(?:ed)?)\b|没有|并非|未(?!来|知)|不(?!同|仅|断|均)|无(?!机|色|定形)|缺乏",
     re.I,
 )
 DIRECTIONS = [
@@ -85,9 +85,41 @@ def directed_entities(s):
     return sorted(found)
 
 
+# Lexical negatives with specific scientific meanings must match their
+# counterpart. Counting 'not' alone misses "unstable" -> "stable", and mere
+# negative counts cannot detect "anhydrous" becoming "unidentified".
+QUALIFIERS = (
+    (r"\bunstable\b", r"不稳[定固]"),
+    (r"\bdiscontinu(?:ity|ities|ous(?:ly)?)\b", r"不连续[性]?|间断[性]?"),
+    (r"\b(?:unidentified|unidentified-phase)\b", r"未(?:被)?(?:鉴定|识别|确定)"),
+    (r"\bundeformed\b", r"未(?:发生|经历)?变形|无变形"),
+    (r"\bunprocessed\b", r"未(?:经)?处理"),
+    (r"\bunaffected\b", r"未受|不受"),
+    (r"\binconsistent\b", r"不一致|不相符"),
+    (r"\binsufficient(?:ly)?\b", r"不足(?:以)?|不充分"),
+    (r"\binseparable\b", r"不可分(?:割|离)?|难以分离"),
+    (r"\bopaque\b", r"不透明"),
+    (r"\banhydrous\b", r"无水"),
+    (r"\bnon[-‐]?fluorescent\b", r"不发(?:荧)?光|无荧光"),
+    (r"\bgapless\b", r"无间断|无间隙"),
+    (r"\bnegligible\b", r"可(?:以)?忽略(?:不计)?|微不足道"),
+)
+_QUALIFIER_WORDS = re.compile("|".join(f"({en}|{zh})" for en, zh in QUALIFIERS), re.I)
+_EXPLICIT_TREND = re.compile(
+    r"\b(?:increas(?:e[ds]?|ing)|decreas(?:e[ds]?|ing)|rose|fell|stronger|weaker|higher than|lower than|greater than|less than)\b|增加|增大|上升|升高|减少|减小|下降|降低|高于|低于|更强|更弱",
+    re.I,
+)
+
+
 def _negations(s):
-    s = re.sub(r"不[确確]定[度性]|不锈钢", "", s)
-    return len(NEG.findall(s))
+    s = re.sub(r"不[确確]定[度性]|不锈钢|无论|为数不多", "", s)
+    # A paired Chinese construction expresses one "neither ... nor".
+    s = re.sub(r"既不([^，。；]{1,50})[，,]?也不", r"不\1", s)
+    return len(NEG.findall(_QUALIFIER_WORDS.sub(" ", s)))
+
+
+def _qualifiers(s):
+    return Counter(m.lastindex for m in _QUALIFIER_WORDS.finditer(s))
 
 
 def _urls(s):
@@ -102,11 +134,21 @@ def risks(src, txt):
     ):
         diff.append("否定关系")
 
+    if (re.search("[一-龥]", src + txt) or src.isascii() and txt.isascii()) and _qualifiers(
+        src
+    ) != _qualifiers(txt):
+        diff.append("否定关系或限定词")
+
     def directions(s):
         return Counter(i for i, r in enumerate(DIRECTIONS) for _ in re.finditer(r, s, re.I))
 
     left, right = directions(src), directions(txt)
-    if left and right and left.keys() != right.keys():
+    if left.keys() != right.keys() and (
+        left
+        and right
+        or _EXPLICIT_TREND.search(src + txt)
+        and (re.search("[一-龥]", src + txt) or src.isascii() and txt.isascii())
+    ):
         diff.append("比较方向")
     entities, other = directed_entities(src), directed_entities(txt)
     if entities and other and entities != other:

@@ -15,6 +15,24 @@ from .analysis import FLAGS
 _NAMES = {
     "MTMI": {"Delta1": "Δ", "Delta": "Δ", "Sigma1": "Σ", "Sigma": "Σ"},
     "MTMIB": {"Delta1": "Δ", "Delta": "Δ", "Sigma1": "Σ", "Sigma": "Σ"},
+    # Only declared MathematicalPi glyph names cross-checked against printed
+    # specimens. The same character codes in ordinary fonts mean other things.
+    "MathematicalPi-One": {
+        "H11349": "≤",
+        "H11003": "×",
+        "H11006": "±",
+        "H11034": "°",
+        "H11080": "·",
+        "H9004": "Δ",
+        "H9008": "Θ",
+        "H9251": "α",
+        "H9254": "δ",
+        "H9278": "ϕ",
+        "H9262": "μ",
+        "H9267": "ρ",
+        "H9273": "χ",
+    },
+    "MathematicalPi-Three": {"H20881": "√", "H20857": "√"},
     "MTEX": {"summationtext": "∑", "summationdisplay": "∑", "summation": "∑"},
 }
 _ASSIGN = re.compile(rb"dup\s+([0-9]{1,3})\s+/([A-Za-z0-9._-]{1,64})\s+put\b")
@@ -99,3 +117,52 @@ def resolve(page, raw):
             restored += 1
             c.update(c=char, font_evidence=dict(font=name, code=codes[0], glyph=glyph, symbol=char))
     return restored
+
+
+_SUBSCRIPT = str.maketrans("0123456789+-−=()", "₀₁₂₃₄₅₆₇₈₉₊₋₋₌₍₎")
+_SUPERSCRIPT = str.maketrans("0123456789+-−=()", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁻⁼⁽⁾")
+
+
+def scripts(line):
+    """Restore explicit vertical positioning of small numeric spans.
+
+    A font-size change without a local baseline shift, a gap between cells,
+    or an unsupported expression must not invent a new exponent.
+    """
+    if line.get("wmode") or line.get("dir", (1, 0))[0] < 0.999:
+        return
+    spans = line["spans"]
+    if len(spans) < 2:
+        return
+    for i, span in enumerate(spans):
+        chars = span["chars"]
+        text = "".join(c["c"] for c in chars).strip()
+        if not text or len(text) > 12 or not re.fullmatch(r"[0-9+\-−=()]+", text):
+            continue
+        # Only use a real neighbour, never the largest text elsewhere on the line.
+        nearby = []
+        for step in (-1, 1):
+            ix = i + step
+            if 0 <= ix < len(spans) and not any(c["c"].strip() for c in spans[ix]["chars"]):
+                ix += step
+            if not 0 <= ix < len(spans):
+                continue
+            ref = spans[ix]
+            size = ref["size"]
+            if not 0.44 * size <= span["size"] <= 0.88 * size or size <= 0:
+                continue
+            dist = max(span["bbox"][0] - ref["bbox"][2], ref["bbox"][0] - span["bbox"][2])
+            if dist > size * 0.32 or dist < -size * 0.35:
+                continue
+            dy = (span["origin"][1] - ref["origin"][1]) / size
+            if -0.67 <= dy <= -0.15 or 0.11 <= dy <= 0.46:
+                nearby.append(dy < 0)
+        if not nearby or len(set(nearby)) > 1:
+            continue
+        above = nearby[0]
+        for c in chars:
+            original = c["c"]
+            converted = original.translate(_SUPERSCRIPT if above else _SUBSCRIPT)
+            if original != converted:
+                c["script"] = dict(original=original, symbol=converted, position="sup" if above else "sub")
+                c["c"] = converted

@@ -37,6 +37,7 @@ def _assemble(rows):
     box = fitz.Rect(first["rect"])
     text = ""
     evidence = []
+    scripts = []
     pieces = []
     for row in rows:
         old_end = box.x1
@@ -44,6 +45,8 @@ def _assemble(rows):
         gap = row["rect"][0] - old_end
         if text and gap > size * 0.14:
             text += " "
+        for glyph in row.get("scripts", []):
+            scripts.append(dict(glyph, offset=glyph["offset"] + len(text)))
         for glyph in row.get("font_evidence", []):
             evidence.append(dict(glyph, offset=glyph["offset"] + len(text)))
         pieces.append(dict(offset=len(text), text=row["src"], rect=row["rect"]))
@@ -53,6 +56,7 @@ def _assemble(rows):
         src=text,
         rect=[round(float(x), 3) for x in box],
         font_evidence=evidence,
+        scripts=scripts,
         fragments=pieces,
         risk=next((r["risk"] for r in rows if r.get("risk")), ""),
         rich=any(r.get("rich") or r["size"] < size * 0.83 for r in rows),

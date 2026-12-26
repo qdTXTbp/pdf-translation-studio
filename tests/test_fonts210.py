@@ -135,3 +135,38 @@ def test_native_formula_dialog(qtbot):
 
     QTimer.singleShot(10, select)
     assert choose(window, "Measured Fe²⁺.") == "2d sin θ = nλ"
+
+
+def test_readback_ligatures_are_not_script_level_folding():
+    from studio.layout import _normal
+
+    assert _normal("reﬂected ﬁeld") == _normal("reflected field")
+    assert len({_normal(s) for s in ("102", "10²", "10₂")}) == 3
+    assert _normal("x") != _normal("𝑥")
+
+
+def test_measured_script_shift_does_not_change_whole_baseline():
+    from studio.font_evidence import scripts
+
+    def span(t, x, y, size=10):
+        return dict(chars=[dict(c=c) for c in t], size=size, origin=(x, y), bbox=(x, y - size, x + 5, y + 2))
+
+    spans = [
+        span("H", 10, 50),
+        span("2", 15, 52, 7),
+        span("O", 20, 50),
+        span("3+", 25, 46, 7),
+        span("6", 48, 46, 7),
+    ]
+    scripts(dict(spans=spans))
+    assert "".join(g["c"] for s in spans for g in s["chars"]) == "H₂O³⁺6"
+    assert spans[1]["chars"][0]["script"]["original"] == "2"
+    row = [span("A", 10, 60), span("2", 15, 60, 7), span("3", 23, 60)]
+    scripts(dict(spans=row))
+    assert row[1]["chars"][0] == {"c": "2"}
+
+
+def test_only_declared_pi_math_codes():
+    header = b"/Encoding 256 array\ndup 109 /H9262 put\ndup 68 /H9004 put\ndup 61 /H0000 put\nreadonly def"
+    assert _declared("MathematicalPi-One", header) == {109: ("H9262", "μ"), 68: ("H9004", "Δ")}
+    assert not _declared("MathematicalPi-Three", header)

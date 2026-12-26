@@ -24,8 +24,13 @@ LAYOUTS = {"smart": "智能保真", "strict": "严格原版复刻", "reading": "
 DUALS = {"repeat": "原页配续页", "paragraph": "逐段双语对照", "fixed": "固定智能保真双语"}
 
 
+_LIGATURES = str.maketrans({c: unicodedata.normalize("NFKC", c) for c in "ﬀﬁﬂﬃﬄﬅﬆ"})
+
+
 def _normal(text):
-    return "".join(unicodedata.normalize("NFC", text).split())
+    # PDF extractors expand typographic ligatures. Never use compatibility
+    # folding for the whole string: e.g. 10², 10₂ and 102 must stay distinct.
+    return "".join(unicodedata.normalize("NFC", text.translate(_LIGATURES)).split())
 
 
 def _place(page, source, index, x, y):

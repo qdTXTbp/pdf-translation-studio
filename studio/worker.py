@@ -183,7 +183,10 @@ def execute(data, emit, stop):
             t.prepare()
             store.set_state(data["job"], "已暂停", "仅阅读 · 可继续翻译", data["attempt"])
         elif op == "translate":
-            t.run()
+            if "failed_pages" in data:
+                t.run(failed_pages=data["failed_pages"])
+            else:
+                t.run()
         elif op == "export":
             folder, manifest = t.export(
                 data["mode"],

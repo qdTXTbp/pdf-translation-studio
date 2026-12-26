@@ -294,7 +294,7 @@ def _split_glyphs(line, cells):
 
 def _text_lines(page, cells):
     result = []
-    from .font_evidence import resolve
+    from .font_evidence import resolve, scripts
 
     raw = page.get_text("rawdict", flags=FLAGS)
     resolve(page, raw)
@@ -302,6 +302,7 @@ def _text_lines(page, cells):
         if group.get("type") != 0:
             continue
         for line in group["lines"]:
+            scripts(line)
             for chars in _split_glyphs(line, cells):
                 main = max((s for _, s in chars), key=lambda s: len(s["chars"]))
                 box = combine(g["bbox"] for g, _ in chars)
@@ -314,6 +315,11 @@ def _text_lines(page, cells):
                         rect=box,
                         size=round(main["size"], 2),
                         color=main["color"],
+                        scripts=[
+                            dict(offset=i, rect=boxlist(g["bbox"]), **g["script"])
+                            for i, (g, _) in enumerate(chars)
+                            if "script" in g
+                        ],
                         font_evidence=[
                             dict(offset=i, rect=boxlist(g["bbox"]), **g["font_evidence"])
                             for i, (g, _) in enumerate(chars)
@@ -331,7 +337,7 @@ def _text_lines(page, cells):
                         bold=bool(main["flags"] & 16),
                         group=group.get("number", -1),
                         rot=abs(line["dir"][1]) > 0.1 or line["dir"][0] < 0,
-                        rich=any(s["flags"] & 1 for _, s in chars),
+                        rich=any(s["flags"] & 1 or "script" in g for g, s in chars),
                     )
                 )
     return result
@@ -651,6 +657,7 @@ def extract(page, ocr_mode="auto", *, cache=None, refresh=False):
                     rect=v["rect"],
                     confidence=v.get("confidence"),
                     **({"unknown_glyphs": v["unknown_glyphs"]} if v.get("unknown_glyphs") else {}),
+                    **({"scripts": v["scripts"]} if v.get("scripts") else {}),
                     **({"font_evidence": v["font_evidence"]} if v.get("font_evidence") else {}),
                     **({"fragments": v["fragments"]} if v.get("fragments") else {}),
                     origin="hidden" if v.get("hidden") else "ocr" if v.get("ocr") else "pdf",

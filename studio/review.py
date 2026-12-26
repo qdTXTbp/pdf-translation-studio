@@ -710,7 +710,16 @@ class Review(QWidget):
         if memory := b.get("memory"):
             tips.append(f"初译来自人工记忆 #{memory['id']} · {memory['origin']} · 本段需独立确认")
         if opinion := b.get("second_opinion"):
-            tips.append("本地复核 · " + opinion["reason"] + "\n" + opinion["text"])
+            triggers = "、".join(opinion.get("triggers", []))
+            evidence = "、".join(opinion.get("source_diffs", []))
+            tips.append(
+                "本地复核 · "
+                + opinion["reason"]
+                + ("\n复核原因 · " + triggers if triggers else "")
+                + ("\n复核稿与原文差异 · " + evidence if evidence else "")
+                + "\n"
+                + opinion["text"]
+            )
         if b and self.value["settings"].get("tm_scope", "off") != "off":
             from .library import candidates
 

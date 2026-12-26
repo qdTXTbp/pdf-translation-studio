@@ -289,6 +289,24 @@ def _flags(b):
     return done, int(needs_review(b))
 
 
+def failed_pages(key):
+    """Page -> number of retryable failures. Never treat an untouched block as a retry."""
+    with db() as c:
+        return dict(
+            c.execute(
+                """SELECT json_extract(data,'$.page'), count(*) FROM blocks
+             WHERE job=? AND translated=0 AND flag=1
+             AND length(json_extract(data,'$.error'))>0
+             AND json_extract(data,'$.kind') NOT IN ('cell','figure')
+             AND coalesce(json_extract(data,'$.inside_art'),0)=0
+             AND coalesce(json_extract(data,'$.confirmed'),0)=0
+             AND coalesce(json_extract(data,'$.preserve'),0)=0
+             GROUP BY 1 ORDER BY 1""",
+                (key,),
+            )
+        )
+
+
 def seed(key, record, settings, attempt):
     seq = record["blocks"]
     save(taskdir(key) / "document.json", {k: v for k, v in record.items() if k != "blocks"})

@@ -15,7 +15,7 @@ _OP = rf"(?:{_AXIS}(?:{_SPACE}/{_SPACE}{_PLANE})?|{_PLANE})"
 _BOUNDARY = r"(?<![a-zA-Z0-9])"
 _END = r"(?![a-zA-Z0-9₀-₉_/\u0304\u0305])"
 _GROUP = (
-    rf"(?!(?:A|I)\s+(?:bad|can|man|add|mad|dad|men|cab|bed|end|and|ace)\b)(?:[PIFCRAB]{_SPACE}(?:"
+    rf"(?!(?:A|I)\s+[a-z]{{3}}(?![a-zA-Z0-9]))(?:[PIFCRAB]{_SPACE}(?:"
     rf"{_AXIS}{_SPACE}/{_SPACE}{_PLANE}(?:{_SPACE}{_OP}){{0,2}}"
     rf"|{_AXIS}(?:{_SPACE}{_OP}){{1,2}}"
     rf"|{_PLANE}{_SPACE}(?:{_AXIS}{_SPACE}{_OP}?|{_PLANE}{_SPACE}{_PLANE}))"
