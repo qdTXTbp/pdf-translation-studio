@@ -12,7 +12,7 @@ from xml.etree import ElementTree as ET
 
 from defusedxml.ElementTree import parse
 
-from . import store
+from . import artwork, store
 from .paths import fingerprint
 from .quality import changes, symbols
 from .science import anchors
@@ -358,17 +358,19 @@ def export_tmx(path, items):
         ET.ElementTree(root).write(f, encoding="utf-8", xml_declaration=True)
 
 
-def exchange(key, folder, fmt):
+def reading_data(key):
     job = store.job(key)
-    rec = store.record(key)
+    rec = artwork.for_output(store.record(key))
     title, doi, link = metadata(job, rec)
     rows = [
         dict(
             page=b["page"] + 1,
             id=b["id"],
             kind=b["kind"],
-            status="保留"
-            if b["preserve"]
+            status="图表批注"
+            if b.get("note_only")
+            else "保留"
+            if b["preserve"] or b.get("skip")
             else "待确认"
             if b.get("pending")
             else "已确认"
@@ -379,13 +381,17 @@ def exchange(key, folder, fmt):
             if b.get("issues")
             else "机器译文",
             source=b["src"],
-            translation=b["text"],
+            translation=b["text"] if not b.get("skip") else b["src"],
             revision=job["revision"],
             doi=doi,
         )
         for b in rec["blocks"]
     ]
-    memo = notes(key)
+    return job, (title, doi, link), rows, notes(key)
+
+
+def exchange(key, folder, fmt):
+    job, (title, doi, link), rows, memo = reading_data(key)
     if fmt == "jsonl":
         text = "".join(store.encode(r) + "\n" for r in rows)
     elif fmt == "tsv":

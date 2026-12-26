@@ -500,23 +500,41 @@ def study_dialog(r):
             button("跳转", open_note),
         )
     )
-    fmt = Combo({"md": "Markdown", "html": "HTML", "tsv": "TSV", "jsonl": "JSONL"}, "md", "摘录格式")
+    fmt = Combo(
+        {"md": "Markdown", "html": "HTML", "tsv": "TSV", "jsonl": "JSONL", "docx": "DOCX 阅读版"},
+        "md",
+        "摘录格式",
+    )
 
     def export():
-        folder = QFileDialog.getExistingDirectory(d, "导出逐段双语文本")
+        word = fmt.value() == "docx"
+        folder = QFileDialog.getExistingDirectory(
+            d, "保存阅读版（含所有原页影像和笔记）" if word else "导出逐段双语文本"
+        )
         if folder:
             try:
+                if word:
+                    r.host.queue.append(
+                        dict(op="docx", source_job=key, revision=r.value["revision"], destination=folder)
+                    )
+                    d.accept()
+                    r.host.toast("正在后台导出双语阅读版，可在顶部暂停。")
+                    return
                 result = library.exchange(key, folder, fmt.value())
                 d.accept()
                 r.host.toast("已保存 " + str(result))
             except (ValueError, OSError) as e:
                 warn(d, e)
 
-    notebook.addLayout(
-        row(
-            label("笔记随 Markdown 和 HTML 导出", "sub"), None, fmt, button("导出双语文本", export, "primary")
+    help_text = label("笔记随 Markdown、HTML 和 DOCX 导出", "sub")
+    fmt.currentIndexChanged.connect(
+        lambda: help_text.setText(
+            "含全部原页影像、摘录和笔记，按页重排。"
+            if fmt.value() == "docx"
+            else "笔记随 Markdown、HTML 和 DOCX 导出"
         )
     )
+    notebook.addLayout(row(help_text, None, fmt, button("导出双语摘录", export, "primary")))
     from .outline import populate
 
     populate(tab("文献结构树"), r, jump)

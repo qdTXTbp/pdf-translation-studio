@@ -113,7 +113,12 @@ class Process(QObject):
         self.deleteLater()
 
 
-COMPUTE = {"translate", "retry", "read", "structure", "export", "inference", "compare"}
+COMPUTE = {"translate", "retry", "read", "structure", "export", "inference", "compare", "docx"}
+
+
+def owner(data):
+    # A read-only export must not change the associated translation state.
+    return data.get("job") or data.get("source_job")
 
 
 class Queue(QObject):
@@ -132,15 +137,14 @@ class Queue(QObject):
 
     def busy(self, key):
         return bool(
-            (self.active and self.active.data.get("job") == key)
-            or any(v.get("job") == key for v in self.waiting)
+            (self.active and owner(self.active.data) == key) or any(owner(v) == key for v in self.waiting)
         )
 
     def append(self, data):
-        key = data.get("job")
-        if key:
-            if self.busy(key):
-                raise ValueError("此任务正在运行或等待执行。")
+        key = owner(data)
+        if key and self.busy(key):
+            raise ValueError("此任务正在运行或等待执行。")
+        if data.get("job"):
             store.set_state(key, "排队")
         self.waiting.append(data)
         self.advance()
@@ -206,12 +210,18 @@ class Queue(QObject):
         QTimer.singleShot(0, self, self.advance)
 
     def cancel(self, key=None):
-        if self.active and (key is None or self.active.data.get("job") == key):
-            if key is None or store.request_stop(key, self.active.data.get("attempt")):
+        if self.active and (key is None or owner(self.active.data) == key):
+            if (
+                key is None
+                or not self.active.data.get("job")
+                or store.request_stop(key, self.active.data.get("attempt"))
+            ):
                 self.active.cancel()
         elif key and self.busy(key):
-            self.waiting = deque(d for d in self.waiting if d.get("job") != key)
-            store.set_state(key, "已暂停", "尚未开始，可继续")
+            changing = any(d.get("job") == key for d in self.waiting)
+            self.waiting = deque(d for d in self.waiting if owner(d) != key)
+            if changing:
+                store.set_state(key, "已暂停", "尚未开始，可继续")
         self.changed.emit()
 
     def computing(self):
@@ -230,11 +240,11 @@ class Queue(QObject):
             if key := item.get("job"):
                 store.set_state(key, "已暂停", "尚未开始，可继续")
             else:
-                self.completed.emit(item, dict(ok=False, canceled=True, message="已取消排队的试译或测速。"))
+                self.completed.emit(item, dict(ok=False, canceled=True, message="已取消排队的后台操作。"))
         self.changed.emit()
 
     def promote(self, key):
-        match = next((x for x in self.waiting if x.get("job") == key), None)
+        match = next((x for x in self.waiting if owner(x) == key), None)
         if match:
             self.waiting.remove(match)
             self.waiting.appendleft(match)

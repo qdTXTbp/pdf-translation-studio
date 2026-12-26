@@ -370,6 +370,8 @@ class Window(QMainWindow):
             return
         if not reply["ok"]:
             self.toast(reply.get("message", "当前操作未完成。"), not reply.get("canceled"))
+        elif data["op"] == "docx":
+            self.toast("已保存双语阅读版至 " + reply["data"]["saved_docx"])
         elif data["op"] == "export" and reply.get("data", {}).get("saved_to"):
             path = Path(reply["data"]["saved_to"])
             self.prefs["output"] = str(path.parent)

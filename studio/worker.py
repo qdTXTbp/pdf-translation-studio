@@ -159,6 +159,12 @@ def execute(data, emit, stop):
         return preview(data)
     if op == "inspect":
         return inspect_files(data["paths"], data["target"], emit, stop)
+    if op == "docx":
+        from .word_reading import export
+
+        return dict(
+            saved_docx=str(export(data["source_job"], data["destination"], data["revision"], emit, stop))
+        )
     if op == "structure":
         from .structure import revise
 
@@ -312,6 +318,7 @@ def main(ticket):
             "translate",
             "retry",
             "export",
+            "docx",
             "structure",
             "inference",
             "compare",
