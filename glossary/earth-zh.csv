@@ -82,3 +82,28 @@ silicate mineral,硅酸盐矿物,zh,内置 · v2.0.3
 end member,端元,zh,内置 · v2.0.3
 solid solution,固溶体,zh,内置 · v2.0.3
 alkali content,碱金属含量,zh,内置 · v2.0.3
+iolite,堇青石,zh,内置 · v2.1.0
+liguowuite,李氏钨矿,zh,内置 · v2.1.0
+perovskite,钙钛矿,zh,内置 · v2.1.0
+scheelite,白钨矿,zh,内置 · v2.1.0
+wolframite,黑钨矿,zh,内置 · v2.1.0
+tungsten trioxide,三氧化钨,zh,内置 · v2.1.0
+tourmaline,电气石,zh,内置 · v2.1.0
+olivine,橄榄石,zh,内置 · v2.1.0
+garnet,石榴子石,zh,内置 · v2.1.0
+quartz,石英,zh,内置 · v2.1.0
+feldspar,长石,zh,内置 · v2.1.0
+muscovite,白云母,zh,内置 · v2.1.0
+biotite,黑云母,zh,内置 · v2.1.0
+calcite,方解石,zh,内置 · v2.1.0
+space group,空间群,zh,内置 · v2.1.0
+crystal lattice,晶格,zh,内置 · v2.1.0
+unit-cell parameters,晶胞参数,zh,内置 · v2.1.0
+lattice parameters,晶格参数,zh,内置 · v2.1.0
+crystal chemistry,晶体化学,zh,内置 · v2.1.0
+crystal system,晶系,zh,内置 · v2.1.0
+powder X-ray diffraction,粉末X射线衍射,zh,内置 · v2.1.0
+Raman spectrum,拉曼光谱,zh,内置 · v2.1.0
+Raman spectra,拉曼光谱,zh,内置 · v2.1.0
+electron microprobe,电子探针,zh,内置 · v2.1.0
+mineral species,矿物种,zh,内置 · v2.1.0

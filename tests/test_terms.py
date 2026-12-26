@@ -88,7 +88,10 @@ def test_merge_and_undo():
 
 def test_modes_and_conflicts():
     libs = v.builtins()
-    assert len(libs) == 38 and sum(len(v["terms"]) for v in libs.values()) == 2075
+    assert len(libs) == 38 and sum(len(v["terms"]) for v in libs.values()) == 2100
+    additions = [t for t in libs["earth"]["terms"] if t["origin"] == "内置 · v2.1.0"]
+    assert len(additions) == 25 and len({t["source"] for t in additions}) == 25
+    assert dict((t["source"], t["target"]) for t in additions)["liguowuite"] == "李氏钨矿"
     matcher = v.Matcher(libs, "zh")
     data = [
         dict(src=t)

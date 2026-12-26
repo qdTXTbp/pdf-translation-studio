@@ -56,13 +56,14 @@ def anchors(s):
     s = unicodedata.normalize("NFC", s).translate(str.maketrans("−（ ）［］", "-( )[]"))
     values = sorted([list(m.groups()) for m in ENTITY.finditer(s)])
     tokens = [re.sub(r"\s+", "", m[0]) for m in CRYSTAL.finditer(s)]
-    return {"实体与数值": values, "晶体符号、上下标或引文": tokens}
+    sites = re.findall(r"(?<![A-Za-z])([A-Z]\d*)\s*[-‐ ]?\s*(?:sites?\b|位(?:点|置)?)", s)
+    return {"实体与数值": values, "晶体符号、上下标或引文": tokens, "晶位": sites}
 
 
 TERMS = {
     "拉曼": r"\braman\b|拉曼|拉姆[安恩]",
     "X 射线衍射": r"\bxrd\b|\bx[\s‐-]?ray\s+diffraction\b|[xＸ][\s‐-]?(?:射线|光)衍射",
-    "红外": r"\b(?:infrared|ftir|ft-ir)\b|红外",
+    "红外": r"(?<![A-Za-z])(?:infrared|(?-i:IR)|ftir|ft-ir)(?![A-Za-z])|红外",
     "不确定度": r"\buncertaint(?:y|ies)\b|不确定[度性]|不確定[度性]",
 }
 DIRECTION_ANCHOR = re.compile(
@@ -129,3 +130,59 @@ def risks(src, txt):
     ):
         diff.append("疑似无关增译")
     return diff
+
+
+def protect_names(blocks, known=()):
+    """Keep repeated unglossed mineral names verbatim in reports on new minerals."""
+    # Only candidates anchored by a mineralogical context. This is a review hint,
+    # not a machine-generated translation or an entry in a global dictionary.
+    intro = " ".join(b["src"] for b in blocks[:80])[:20000]
+    names = set(known)
+    if re.search(
+        r"\b(?:new (?:\w+ ){0,4}mineral|new member|new species|newly discovered|type locality)\b", intro, re.I
+    ) and re.search(r"\b(?:mineral[s]?|crystal structure|perovskite|silicate[s]?)\b", intro, re.I):
+        word = re.compile(r"(?<![A-Za-z])([A-Za-z]{5,}ite)(?![A-Za-z])", re.I)
+        counts = Counter(m[1].lower() for b in blocks for m in word.finditer(b["src"]))
+        generic = {
+            "opposite",
+            "composite",
+            "requisite",
+            "satellite",
+            "definite",
+            "indefinite",
+            "favourite",
+            "favorite",
+            "infinite",
+            "appetite",
+            "website",
+            "despite",
+            "granite",
+            "diorite",
+        }
+        for match in word.finditer(intro[:5000]):
+            token = match[1].lower()
+            nearby = intro[max(0, match.start() - 28) : match.end() + 60]
+            if (
+                counts[token] >= 3
+                and token not in generic
+                and re.search(r"\b(?:a new|new mineral|named|new member)\b", nearby, re.I)
+            ):
+                names.add(token)
+    if not names:
+        return []
+    for b in blocks:
+        if b.get("preserve") or b.get("confirmed"):
+            continue
+        covered = {w.casefold() for term, _ in b.get("terms", []) for w in term.split()}
+        pairs = [(src, tgt) for src, tgt in b.get("terms", []) if src.casefold() in names]
+        if pairs:
+            b["mineral_terms"] = pairs
+        protected = []
+        for name in sorted(names - covered):
+            m = re.search(r"(?<![A-Za-z])" + re.escape(name) + r"(?![A-Za-z])", b["src"], re.I)
+            if m:
+                protected.append(m[0])
+        if protected:
+            b["protected_names"] = protected
+            b["terms"] = [[v, v] for v in protected] + b.get("terms", [])
+    return sorted(names)

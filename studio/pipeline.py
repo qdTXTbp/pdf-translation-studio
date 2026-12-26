@@ -132,6 +132,10 @@ def configure(record, settings):
         libs = {k: v for k, v in libs.items() if k not in settings.get("excluded", [])}
     matcher = Matcher(libs, settings["target"], settings.get("source", "auto"))
     rec, used = matcher.assign(record["blocks"], mode, keys, settings.get("excluded", []))
+    from .science import protect_names
+
+    if settings["target"].startswith("zh"):
+        record["protected_names"] = protect_names(record["blocks"], record.get("protected_names", []))
     record["recommendations"] = rec
     record["glossaries"] = {k: dict(name=libs[k]["name"], hash=fingerprint(libs[k]["terms"])) for k in used}
     settings["glossary_hash"] = fingerprint(record["glossaries"])
@@ -176,13 +180,15 @@ def _cache_key(b, settings):
             )
         ]
         + [
-            "science210.2",
+            "science210.3",
             b.get("cell"),
             b["src"],
             b["terms"],
             b["kind"],
             b.get("context"),
             b.get("conflicts"),
+            b.get("protected_names"),
+            b.get("mineral_terms"),
             TEMPLATE_VERSION,
         ]
     )

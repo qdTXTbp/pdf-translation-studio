@@ -143,6 +143,10 @@ def unit_forms(s):
     if not units:
         # A person's middle initial and a standalone article are not amperes.
         # Continue validating quantities, units in table headings and compound units.
+        # Citation initials and a plural suffix in a copyright line are not
+        # unscaled energy or time units. Quantities above remain unaffected.
+        supplied = re.sub(r"(?i)\b(?:author|editor|holder)\(s\)", " ", supplied)
+        supplied = re.sub(r"(?<![A-Za-z])[A-Z]\.(?=\s+[A-Z])", " ", supplied)
         units = [
             m[0]
             for m in UNITS.finditer(supplied)
@@ -169,6 +173,13 @@ def symbols(s):
         str.maketrans({"µ": "μ", "−": "-", "‑": "-", "–": "-", "－": "-", "＋": "+", "．": ".", "％": "%"})
     )
     formula_input = re.sub(r"\b[Xx][-‐]rays?\b", " ", normalized, flags=re.I)
+    # Hyphenated qualifiers are not subtractions (A-site, W-containing).
+    # Site identities have their own bilingual check in science.anchors.
+    formula_input = re.sub(
+        r"(?<![A-Za-z])([A-Z]\d*|[a-z]\d+)[-‐](?:sites?|containing|bearing|rich|poor|type|based|fold|axis|axes|phase|linked)\b",
+        r"\1 ",
+        formula_input,
+    )
     formula_input = re.sub(r"(?<=\d)\s+by\s+(?=\d)", "×", formula_input, flags=re.I)
     return {
         "数值": [
@@ -266,6 +277,8 @@ def diagnose(block, target="zh"):
     if "\ufffd" in txt or re.search(r"(\S{7,50})\1{3,}", txt):
         warnings.append("异常文本")
     if not block.get("confirmed"):
+        if block.get("protected_names"):
+            warnings.append("新矿物名待审定 · " + "、".join(block["protected_names"]))
         if warning := language_risk(txt, target):
             warnings.append(warning)
         if len(sentences(src)) >= 2 and len(sentences(txt)) < len(sentences(src)):
@@ -310,6 +323,13 @@ def review_result(block, raw, lang="zh", *, retry=False, auto_fix=True):
                     block.setdefault("auto", []).append([txt, fixed, "术语统一"])
                     txt = fixed
     ch = list(dict.fromkeys(ch + changes(src, txt)))
+    for name, translation in block.get("mineral_terms", []):
+        if norm(translation) not in norm(txt):
+            ch.append(f"矿物名 {name}")
+    for name in block.get("protected_names", []):
+        pattern = r"(?<![a-zA-Z])" + re.escape(name) + r"(?![a-zA-Z])"
+        if len(re.findall(pattern, src, re.I)) != len(re.findall(pattern, txt, re.I)):
+            ch.append(f"矿物名 {name}")
     if warning := language_risk(txt, lang):
         ch.append(warning)
     if ch or block.get("confirmed"):

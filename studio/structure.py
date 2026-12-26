@@ -275,7 +275,11 @@ def revise(
     if action in ("框选识别", "重新识别", "合并下段", "拆分", "更正原文"):
         from .pipeline import configure
 
-        draft = {"pages": rec["pages"], "blocks": deepcopy(rows)}
+        draft = {
+            "pages": rec["pages"],
+            "blocks": deepcopy(rows),
+            "protected_names": rec.get("protected_names", []),
+        }
         configure(draft, {**job["settings"], "pages": ""})
         for i, b in enumerate(rows):
             if b["id"] not in previous:

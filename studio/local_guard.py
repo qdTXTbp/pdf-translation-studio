@@ -74,6 +74,8 @@ def repair(block, engine, lang):
     if not (block.get("pending") or mismatch and engine.pair):
         return
     terms = list(block["terms"]) if engine.pair and not block.get("conflicts") else []
+    terms.extend((name, name) for name in block.get("protected_names", []))
+    terms.extend(block.get("mineral_terms", []))
     if lang == "zh" and "数值" in block.get("reason", ""):
         # Some decoders convert words to digits. Preserve the source notation
         # by translating the cardinal literally whenever an extra digit appeared.

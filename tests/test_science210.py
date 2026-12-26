@@ -89,3 +89,37 @@ def test_uncertainty_is_not_a_negation():
         "See Fig. 2 from Li et al. (2022).",
         "Compare results.",
     ]
+
+
+def test_journal_abbreviations_and_sites():
+    from studio.quality import changes
+
+    assert not changes("Eur. J. Mineral., 2022", "欧洲矿物学杂志，2022")
+    assert not changes("© Author(s) 2022", "© 作者 2022")
+    assert not changes("The IR spectrum of the A-site was measured.", "测量了A位的红外光谱。")
+    assert "晶位" in changes("A-site and B-site", "B位及A位")
+    assert "单位" in changes("Energy (J)", "能量")
+    assert "单位" in changes("Energy 2 J.", "能量 2。")
+    assert "公式" in changes("A-B = 3", "A+B = 3")
+
+
+def test_unlisted_mineral_is_not_replaced_by_an_unrelated_name():
+    from studio.science import protect_names
+
+    rows = [
+        dict(src=t, terms=[], text="")
+        for t in [
+            "Exampleite, a new mineral species",
+            "The specimen is exampleite.",
+            "We obtained exampleite.",
+        ]
+    ]
+    rows[1]["terms"] = [["exampleite", "示例矿物"]]
+    assert protect_names(rows) == ["exampleite"]
+    assert not rows[1].get("protected_names")
+    assert rows[2]["terms"] == [["exampleite", "exampleite"]]
+    review_result(rows[2], "获得了闪锌矿。")
+    assert rows[2]["pending"] and "矿物名" in rows[2]["reason"]
+    review_result(rows[2], "获得了 exampleite。")
+    assert not rows[2].get("pending")
+    assert any("待审定" in w for w in rows[2]["issues"])
