@@ -50,9 +50,13 @@ class DirectExport(Dialog):
                 True,
             )
         )
-        self.mode = Combo(PAGE_LAYOUTS, "strict" if prefs.get("mode") == "strict" else "smart")
-        lay.addLayout(field("原页排版", self.mode))
-        lay.addWidget(label("单语保持原页数。双语左原文、右译文，不增页。", "sub", True))
+        self.mode = Combo(
+            PAGE_LAYOUTS, prefs.get("mode") if prefs.get("mode") in PAGE_LAYOUTS else "complete"
+        )
+        lay.addLayout(field("排版方式", self.mode))
+        lay.addWidget(
+            label("完整译文优先允许增页，双语续页左侧重复原文。另两种方式保持原页数。", "sub", True)
+        )
         self.candidates = QCheckBox("采用待确认的机器译文")
         self.candidates.setChecked(True)
         lay.addWidget(self.candidates)
@@ -101,7 +105,7 @@ class DirectExport(Dialog):
                     destination=dest,
                     mode=self.mode.value(),
                     dual="repeat",
-                    continuation=False,
+                    continuation=self.mode.value() == "complete",
                 ):
                     return
                 self.remember_choice()
@@ -114,7 +118,7 @@ class DirectExport(Dialog):
                     job=self.uid,
                     mode=self.mode.value(),
                     dual="repeat",
-                    continuation=False,
+                    continuation=self.mode.value() == "complete",
                     skip_review=True,
                     use_candidates=self.candidates.isChecked(),
                     remember_review=self.always.isChecked(),
@@ -338,10 +342,13 @@ class Editions(Dialog):
         lay.addLayout(row(self.mono, self.dual))
         lay.addWidget(line())
         self.mode = Combo(
-            PAGE_LAYOUTS, "strict" if self.value["settings"].get("mode") == "strict" else "smart"
+            PAGE_LAYOUTS,
+            self.value["settings"].get("mode")
+            if self.value["settings"].get("mode") in PAGE_LAYOUTS
+            else "complete",
         )
         self.mode.currentIndexChanged.connect(self.change)
-        lay.addLayout(field("原页排版", self.mode))
+        lay.addLayout(field("排版方式", self.mode))
         self.explain = label("", "sub", True)
         lay.addWidget(self.explain)
         self.path = entry("选择成品保存目录", host.prefs.get("output", "") or str(Path.home() / "Documents"))
@@ -395,10 +402,12 @@ class Editions(Dialog):
                 )
             elif m["draft"]:
                 msg += f"  ·  {len(m['unresolved'])} 段待核查，{len(m['warnings'])} 项版面提示"
+            if m.get("continuation_pages"):
+                msg += f"  ·  {len(m['continued_blocks'])} 段已排入 {m['continuation_pages']} 张续页"
             if m.get("overflow_blocks"):
                 msg += (
                     f"  ·  {len(m['overflow_blocks'])} 段需在原页调整"
-                    if m.get("page_locked")
+                    if m.get("page_locked") or m["mode"] == "complete"
                     else "  ·  历史版含增页，可重新试排"
                 )
             if om.get("coverage"):
@@ -413,7 +422,7 @@ class Editions(Dialog):
             role(
                 self.info, "warning" if m["draft"] or m.get("review_skipped") or not self.newest else "ready"
             )
-            self.mode.choose("strict" if m["mode"] == "strict" else "smart")
+            self.mode.choose(m["mode"] if m["mode"] in PAGE_LAYOUTS else "smart")
             self.ok.setText(
                 "保存未校对 PDF"
                 if m.get("review_skipped")
@@ -431,16 +440,19 @@ class Editions(Dialog):
 
     def change(self, *_):
         self.explain.setText(
-            "左原文、右译文，逐页对齐。原页无法容纳时保留原文并标出位置。重新试排不调用翻译服务。"
+            "完整译文优先会在原页后续排，双语左侧重复对应原文。重新试排不调用翻译服务。"
+            if self.mode.value() == "complete"
+            else "保持原页数，放不下时保留原文并标出位置。重新试排不调用翻译服务。"
         )
         if self.manifest:
             m = self.manifest
             self.ok.setEnabled(
-                bool(m.get("page_locked") and m["mode"] == self.mode.value()) or self.value["readonly"]
+                bool((m.get("page_locked") or m["mode"] == "complete") and m["mode"] == self.mode.value())
+                or self.value["readonly"]
             )
-            if not m.get("page_locked"):
+            if not m.get("page_locked") and m["mode"] != "complete":
                 self.explain.setText(
-                    "这是旧版试排。旧文件会保留，请重新试排生成同页译本。"
+                    "这是旧版试排。旧文件会保留，请选择排版方式并重新试排。"
                     if not self.value["readonly"]
                     else "只读历史版本，保留当时版式。"
                 )
@@ -467,7 +479,7 @@ class Editions(Dialog):
                     job=self.uid,
                     mode=self.mode.value(),
                     dual="repeat",
-                    continuation=False,
+                    continuation=self.mode.value() == "complete",
                 )
             )
         except ValueError as e:

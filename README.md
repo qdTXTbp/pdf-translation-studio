@@ -1,16 +1,16 @@
 # PDF 翻译工作台
 
-**v2.1.2** 支持英文科研论文同页精排。单语保留原页数，双语每页左侧是原文，右侧是译文。[翻译与导出指南](docs/quality-preview.md) · [升级说明](docs/v2.1.2.md)
+**v2.1.3** 默认完整译文优先。先在原页试排，空间不足时在该页后续排，双语左侧重复对应原文。[翻译与导出指南](docs/quality-preview.md) · [升级说明](docs/v2.1.3.md)
 
 **Windows 桌面应用**，可在同一窗口里翻译 PDF、对照原页、逐段校对，再从同一份修订稿生成单语和双语 PDF。应用带独立图标、内置阅读器和离线 OCR，启动与阅读均无需浏览器。
 
-[安装与构建](docs/install.md) · [引擎与离线资源](docs/engines.md) · [术语库和模板](docs/glossary.md) · [验收记录](docs/v2.1.2.md#验证范围) · [版本变化](CHANGELOG.md)
+[安装与构建](docs/install.md) · [引擎与离线资源](docs/engines.md) · [术语库和模板](docs/glossary.md) · [验收记录](docs/v2.1.3.md#验证范围) · [版本变化](CHANGELOG.md)
 
-**Windows x64 下载**　[安装版](https://github.com/qdTXTbp/pdf-translation-studio/releases/download/v2.1.2/PDFTranslationStudio-2.1.2-win-x64-setup.exe)　[便携版](https://github.com/qdTXTbp/pdf-translation-studio/releases/download/v2.1.2/PDFTranslationStudio-2.1.2-win-x64-portable.zip)　[校验值](https://github.com/qdTXTbp/pdf-translation-studio/releases/download/v2.1.2/SHA256SUMS.txt)
+**Windows x64 下载**　[安装版](https://github.com/qdTXTbp/pdf-translation-studio/releases/download/v2.1.3/PDFTranslationStudio-2.1.3-win-x64-setup.exe)　[便携版](https://github.com/qdTXTbp/pdf-translation-studio/releases/download/v2.1.3/PDFTranslationStudio-2.1.3-win-x64-portable.zip)　[校验值](https://github.com/qdTXTbp/pdf-translation-studio/releases/download/v2.1.3/SHA256SUMS.txt)
 
-从旧版升级，请先退出工作台、备份资料，再安装或完整解压。下方部分截图取自 v2.1.0。[首次使用、升级和回退](docs/v2.1.2.md)　[测试结果与已知限制](docs/v2.1.2.md#验证范围)
+从旧版升级，请先退出工作台、备份资料，再安装或完整解压。下方部分截图取自 v2.1.0。[首次使用、升级和回退](docs/v2.1.3.md)　[测试结果与已知限制](docs/v2.1.3.md#验证范围)
 
-**科研文献**　在「文献与新建」中选择「学术论文」、英译中、智能保真，勾选「论文精排」。工作台按栏组织正文，在同一页内转正符合条件的横表。能与图线和数据分开的标签直接原位汉化，无法安全放入的内容保留原件并在清单中定位。按 `Ctrl+M` 打开 [科学公式和符号库](docs/science-210.md)。内置中文宋体、STIX Two Math 和 Noto Sans Symbols 2。
+**科研文献**　在「文献与新建」中选择「学术论文」、英译中、完整译文优先，勾选「论文精排」。工作台按栏组织正文，在同一页内转正符合条件的横表。能与图线和数据分开的标签直接原位汉化，无法安全放入的内容保留原件并在清单中定位。按 `Ctrl+M` 打开 [科学公式和符号库](docs/science-210.md)。内置中文宋体、STIX Two Math 和 Noto Sans Symbols 2。
 
 **电脑配置较低，或者还要同时做别的事**，保留 **设置 → 资源占用 → 低占用**。每次翻译一段，优先让出 CPU，不向 GPU 卸载模型层。先选英中语言包或已安装的小模型，试译三页。按 `Ctrl+Shift+P` 暂停当前及排队的翻译，再到任务队列逐个继续。模型选择和在线授权由你决定。
 
@@ -59,16 +59,17 @@
 
 | 排版策略 | 适用场景 | 溢出处理 |
 | --- | --- | --- |
-| 智能保真（默认） | 双栏论文、技术手册、图表、标准 | 在同页内利用可用空间断行，避开图片和数据。论文精排可转正符合条件的横表 |
-| 严格原版复刻 | 专利、按区域核对的原件 | 限定原文字框，空间不足时保留原文并标出位置 |
+| 完整译文优先（默认） | 科研精读、长段落 | 先在原页精排，容纳不下时将完整译段排到原页之后 |
+| 同页保真 | 双栏论文、技术手册、图表、标准 | 在同页内利用可用空间断行，避开图片和数据。论文精排可转正符合条件的横表 |
+| 固定原框 | 专利、按区域核对的原件 | 限定原文字框，空间不足时保留原文并标出位置 |
 
-旧任务仍可打开原有成品。重新试排时，旧的阅读模式会按智能保真处理。新生成的单语和中英对照 PDF 均不增页，不添加翻译批注和页边词条。未能放入原页的内容可在工作台查看、编辑和重新试排。
+旧任务可在「预览与导出」切换到「完整译文优先」并重新试排，不重新翻译。单语和双语的续页顺序相同，不添加翻译批注。
 
 扫描件逐页识别。对带隐藏文字层的整页扫描，自动模式会核对印刷图像与已有文字，区分扫描底图、表格和插图，再覆盖原行并排入译文。电子文字和扫描区域混排时，工作台尝试只补识别缺失区域。数字和刻度保留原样，文字表头与图例按区域处理。合并表格、连续表头、无框表格和窄栏均有专门处理，低清扫描、手写、部分竖排和极复杂跨栏仍需人工复核。
 
 ## 专业术语与界面
 
-v2.1.2 内置 **38 张英译简中词库，共 2,745 条**，包含跨专业同义项。可切换智能推荐加手动多选、完全自动或完全手动。支持导入和导出 [CSV、XLSX、TXT、TSV、TBX 和 JSON](docs/templates)，提供字段映射、冲突预览、合并撤销。自建词库可指定语言对。
+v2.1.3 内置 **38 张英译简中词库，共 2,745 条**，包含跨专业同义项。可切换智能推荐加手动多选、完全自动或完全手动。支持导入和导出 [CSV、XLSX、TXT、TSV、TBX 和 JSON](docs/templates)，提供字段映射、冲突预览、合并撤销。自建词库可指定语言对。
 
 文档术语支持查看命中位置、按范围预览统一译名、撤销。翻译记忆按语言、文档和专业筛选。可导入[双语 TMX 示例](docs/templates/example.tmx)，机器候选和外部条目供参考。研究笔记与分段导出可保留来源页和区块 ID。可选 DOCX 阅读版包含每页原件影像、可编辑摘录和笔记。
 

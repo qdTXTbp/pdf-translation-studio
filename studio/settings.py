@@ -16,9 +16,10 @@ def defaults():
         output="",
         mirror=False,
         engine="argos-en-zh",
-        mode="smart",
+        mode="complete",
+        layout_version=213,
         dual="repeat",
-        continuation=False,
+        continuation=True,
         journal=True,
         genre="自动识别",
         ocr="auto",
@@ -62,6 +63,11 @@ def preferences():
     for k in value:
         if k in obj and k != "providers":
             value[k] = obj[k]
+    # Old smart preferences predate the explicit no-extra-pages choice.
+    if obj.get("layout_version") != 213 and value["mode"] == "smart":
+        value["mode"] = "complete"
+    value["layout_version"] = 213
+    value["continuation"] = value["mode"] == "complete"
     for k in PROVIDERS:
         if k in obj.get("providers", {}):
             value["providers"][k].update(
@@ -119,7 +125,11 @@ def snapshot(prefs):
         }
     )
     # Every newly built edition is one sheet per source page.
-    data.update(continuation=False, dual="repeat", mode="strict" if data["mode"] == "strict" else "smart")
+    data.update(
+        continuation=data["mode"] == "complete",
+        dual="repeat",
+        mode=data["mode"] if data["mode"] in ("strict", "complete") else "smart",
+    )
     data["journal"] = prefs.get("journal", True) is True
     direct = prefs.get("always_use_machine") is True
     data.update(skip_review=direct, use_candidates=True, prefer_complete=True)

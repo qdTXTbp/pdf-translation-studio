@@ -221,7 +221,7 @@ class Fields(QFrame):
         self.engine_note = label("", "sub", True)
         lay.addWidget(self.engine_note)
         self.genre = Combo(GENRES, prefs["genre"])
-        self.mode = Combo(PAGE_LAYOUTS, "strict" if prefs["mode"] == "strict" else "smart")
+        self.mode = Combo(PAGE_LAYOUTS, prefs["mode"] if prefs["mode"] in PAGE_LAYOUTS else "smart")
         lay.addLayout(row(field("文档类型", self.genre), field("排版策略", self.mode), gap=10))
         self.mode_tip = label("", "sub", True)
         lay.addWidget(self.mode_tip)
@@ -290,11 +290,11 @@ class Fields(QFrame):
         for k in ("source", "target", "engine", "genre", "mode"):
             self.prefs[k] = getattr(self, k).value()
         self.prefs["profile"] = self.profile.value()
-        self.prefs["continuation"] = False
+        self.prefs["continuation"] = self.mode.value() == "complete"
         self.prefs["dual"] = "repeat"
         self.prefs["journal"] = self.journal.isChecked()
         self.journal.setVisible(
-            self.mode.value() == "smart"
+            self.mode.value() in ("smart", "complete")
             and self.prefs["target"] == "zh"
             and self.prefs["genre"] in ("学术论文", "自动识别")
         )
@@ -333,6 +333,7 @@ class Fields(QFrame):
             )
         self.mode_tip.setText(
             {
+                "complete": "先在原页精排，放不下的完整段落接在该页后。双语续页左侧重复对应原文。",
                 "smart": "单语保持原页数，双语左原文、右译文。"
                 + (" 轻量包适合初读，科研精读可选已安装的 Hy-MT3。" if key == "argos-en-zh" else ""),
                 "strict": "限定原文字框，放不下会提示，不增页。",
@@ -666,7 +667,7 @@ class Home(QWidget):
                 or "可查看逐页预检"
             )
             role(self.source_summary, "warning" if suspect or ocr else "ready")
-            hint = "建议先试译并核对识别结果" if suspect or ocr else "建议使用智能保真，保留原页图表和栏序"
+            hint = "建议先试译并核对识别结果" if suspect or ocr else "建议使用完整译文优先，先在原页保留图表和栏序"
             if r.get("rescan"):
                 hint = "已选择强制 OCR，建议先进行三页试译"
             if r["path"] in self.overrides:

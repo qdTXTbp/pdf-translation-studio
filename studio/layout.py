@@ -25,7 +25,7 @@ from .performance import trim_pdf
 from .typesetting import place_copy, replace
 from .visibility import measure
 
-PAGE_LAYOUTS = {"smart": "同页保真", "strict": "固定原框"}
+PAGE_LAYOUTS = {"complete": "完整译文优先", "smart": "同页保真", "strict": "固定原框"}
 LAYOUTS = {**PAGE_LAYOUTS, "reading": "历史阅读版"}
 DUALS = {"repeat": "左原文 · 右译文", "paragraph": "历史逐段版", "fixed": "历史固定双语版"}
 
@@ -155,7 +155,7 @@ def render(
     record,
     folder,
     rev,
-    mode="smart",
+    mode="complete",
     dual="repeat",
     emit=lambda *a: None,
     stop=lambda: False,
@@ -168,7 +168,7 @@ def render(
     """Build in a new directory. The caller publishes the resulting manifest atomically."""
     if mode not in LAYOUTS or dual not in DUALS:
         raise ValueError("不支持的排版方式")
-    # Historical tasks also rebuild one-to-one. Preserve their older PDFs on disk.
+    # A legacy reading edition retains the v2.1.2 page-locked rebuild policy.
     if mode == "reading":
         mode = "smart"
     dual = "repeat"
@@ -177,7 +177,7 @@ def render(
     saved = record
     record, decision = project(record, skip_review, use_candidates)
     compose = None
-    if mode == "smart" and record.get("journal"):
+    if mode in ("smart", "complete") and record.get("journal"):
         from .journal import compose, restore_columns
 
         restore_columns(record)
@@ -242,11 +242,17 @@ def render(
             chart_labels.fit_remaining(page, groups[i], spots)
             fixed_map.update(spots)
         mono, mono_pages, mono_map = fixed, origins, fixed_map
+        if mode == "complete" and any(s["method"] == "overflow" for rows in fixed_map.values() for s in rows):
+            from .continuations import paginate
+
+            origins, mono_map = paginate(src, fixed, fixed_map, groups, pages, stop, emit)
+            mono_pages = origins
+        extra = len(mono) - len(src)
         add_destinations(mono, mono_map, index)
         both, dual_map = _spread(src, mono, origins, mono_map, stop, emit)
         dual_pages = origins
         docs.append(both)
-        if len(mono) != len(src) or len(both) != len(src):
+        if len(mono) != len(both) or list(dict.fromkeys(origins)) != list(range(len(src))):
             raise ValueError("原页与译页数量不一致。")
         warnings = [
             dict(page=b["page"], block=b["id"], reason=b["recheck_warning"])
@@ -271,8 +277,12 @@ def render(
             protected_art=sum(artwork.protected(b) for b in blocks),
             artwork_labels=[b["id"] for b in blocks if b.get("art_label")],
             local_reflow=sorted(_reflow),
-            continuation=False,
-            page_locked=True,
+            continuation=bool(extra),
+            continuation_pages=extra,
+            continued_blocks=[
+                k for k, spans in mono_map.items() if any(s["method"] == "continuation" for s in spans)
+            ],
+            page_locked=not extra,
             overflow_blocks=[
                 key for key, spans in mono_map.items() if any(t["method"] == "overflow" for t in spans)
             ],
@@ -327,6 +337,10 @@ def render(
                     else:
                         warnings.append(dict(page=row["page"], output=name, **item))
             for key, msg in issues:
+                if any(s["method"] == "continuation" for s in lookup[key]):
+                    raise ValueError(
+                        f"原第 {index[key]['page'] + 1} 页续排未通过回读检查（{msg}），已保留上一版。"
+                    )
                 warnings.append(dict(page=index[key]["page"], block=key, reason=msg, output=name))
             check = measure(pages, index, lookup, issues, record.get("target"))
             for key, reason in (

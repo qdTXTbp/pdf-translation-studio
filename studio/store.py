@@ -560,7 +560,9 @@ def history(key, bid):
 def publish(key, folder, manifest, attempt, *, remember_review=False):
     version = manifest["revision"]
     settings = job(key)["settings"]
-    settings.update(mode=manifest["mode"], dual=manifest["dual_mode"])
+    settings.update(
+        mode=manifest["mode"], dual=manifest["dual_mode"], continuation=manifest["mode"] == "complete"
+    )
     if remember_review and manifest.get("review_skipped"):
         settings.update(skip_review=True, use_candidates=True)
     count = len(manifest["unresolved"])

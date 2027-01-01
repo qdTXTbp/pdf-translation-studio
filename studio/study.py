@@ -63,7 +63,7 @@ def risk_dialog(parent, item):
     else:
         d.layout_box.addLayout(row((pages, 2), (view, 3)), 1)
     d.layout_box.addWidget(note)
-    d.layout_box.addWidget(label("每页译文对应一页原文。建议用同页保真，扫描件可先试译三页。", "sub", True))
+    d.layout_box.addWidget(label("完整译文优先允许续页。若需保持页数，请选择同页保真。", "sub", True))
     d.outer.addWidget(button("返回文献", d.accept, "primary"))
     d.exec()
 

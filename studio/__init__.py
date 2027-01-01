@@ -1,3 +1,3 @@
 """PDF Translation Studio. Desktop edition."""
 
-VERSION = "2.1.2"
+VERSION = "2.1.3"
