@@ -66,26 +66,34 @@ def test_old_and_new_table_and_art_in_all_exports(tmp_path, mode, dual):
             text = " ".join(page.get_text() for page in doc)
             assert "旧机译" not in text and "危险候选" not in text
             assert "No visible cracks" in text and "Intensity" in text
-            if mode != "reading" or side == "dual" and dual == "fixed":
-                assert "表内没有观察到裂纹" in text
-                assert not any(list(p.annots()) for p in doc)
-                shift = original_doc[0].rect.width if side == "dual" else 0
-                # Match the sub-pixel origin of the A4 right pane exactly.
-                reference = original_doc[0]
-                if shift:
-                    target = spread.new_page(width=2 * shift, height=reference.rect.height)
-                    target.show_pdf_page(reference.rect + (shift, 0, shift, 0), original_doc, 0)
-                    reference = target
-                for clip in ((45, 347, 547, 525), (63, 567, 296, 724)):
-                    window = fitz.Rect(clip) + (shift, 0, shift, 0)
-                    before = reference.get_pixmap(clip=window)
-                    after = doc[0].get_pixmap(clip=window)
-                    assert before.samples == after.samples
-            else:
-                assert "表内没有观察到裂纹" in text
+            assert len(doc) == len(original_doc) == 2 and output["origins"] == [0, 1]
+            label = output["locations"][first["id"]][0]
+            assert label["method"] == "replace" and label["page"] == 0
+            assert "表内没有观察到裂纹" in text
+            assert not any(list(p.annots()) for p in doc)
+            shift = original_doc[0].rect.width if side == "dual" else 0
+            # Match the sub-pixel origin of the A4 right pane exactly.
+            reference = original_doc[0]
+            if shift:
+                target = spread.new_page(width=2 * shift, height=reference.rect.height)
+                target.show_pdf_page(reference.rect + (shift, 0, shift, 0), original_doc, 0)
+                reference = target
+            for clip in ((45, 347, 547, 525), (63, 567, 296, 724)):
+                window = fitz.Rect(clip) + (shift, 0, shift, 0)
+                before = reference.get_pixmap(clip=window)
+                after = doc[0].get_pixmap(clip=window)
+                import numpy as np
+
+                original = np.frombuffer(before.samples, np.uint8).reshape(before.height, before.width, 3)
+                final = np.frombuffer(after.samples, np.uint8).reshape(after.height, after.width, 3)
+                roi = (fitz.Rect(label["rect"]) | fitz.Rect(label["source_rect"])) + (-1, -2, 1, 2)
+                y, x = np.nonzero(np.any(original != final, axis=2))
+                assert all(
+                    roi.contains(fitz.Point(int(u) + before.x, int(v) + before.y)) for u, v in zip(x, y)
+                )
 
 
-def test_full_bleed_image_uses_legend_without_changing_pixels(tmp_path):
+def test_native_label_on_flat_background_moves_in_place(tmp_path):
     src = tmp_path / "full.pdf"
     with fitz.open() as doc:
         page = doc.new_page(width=150, height=120)
@@ -98,8 +106,9 @@ def test_full_bleed_image_uses_legend_without_changing_pixels(tmp_path):
     b.update(kind="figure", art_label=True)
     accept(b, "图例")
     folder, manifest = layout.render(src, record, tmp_path, 7)
-    assert manifest["outputs"]["mono"]["locations"][b["id"]][0]["method"] == "legend"
+    assert manifest["outputs"]["mono"]["locations"][b["id"]][0]["method"] == "replace"
     with fitz.open(src) as original, fitz.open(folder / "mono.pdf") as out:
         assert not any(list(p.annots()) for p in out)
-        assert "图例" in out[1].get_text()
-        assert original[0].get_pixmap().samples == out[0].get_pixmap().samples
+        assert len(out) == 1 and "图例" in out[0].get_text() and "Key" not in out[0].get_text()
+        for clip in ((0, 23, 150, 120), (40, 0, 150, 23)):
+            assert original[0].get_pixmap(clip=clip).samples == out[0].get_pixmap(clip=clip).samples

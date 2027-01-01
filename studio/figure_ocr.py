@@ -162,6 +162,122 @@ def _axis(head, rows, removed, page):
     head.update(src=value, text=value)
 
 
+def leading_stem(b, page):
+    """Distinguish a printed capital T from OCR l or I by its wide top bar."""
+    if (
+        page is None
+        or page.rotation
+        or b.get("rotated")
+        or b.get("locked")
+        or b.get("confirmed")
+        or not re.fullmatch(r"[lI][a-z]{3,18}", b["src"])
+    ):
+        return
+    import cv2
+    import numpy as np
+
+    r = fitz.Rect(b["rect"])
+    if not (4 < r.height < 17 and 2 * r.height < r.width < 210):
+        return
+    clip = fitz.Rect(
+        r.x0 - r.height * 0.55, r.y0 - r.height * 0.45, r.x0 + 1.3 * r.height, r.y1 + r.height * 0.3
+    )
+    pix = page.get_pixmap(matrix=fitz.Matrix(5, 5), clip=clip, colorspace=fitz.csGRAY, annots=False)
+    if not pix.width or not pix.height:
+        return
+    im = np.frombuffer(pix.samples_mv, np.uint8).reshape(pix.height, pix.width)
+    ink = (im < 124).astype(np.uint8)
+    _, labels, stats, _ = cv2.connectedComponentsWithStats(ink, connectivity=8)
+    for j, (x, y, w, h, _) in enumerate(stats[1:].tolist(), 1):
+        if not (
+            0.48 * r.height * 5 < h < 1.12 * r.height * 5
+            and 0.47 * h < w < 0.94 * h
+            and abs((pix.x + x + 0.5 * w) / 5 - r.x0) < 0.25 * r.height
+            and x > 0
+            and y > 0
+        ):
+            continue
+        region = labels[y : y + h, x : x + w] == j
+        if (
+            region[: max(1, round(h * 0.08))].mean() > 0.91
+            and region[h // 4 :, : w // 4].mean() < 0.04
+            and region[h // 4 :, 3 * w // 4 :].mean() < 0.04
+            and region[:, w // 3 : 2 * w // 3].sum(axis=0).max() >= h * 0.92
+        ):
+            return "T" + b["src"][1:]
+
+
+_INDEX = re.compile(r"\s*[(（][IlVⅢⅡⅠⅣ]{1,5}[）)]\s*$")
+
+
+def separate_index(b, page):
+    """Leave the original index and legend marker as printed, even if OCR misread I as l."""
+    if page is None or page.rotation or b.get("rotated") or len(b.get("lines", [])) != 1:
+        return
+    m = _INDEX.search(b["src"])
+    if not m or m.start() < 10 or b.get("locked") or b.get("confirmed"):
+        return
+    old = b.get("text", "")
+    match = _INDEX.search(old)
+    if old and not match:
+        return
+    import cv2
+    import numpy as np
+
+    r = fitz.Rect(b["rect"])
+    if not (4 < r.height < 22 and 26 < r.width < 300):
+        return
+    pix = page.get_pixmap(
+        matrix=fitz.Matrix(5, 5), clip=r + (-6, -2, 4, 2), colorspace=fitz.csGRAY, annots=False
+    )
+    if not pix.width or not pix.height:
+        return
+    gray = np.frombuffer(pix.samples_mv, dtype=np.uint8).reshape(pix.height, pix.width)
+    components = cv2.connectedComponentsWithStats((gray < 154).astype(np.uint8), connectivity=8)[2]
+    glyphs = sorted(
+        (x + pix.x, y + pix.y, w, h)
+        for x, y, w, h, ink in components[1:].tolist()
+        if ink > 7 and r.y0 * 5 < pix.y + y + h / 2 < r.y1 * 5
+    )
+    if len(glyphs) < 10:
+        return
+    end, top, width, height = glyphs[-1]
+    if not (0.14 * height < width < 0.44 * height and abs((end + width) / 5 - r.x1) < 0.45 * r.height):
+        return
+    # Look for two taller parentheses bracketing one or more shorter stems.
+    for j in range(3, 8):
+        x, y, w, h = glyphs[-j]
+        if not (
+            abs(h - height) < 0.13 * height
+            and abs(y - top) < 0.12 * height
+            and abs(w - width) < 0.12 * height
+        ):
+            continue
+        if any(
+            not (0.6 * h < ch < 0.92 * h and 0.06 * h < cw < 0.90 * h and abs(v - y) < 0.20 * h)
+            for u, v, cw, ch in glyphs[1 - j : -1]
+        ):
+            continue
+        last = glyphs[-j - 1]
+        if x - last[0] - last[2] < 0.16 * h or x / 5 < r.x0 + 0.62 * r.width:
+            return
+        region = fitz.Rect(x, min(y, top), end + width, max(y + h, top + height)) / 5
+        letters = [g for g in glyphs[:-j] if g[3] > height * 0.41 and g[0] / 5 > r.x0 - r.height * 0.10]
+        if not letters:
+            return
+        area = fitz.Rect(min(g[0] for g in letters) / 5 - 0.5, r.y0, (last[0] + last[2]) / 5 + 0.45, r.y1)
+        source = b["src"][: m.start()].lstrip("-– ")
+        b.update(
+            src=source,
+            text=old[: match.start()].lstrip("-– ") if match else "",
+            rect=boxlist(area),
+            lines=[boxlist(area)],
+            retained_index=boxlist(region),
+            index_ocr=m.group().strip(),
+        )
+        return
+
+
 def group(rows, page=None):
     """Keep two printed anchors when a chart wraps a single legend over two lines."""
     removed = set()
@@ -185,5 +301,9 @@ def group(rows, page=None):
             if len(targets) == 1:
                 _combine(head, targets[0], text + " " + targets[0]["src"])
                 removed.add(id(targets[0]))
+        if corrected := leading_stem(head, page):
+            head.update(src=corrected, text=corrected)
+            head["source_rows"][0]["detail"] = "首字母字形核实"
         _axis(head, rows, removed, page)
+        separate_index(head, page)
     return [r for r in rows if id(r) not in removed]

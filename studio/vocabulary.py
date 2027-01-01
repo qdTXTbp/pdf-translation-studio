@@ -268,7 +268,7 @@ class Matcher:
             if b.get("preserve") and not b.get("cell"):
                 per.append(({}, Counter(), Counter()))
                 continue
-            hits = self.hits(b["src"])
+            hits = self.hits(b.get("label_input", b["src"]))
             weights = self.scores(b["src"], hits)
             if b.get("kind") == "title":
                 section = weights.copy()

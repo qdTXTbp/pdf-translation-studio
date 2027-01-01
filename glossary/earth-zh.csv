@@ -126,3 +126,429 @@ integrated intensity,积分强度,zh,内置 · v2.1.1
 peak intensity,峰值强度,zh,内置 · v2.1.1
 octahedral site,八面体位,zh,内置 · v2.1.1
 tetrahedral site,四面体位,zh,内置 · v2.1.1
+lazulite,天蓝石,zh,内置 · v2.1.2
+dumortierite,蓝线石,zh,内置 · v2.1.2
+jeremejevite,硼铝石,zh,内置 · v2.1.2
+pargasite,韭闪石,zh,内置 · v2.1.2
+elbaite,锂电气石,zh,内置 · v2.1.2
+forsterite,镁橄榄石,zh,内置 · v2.1.2
+aluminosilicate,铝硅酸盐,zh,内置 · v2.1.2
+aluminosilicate minerals,铝硅酸盐矿物,zh,内置 · v2.1.2
+hornblende,普通角闪石,zh,内置 · v2.1.2
+granulite,麻粒岩,zh,内置 · v2.1.2
+amphibolite,角闪岩,zh,内置 · v2.1.2
+granulite facies,麻粒岩相,zh,内置 · v2.1.2
+granulite-facies,麻粒岩相,zh,内置 · v2.1.2
+amphibolite facies,角闪岩相,zh,内置 · v2.1.2
+amphibolite-facies,角闪岩相,zh,内置 · v2.1.2
+metamorphic minerals,变质矿物,zh,内置 · v2.1.2
+metamorphic petrology,变质岩石学,zh,内置 · v2.1.2
+metamorphic rocks,变质岩,zh,内置 · v2.1.2
+metamorphism,变质作用,zh,内置 · v2.1.2
+fluid components,流体组分,zh,内置 · v2.1.2
+fluid composition,流体组成,zh,内置 · v2.1.2
+channel water,通道水,zh,内置 · v2.1.2
+channel fluids,通道流体,zh,内置 · v2.1.2
+fluid species,流体物种,zh,内置 · v2.1.2
+volatile components,挥发性组分,zh,内置 · v2.1.2
+structural channels,结构通道,zh,内置 · v2.1.2
+volatile content,挥发分含量,zh,内置 · v2.1.2
+fugacity,逸度,zh,内置 · v2.1.2
+oxygen fugacity,氧逸度,zh,内置 · v2.1.2
+mixed-valence,混合价,zh,内置 · v2.1.2
+mixed valence,混合价,zh,内置 · v2.1.2
+mixed-valence iron minerals,混合价含铁矿物,zh,内置 · v2.1.2
+iron-bearing minerals,含铁矿物,zh,内置 · v2.1.2
+ferric iron,三价铁,zh,内置 · v2.1.2
+intervalence charge transfer,价间电荷转移,zh,内置 · v2.1.2
+intervalence charge-transfer,价间电荷转移,zh,内置 · v2.1.2
+charge transfer,电荷转移,zh,内置 · v2.1.2
+charge-transfer,电荷转移,zh,内置 · v2.1.2
+crystal field,晶体场,zh,内置 · v2.1.2
+exchange coupling,交换耦合,zh,内置 · v2.1.2
+exchange-coupled pairs,交换耦合对,zh,内置 · v2.1.2
+spin-allowed,自旋允许,zh,内置 · v2.1.2
+spin-forbidden,自旋禁戒,zh,内置 · v2.1.2
+radiative conductivity,辐射热导率,zh,内置 · v2.1.2
+radiative thermal conductivity,辐射热导率,zh,内置 · v2.1.2
+optical absorption spectra,光学吸收光谱,zh,内置 · v2.1.2
+optical absorption spectrum,光学吸收光谱,zh,内置 · v2.1.2
+optical absorption spectroscopy,光学吸收光谱学,zh,内置 · v2.1.2
+high-temperature spectroscopy,高温光谱学,zh,内置 · v2.1.2
+enhanced d-d absorption,增强型 d-d 吸收,zh,内置 · v2.1.2
+absorption bands,吸收带,zh,内置 · v2.1.2
+absorption band,吸收带,zh,内置 · v2.1.2
+integrated intensities,积分强度,zh,内置 · v2.1.2
+band intensity,谱带强度,zh,内置 · v2.1.2
+visible region,可见光区,zh,内置 · v2.1.2
+infrared spectra,红外光谱,zh,内置 · v2.1.2
+raman shift,拉曼位移,zh,内置 · v2.1.2
+wavenumber,波数,zh,内置 · v2.1.2
+polarized light,偏振光,zh,内置 · v2.1.2
+stretching vibrations,伸缩振动,zh,内置 · v2.1.2
+stretching vibration,伸缩振动,zh,内置 · v2.1.2
+bending vibrations,弯曲振动,zh,内置 · v2.1.2
+bending vibration,弯曲振动,zh,内置 · v2.1.2
+gas chromatography–mass spectrometry,气相色谱–质谱联用法,zh,内置 · v2.1.2
+pyrolysis-free,非热解,zh,内置 · v2.1.2
+chromatogram,色谱图,zh,内置 · v2.1.2
+chromatograms,色谱图,zh,内置 · v2.1.2
+aliphatic hydrocarbons,脂肪烃,zh,内置 · v2.1.2
+cyclic hydrocarbons,环烃,zh,内置 · v2.1.2
+aromatic hydrocarbons,芳香烃,zh,内置 · v2.1.2
+polycyclic aromatic hydrocarbons,多环芳烃,zh,内置 · v2.1.2
+oxygenated hydrocarbons,含氧烃类,zh,内置 · v2.1.2
+heterocyclic compounds,杂环化合物,zh,内置 · v2.1.2
+carboxylic acids,羧酸,zh,内置 · v2.1.2
+esters and ethers,酯类与醚类,zh,内置 · v2.1.2
+aldehydes,醛类,zh,内置 · v2.1.2
+ketones,酮类,zh,内置 · v2.1.2
+furans,呋喃类,zh,内置 · v2.1.2
+dioxanes,二噁烷类,zh,内置 · v2.1.2
+cycloalkanes,环烷烃,zh,内置 · v2.1.2
+naphthenes,环烷烃,zh,内置 · v2.1.2
+alcohols,醇类,zh,内置 · v2.1.2
+olefins,烯烃,zh,内置 · v2.1.2
+paraffins,烷烃,zh,内置 · v2.1.2
+arenes,芳烃,zh,内置 · v2.1.2
+integrated absorbance,积分吸光度,zh,内置 · v2.1.2
+molar absorptivity,摩尔吸光系数,zh,内置 · v2.1.2
+electron delocalization,电子离域,zh,内置 · v2.1.2
+edge-sharing,共棱,zh,内置 · v2.1.2
+face-sharing,共面,zh,内置 · v2.1.2
+octahedral sites,八面体位,zh,内置 · v2.1.2
+tetrahedral sites,四面体位,zh,内置 · v2.1.2
+cation sites,阳离子位,zh,内置 · v2.1.2
+Aldan Shield,阿尔丹地盾,zh,内置 · v2.1.2
+Yenisei Ridge,叶尼塞岭,zh,内置 · v2.1.2
+Sutam Block,苏塔姆地块,zh,内置 · v2.1.2
+Nimnyr Block,尼姆内尔地块,zh,内置 · v2.1.2
+Kan Series,坎岩系,zh,内置 · v2.1.2
+Yenisei Series,叶尼塞岩系,zh,内置 · v2.1.2
+Muzkol complex,穆兹科尔杂岩体,zh,内置 · v2.1.2
+Angara–Kan complex,安加拉–坎杂岩体,zh,内置 · v2.1.2
+Siberian craton,西伯利亚克拉通,zh,内置 · v2.1.2
+Central Aldan superterrane,中阿尔丹超地体,zh,内置 · v2.1.2
+Dzheltula complex,热尔图拉杂岩体,zh,内置 · v2.1.2
+granulite-facies rocks,麻粒岩相岩石,zh,内置 · v2.1.2
+amphibolite-facies rocks,角闪岩相岩石,zh,内置 · v2.1.2
+gneiss,片麻岩,zh,内置 · v2.1.2
+gneisses,片麻岩,zh,内置 · v2.1.2
+schist,片岩,zh,内置 · v2.1.2
+schists,片岩,zh,内置 · v2.1.2
+protolith,原岩,zh,内置 · v2.1.2
+geochronology,地质年代学,zh,内置 · v2.1.2
+pelitic rocks,泥质岩石,zh,内置 · v2.1.2
+metapelites,变泥质岩,zh,内置 · v2.1.2
+metapelite,变泥质岩,zh,内置 · v2.1.2
+metamorphic facies,变质相,zh,内置 · v2.1.2
+sillimanite,矽线石,zh,内置 · v2.1.2
+wavenumbers,波数,zh,内置 · v2.1.2
+stretching modes,伸缩振动模式,zh,内置 · v2.1.2
+bending modes,弯曲振动模式,zh,内置 · v2.1.2
+charge-transfer band,电荷转移带,zh,内置 · v2.1.2
+molar absorption coefficient,摩尔吸光系数,zh,内置 · v2.1.2
+total ion current,总离子流,zh,内置 · v2.1.2
+retention time,保留时间,zh,内置 · v2.1.2
+high-temperature absorption spectra,高温吸收光谱,zh,内置 · v2.1.2
+Raman spectroscopy,拉曼光谱,zh,内置 · v2.1.2
+IR spectroscopy,红外光谱,zh,内置 · v2.1.2
+elevated temperatures,高温,zh,内置 · v2.1.2
+elevated temperature,高温,zh,内置 · v2.1.2
+high temperature,高温,zh,内置 · v2.1.2
+high temperatures,高温,zh,内置 · v2.1.2
+low temperatures,低温,zh,内置 · v2.1.2
+room temperature,室温,zh,内置 · v2.1.2
+ambient conditions,环境条件,zh,内置 · v2.1.2
+ambient temperature,环境温度,zh,内置 · v2.1.2
+thermal expansion,热膨胀,zh,内置 · v2.1.2
+thermal stability,热稳定性,zh,内置 · v2.1.2
+normal conditions,常规条件,zh,内置 · v2.1.2
+experimental conditions,实验条件,zh,内置 · v2.1.2
+mica,云母,zh,内置 · v2.1.2
+amphibole,角闪石,zh,内置 · v2.1.2
+pyroxene,辉石,zh,内置 · v2.1.2
+pyroxenes,辉石,zh,内置 · v2.1.2
+minerals,矿物,zh,内置 · v2.1.2
+silicates,硅酸盐,zh,内置 · v2.1.2
+spinel,尖晶石,zh,内置 · v2.1.2
+clinopyroxenes,单斜辉石,zh,内置 · v2.1.2
+corundum,刚玉,zh,内置 · v2.1.2
+aluminum oxide,氧化铝,zh,内置 · v2.1.2
+ilmenite,钛铁矿,zh,内置 · v2.1.2
+exchange enhancement,交换增强,zh,内置 · v2.1.2
+cation clusters,阳离子团簇,zh,内置 · v2.1.2
+heat treatment,热处理,zh,内置 · v2.1.2
+absorption intensity,吸收强度,zh,内置 · v2.1.2
+absorption features,吸收特征,zh,内置 · v2.1.2
+oscillator strength,振子强度,zh,内置 · v2.1.2
+optical properties,光学性质,zh,内置 · v2.1.2
+crystal structures,晶体结构,zh,内置 · v2.1.2
+geophysical processes,地球物理过程,zh,内置 · v2.1.2
+trace elements,微量元素,zh,内置 · v2.1.2
+pressure dependence,压力依赖性,zh,内置 · v2.1.2
+temperature dependence,温度依赖性,zh,内置 · v2.1.2
+lattice vibrations,晶格振动,zh,内置 · v2.1.2
+optical transparency,光学透明性,zh,内置 · v2.1.2
+spectral features,光谱特征,zh,内置 · v2.1.2
+Raman,拉曼,zh,内置 · v2.1.2
+IR spectra,红外光谱,zh,内置 · v2.1.2
+IR spectrum,红外光谱,zh,内置 · v2.1.2
+infrared spectroscopy,红外光谱,zh,内置 · v2.1.2
+thermal conductivity,热导率,zh,内置 · v2.1.2
+absorption coefficient,吸收系数,zh,内置 · v2.1.2
+molecular ions,分子离子,zh,内置 · v2.1.2
+ion chromatograms,离子色谱图,zh,内置 · v2.1.2
+crystal channels,晶体通道,zh,内置 · v2.1.2
+hydrocarbons,烃类,zh,内置 · v2.1.2
+mineral phases,矿物相,zh,内置 · v2.1.2
+spectroscopic data,光谱数据,zh,内置 · v2.1.2
+anhydrous minerals,无水矿物,zh,内置 · v2.1.2
+metamorphic conditions,变质条件,zh,内置 · v2.1.2
+pressure–temperature conditions,温压条件,zh,内置 · v2.1.2
+Tommot,托莫特,zh,内置 · v2.1.2
+Chagda,恰格达,zh,内置 · v2.1.2
+Chulman,丘尔曼,zh,内置 · v2.1.2
+Gonam,戈南,zh,内置 · v2.1.2
+Yenisei,叶尼塞,zh,内置 · v2.1.2
+Bratsk,布拉茨克,zh,内置 · v2.1.2
+Krasnoyarsk,克拉斯诺亚尔斯克,zh,内置 · v2.1.2
+Irkutsk,伊尔库茨克,zh,内置 · v2.1.2
+Kyzyl,克孜勒,zh,内置 · v2.1.2
+Angara,安加拉,zh,内置 · v2.1.2
+Baikal,贝加尔,zh,内置 · v2.1.2
+Bancroft,班克罗夫特,zh,内置 · v2.1.2
+McKenzie Pass,麦肯齐山口,zh,内置 · v2.1.2
+Obsidian Cliffs,黑曜岩崖,zh,内置 · v2.1.2
+Graves Mountain,格雷夫斯山,zh,内置 · v2.1.2
+Erongo,埃龙戈,zh,内置 · v2.1.2
+Erongo Mountains,埃龙戈山脉,zh,内置 · v2.1.2
+Faraday Township,法拉第镇,zh,内置 · v2.1.2
+Heroult,赫鲁尔特,zh,内置 · v2.1.2
+Nain,内恩,zh,内置 · v2.1.2
+Dalnegorsk,达利涅戈尔斯克,zh,内置 · v2.1.2
+Tatu Mine,塔图矿,zh,内置 · v2.1.2
+San Carlos,圣卡洛斯,zh,内置 · v2.1.2
+Namibia,纳米比亚,zh,内置 · v2.1.2
+Usakos,乌萨科斯,zh,内置 · v2.1.2
+Tajikistan,塔吉克斯坦,zh,内置 · v2.1.2
+Madagascar,马达加斯加,zh,内置 · v2.1.2
+GECO Mine,GECO 矿,zh,内置 · v2.1.2
+Ontario,安大略省,zh,内置 · v2.1.2
+Shasta County,沙斯塔县,zh,内置 · v2.1.2
+Labrador,拉布拉多,zh,内置 · v2.1.2
+Minas Gerais,米纳斯吉拉斯州,zh,内置 · v2.1.2
+vivianite,蓝铁矿,zh,内置 · v2.1.2
+spinel group,尖晶石族,zh,内置 · v2.1.2
+spinels,尖晶石,zh,内置 · v2.1.2
+aluminosilicates,铝硅酸盐,zh,内置 · v2.1.2
+ionization,电离,zh,内置 · v2.1.2
+cations,阳离子,zh,内置 · v2.1.2
+anions,阴离子,zh,内置 · v2.1.2
+crystal field splitting,晶场分裂,zh,内置 · v2.1.2
+non-interacting,无相互作用的,zh,内置 · v2.1.2
+crystal field theory,晶场理论,zh,内置 · v2.1.2
+transition metal ions,过渡金属离子,zh,内置 · v2.1.2
+absorption edge,吸收边,zh,内置 · v2.1.2
+transition energy,跃迁能量,zh,内置 · v2.1.2
+optical transitions,光学跃迁,zh,内置 · v2.1.2
+absorption maxima,吸收极大值,zh,内置 · v2.1.2
+band center,谱带中心,zh,内置 · v2.1.2
+band centers,谱带中心,zh,内置 · v2.1.2
+peak positions,峰位,zh,内置 · v2.1.2
+spectra,光谱,zh,内置 · v2.1.2
+absorption spectra,吸收光谱,zh,内置 · v2.1.2
+absorption spectrum,吸收光谱,zh,内置 · v2.1.2
+infrared,红外,zh,内置 · v2.1.2
+short-wave infrared,短波红外,zh,内置 · v2.1.2
+polarization,偏振,zh,内置 · v2.1.2
+near-infrared,近红外,zh,内置 · v2.1.2
+heating experiments,加热实验,zh,内置 · v2.1.2
+high-pressure,高压,zh,内置 · v2.1.2
+high-temperature,高温,zh,内置 · v2.1.2
+high-pressure granulites,高压麻粒岩,zh,内置 · v2.1.2
+thermobarometry,温压计测定,zh,内置 · v2.1.2
+fluid phase,流体相,zh,内置 · v2.1.2
+aqueous fluids,水流体,zh,内置 · v2.1.2
+water content,含水量,zh,内置 · v2.1.2
+fluid compositions,流体成分,zh,内置 · v2.1.2
+channel constituents,通道组分,zh,内置 · v2.1.2
+organic compounds,有机化合物,zh,内置 · v2.1.2
+inorganic compounds,无机化合物,zh,内置 · v2.1.2
+amphibolites,角闪岩,zh,内置 · v2.1.2
+migmatites,混合岩,zh,内置 · v2.1.2
+cordierite-bearing,含堇青石,zh,内置 · v2.1.2
+sillimanite-bearing,含硅线石,zh,内置 · v2.1.2
+amphibolitefacies,角闪岩相,zh,内置 · v2.1.2
+granulitefacies,麻粒岩相,zh,内置 · v2.1.2
+thermal trends,随温度变化的趋势,zh,内置 · v2.1.2
+K-feldspar,钾长石,zh,内置 · v2.1.2
+plagioclase,斜长石,zh,内置 · v2.1.2
+electron impact,电子轰击,zh,内置 · v2.1.2
+mass spectra,质谱,zh,内置 · v2.1.2
+gas chromatographic,气相色谱,zh,内置 · v2.1.2
+molecular composition,分子组成,zh,内置 · v2.1.2
+mass fraction,质量分数,zh,内置 · v2.1.2
+atomic fraction,原子分数,zh,内置 · v2.1.2
+aliphatic,脂肪族,zh,内置 · v2.1.2
+cycloalkenes,环烯烃,zh,内置 · v2.1.2
+formic acid,甲酸,zh,内置 · v2.1.2
+propanoic acid,丙酸,zh,内置 · v2.1.2
+n-butanoic acid,正丁酸,zh,内置 · v2.1.2
+n-pentanoic acid,正戊酸,zh,内置 · v2.1.2
+n-hexanoic acid,正己酸,zh,内置 · v2.1.2
+n-heptanoic acid,正庚酸,zh,内置 · v2.1.2
+n-octanoic acid,正辛酸,zh,内置 · v2.1.2
+n-nonanoic acid,正壬酸,zh,内置 · v2.1.2
+n-decanoic acid,正癸酸,zh,内置 · v2.1.2
+n-dodecanoic acid,正十二酸,zh,内置 · v2.1.2
+n-heptane,正庚烷,zh,内置 · v2.1.2
+n-octane,正辛烷,zh,内置 · v2.1.2
+n-nonane,正壬烷,zh,内置 · v2.1.2
+n-decane,正癸烷,zh,内置 · v2.1.2
+n-hexane,正己烷,zh,内置 · v2.1.2
+decanal,癸醛,zh,内置 · v2.1.2
+carbon dioxide,二氧化碳,zh,内置 · v2.1.2
+molecular nitrogen,分子氮,zh,内置 · v2.1.2
+water vapor,水蒸气,zh,内置 · v2.1.2
+hydrogen sulfide,硫化氢,zh,内置 · v2.1.2
+methane,甲烷,zh,内置 · v2.1.2
+nitrogenated compounds,含氮化合物,zh,内置 · v2.1.2
+elbaite tourmaline,锂电气石,zh,内置 · v2.1.2
+elbaite tourmalines,锂电气石,zh,内置 · v2.1.2
+osumilites,大隅石,zh,内置 · v2.1.2
+crystal-field splitting parameter,晶场分裂参数,zh,内置 · v2.1.2
+oxygen ligands,氧配体,zh,内置 · v2.1.2
+metal-oxygen bond,金属–氧键,zh,内置 · v2.1.2
+cation-site disorder,阳离子占位无序,zh,内置 · v2.1.2
+cation site disorder,阳离子占位无序,zh,内置 · v2.1.2
+molar extinction coefficient,摩尔消光系数,zh,内置 · v2.1.2
+extinction coefficients,消光系数,zh,内置 · v2.1.2
+ligand field,配体场,zh,内置 · v2.1.2
+spin-allowed transition,自旋允许跃迁,zh,内置 · v2.1.2
+spin-allowed transitions,自旋允许跃迁,zh,内置 · v2.1.2
+high-temperature spectra,高温光谱,zh,内置 · v2.1.2
+room-temperature spectra,室温光谱,zh,内置 · v2.1.2
+high-temperature measurements,高温测量,zh,内置 · v2.1.2
+optical density,光密度,zh,内置 · v2.1.2
+heating stage,加热台,zh,内置 · v2.1.2
+heating stages,加热台,zh,内置 · v2.1.2
+baseline correction,基线校正,zh,内置 · v2.1.2
+thermal decomposition,热分解,zh,内置 · v2.1.2
+absorptivity,吸光系数,zh,内置 · v2.1.2
+band broadening,谱带展宽,zh,内置 · v2.1.2
+absorption coefficients,吸收系数,zh,内置 · v2.1.2
+linear intensity,线性强度,zh,内置 · v2.1.2
+redshifting,红移,zh,内置 · v2.1.2
+redshifted,发生红移的,zh,内置 · v2.1.2
+vibrational levels,振动能级,zh,内置 · v2.1.2
+bonding model,成键模型,zh,内置 · v2.1.2
+transition dipole moment,跃迁偶极矩,zh,内置 · v2.1.2
+spectrophotometer,分光光度计,zh,内置 · v2.1.2
+sapphires,蓝宝石,zh,内置 · v2.1.2
+syenite,正长岩,zh,内置 · v2.1.2
+syenites,正长岩,zh,内置 · v2.1.2
+syenite porphyry,正长斑岩,zh,内置 · v2.1.2
+syenite porphyries,正长斑岩,zh,内置 · v2.1.2
+alkaline granites,碱性花岗岩,zh,内置 · v2.1.2
+alkaline granite,碱性花岗岩,zh,内置 · v2.1.2
+island-arc,岛弧,zh,内置 · v2.1.2
+ophiolite,蛇绿岩,zh,内置 · v2.1.2
+ophiolites,蛇绿岩,zh,内置 · v2.1.2
+diorite,闪长岩,zh,内置 · v2.1.2
+diorites,闪长岩,zh,内置 · v2.1.2
+granodiorite,花岗闪长岩,zh,内置 · v2.1.2
+granodiorites,花岗闪长岩,zh,内置 · v2.1.2
+metabasite,变质基性岩,zh,内置 · v2.1.2
+charnockite,紫苏花岗岩,zh,内置 · v2.1.2
+migmatite,混合岩,zh,内置 · v2.1.2
+hypersthene,紫苏辉石,zh,内置 · v2.1.2
+gabbro-norites,辉长苏长岩,zh,内置 · v2.1.2
+fault zones,断裂带,zh,内置 · v2.1.2
+cataclasites,碎裂岩,zh,内置 · v2.1.2
+blastomylonites,变晶糜棱岩,zh,内置 · v2.1.2
+tectonic structures,构造形迹,zh,内置 · v2.1.2
+parageneses,共生组合,zh,内置 · v2.1.2
+granulite- and amphibolite-facies rocks,麻粒岩相和角闪岩相岩石,zh,内置 · v2.1.2
+granulite and amphibolite facies,麻粒岩相和角闪岩相,zh,内置 · v2.1.2
+hydrocarbon compounds,烃类化合物,zh,内置 · v2.1.2
+halogenated compounds,卤代化合物,zh,内置 · v2.1.2
+halogenated components,卤代组分,zh,内置 · v2.1.2
+volatile compounds,挥发性化合物,zh,内置 · v2.1.2
+molecular hydrogen,氢气,zh,内置 · v2.1.2
+carbon monoxide,一氧化碳,zh,内置 · v2.1.2
+relative contents,相对含量,zh,内置 · v2.1.2
+isomeres,异构体,zh,内置 · v2.1.2
+isomers,异构体,zh,内置 · v2.1.2
+electron-probe microanalyzer,电子探针显微分析仪,zh,内置 · v2.1.2
+metamorphic grade,变质程度,zh,内置 · v2.1.2
+metamorphism grade,变质程度,zh,内置 · v2.1.2
+low-pressure granulites,低压麻粒岩,zh,内置 · v2.1.2
+lithostatic pressure,岩石静压力,zh,内置 · v2.1.2
+detrital zircon,碎屑锆石,zh,内置 · v2.1.2
+rock-forming minerals,造岩矿物,zh,内置 · v2.1.2
+petrogenesis,岩石成因,zh,内置 · v2.1.2
+pegmatitic cordierite,伟晶岩中的堇青石,zh,内置 · v2.1.2
+oxygen-based rock-forming minerals,含氧造岩矿物,zh,内置 · v2.1.2
+diffuse reflectance,漫反射,zh,内置 · v2.1.2
+doubly polished,双面抛光的,zh,内置 · v2.1.2
+incident radiation,入射辐射,zh,内置 · v2.1.2
+sample chamber,样品室,zh,内置 · v2.1.2
+exposure time,曝光时间,zh,内置 · v2.1.2
+integration time,积分时间,zh,内置 · v2.1.2
+drift correction,漂移校正,zh,内置 · v2.1.2
+isotopic composition,同位素组成,zh,内置 · v2.1.2
+isotopic compositions,同位素组成,zh,内置 · v2.1.2
+phase equilibria,相平衡,zh,内置 · v2.1.2
+visible and NIR data,可见光和近红外数据,zh,内置 · v2.1.2
+broadband spectra,宽波段光谱,zh,内置 · v2.1.2
+visible wavelength region,可见光波段,zh,内置 · v2.1.2
+granulites,麻粒岩,zh,内置 · v2.1.2
+Phanerozoic,显生宙,zh,内置 · v2.1.2
+Late Proterozoic,晚元古代,zh,内置 · v2.1.2
+South Yenisei Ridge,叶尼塞岭南段,zh,内置 · v2.1.2
+geological map,地质图,zh,内置 · v2.1.2
+metamorphic and magmatic formations,变质岩和岩浆岩建造,zh,内置 · v2.1.2
+geological setting,地质背景,zh,内置 · v2.1.2
+geological units,地质单元,zh,内置 · v2.1.2
+mineral assemblages,矿物组合,zh,内置 · v2.1.2
+thermodynamic properties,热力学性质,zh,内置 · v2.1.2
+metapelitic granulites,泥质麻粒岩,zh,内置 · v2.1.2
+transition energies,跃迁能量,zh,内置 · v2.1.2
+organic components,有机组分,zh,内置 · v2.1.2
+mechanical shock crushing,机械冲击破碎,zh,内置 · v2.1.2
+mechanical crushing,机械破碎,zh,内置 · v2.1.2
+fayalite,铁橄榄石,zh,内置 · v2.1.2
+almandine,铁铝榴石,zh,内置 · v2.1.2
+exchange-coupled pair,交换耦合对,zh,内置 · v2.1.2
+blackbody correction,黑体辐射校正,zh,内置 · v2.1.2
+electron hopping,电子跳跃,zh,内置 · v2.1.2
+cross-polarized light,正交偏光,zh,内置 · v2.1.2
+uniform extinction,均匀消光,zh,内置 · v2.1.2
+epidote-amphibolite facies,绿帘角闪岩相,zh,内置 · v2.1.2
+epidote–amphibolite facies,绿帘角闪岩相,zh,内置 · v2.1.2
+epidote-amphibole facies,绿帘角闪岩相,zh,内置 · v2.1.2
+epidote-amphibolite-facies,绿帘角闪岩相,zh,内置 · v2.1.2
+mechanical sample destruction,样品机械破碎,zh,内置 · v2.1.2
+reconstructed ion chromatograms,重构离子流色谱图,zh,内置 · v2.1.2
+reconstructed ion chromatogram,重构离子流色谱图,zh,内置 · v2.1.2
+mixed valence iron minerals,混合价含铁矿物,zh,内置 · v2.1.2
+mixed-valence iron-bearing minerals,混合价含铁矿物,zh,内置 · v2.1.2
+high-temperature–high-pressure granulites,高温高压麻粒岩,zh,内置 · v2.1.2
+low-temperature-and-pressure granulites,低温低压麻粒岩,zh,内置 · v2.1.2
+metamorphic complex,变质杂岩,zh,内置 · v2.1.2
+metamorphic complexes,变质杂岩,zh,内置 · v2.1.2
+petrologic significance,岩石学意义,zh,内置 · v2.1.2
+crystal-field theory,晶场理论,zh,内置 · v2.1.2
+thermally activated,热激活的,zh,内置 · v2.1.2
+blackbody radiation,黑体辐射,zh,内置 · v2.1.2
+polarized electronic absorption spectra,偏振电子吸收光谱,zh,内置 · v2.1.2
+micas,云母,zh,内置 · v2.1.2
+geochemical features,地球化学特征,zh,内置 · v2.1.2
+thermal behavior,热行为,zh,内置 · v2.1.2
+carbonic fluid,富二氧化碳流体,zh,内置 · v2.1.2
+integral intensity,积分强度,zh,内置 · v2.1.2
+ferrous,二价铁,zh,内置 · v2.1.2
+amphiboles,角闪石,zh,内置 · v2.1.2
+biotites,黑云母,zh,内置 · v2.1.2
+olivines,橄榄石,zh,内置 · v2.1.2

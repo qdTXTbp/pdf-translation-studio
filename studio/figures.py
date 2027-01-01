@@ -293,8 +293,7 @@ def _fluid_term(block):
             or (suffix and not (block.get("cell") and re.fullmatch(r" \(H₂S-C[₀-₉]+H[₀-₉]+S\)", suffix)))
         ):
             continue
-        note = "（原文 sulfonated compounds）" if block.get("document_term") and suffix else ""
-        return (explicit or zh) + note + suffix
+        return (explicit or zh) + suffix
     return ""
 
 

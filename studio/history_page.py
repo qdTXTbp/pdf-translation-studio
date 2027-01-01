@@ -361,7 +361,7 @@ class History(QWidget):
             self.alert.show()
             self.rescan.show()
         elif not busy and any(word in j["message"] for word in ("未见有效译文", "部分正文未显示译文")):
-            self.alert.setText("请在校对中检查缺项和续页。若漏识别扫描正文，可重新识别原件。")
+            self.alert.setText("请在校对中检查缺项和原页译区。若漏识别扫描正文，可重新识别原件。")
             self.alert.show()
             self.rescan.setVisible(bool(j["sha"]) and not j["readonly"])
         self.resume.setVisible(

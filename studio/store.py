@@ -135,6 +135,7 @@ def _safe(settings):
         "mode",
         "dual",
         "continuation",
+        "journal",
         "ocr",
         "pages",
         "qps",

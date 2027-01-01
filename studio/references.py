@@ -41,6 +41,46 @@ def printed_doi(suffix):
     return "https://doi.org/" + value
 
 
+_JOURNAL = re.compile(
+    r"\s*[A-ZÀ-Ž][^;:?!\d]{1,72}?(?:\s+(?:18|19|20)\d{2}[a-z]?)?,\s*"
+    r"\d{1,5}(?:\(\d+\))?,\s*\d{1,7}(?:[–-]\d{1,7})?"
+)
+
+
+def _journal_start(rest):
+    match = _JOURNAL.match(rest)
+    if not match:
+        return False
+    # Two complete sentences are not one long journal abbreviation.
+    head, separator, _ = match[0].partition(". ")
+    return not (separator and re.search(r"\b[a-zà-ž][a-zà-ž-]{4,}\b", head))
+
+
+def _title_end(tail, pos):
+    """Include a subtitle only when a separate journal/volume boundary is visible."""
+    if tail[pos : pos + 1] != ".":
+        return pos
+    rest = tail[pos + 1 :]
+    if _journal_start(rest) or re.match(r"\s*(?:In\b|https?://|Ph\.D\.|Vol\.|Ed[s.]|Proceedings\b)", rest):
+        return pos
+    for end in re.finditer(r"\.(?=\s+[A-ZÀ-Ž])", rest[:260]):
+        if not _journal_start(rest[end.end() :]):
+            continue
+        clue = rest[: end.start()].strip()
+        if not 10 <= len(clue) <= 240 or re.search(r"\b(?:18|19|20)\d{2}\b|https?://|[;:]", clue):
+            return pos
+        # Lowercase descriptive words distinguish prose from abbreviated journal strings.
+        descriptive = re.findall(r"\b[a-zà-ž][a-zà-ž-]{2,}\b", clue)
+        numbered = bool(re.match(r"^(?:part\s+)?(?:[IVX]+|\d+)\s*[-–—.]\s*\w{3,}", clue, re.I))
+        if (
+            numbered
+            or len(descriptive) >= 2
+            and (len(clue.split()) >= 4 or re.search(r":\s*\d+$", tail[:pos]))
+        ):
+            return pos + 1 + end.start()
+    return pos
+
+
 def _parts(text):
     number = NUM.match(text)
     year = YEAR.search(text)
@@ -61,11 +101,17 @@ def _parts(text):
         return
     tail = text[start:]
     for stop in re.finditer(r"(?:[.;!?](?=\s+[A-ZÀ-Žˇ(\[]|$)|\s+(?=https?://))", tail):
-        if stop.start() < 7 or re.search(r"(?:\b[A-Z]|e\.g|vs|Fig|No|vol)$", tail[: stop.start()]):
+        lead = tail[: stop.start()]
+        if len(lead) < 7 or re.search(r"(?:e\.g|vs|Fig|No|vol)$", lead):
             continue
-        title = tail[: stop.start()].strip()
+        if re.search(r"\b[A-Z]$", lead) and not (
+            re.search(r"\d\s*(?:K|T|A|V|W|J|F|C|G)$", lead) and _JOURNAL.match(tail[stop.end() :])
+        ):
+            continue
+        end = _title_end(tail, stop.start())
+        title = tail[:end].strip()
         if len(title.split()) >= 2 or len(title) > 10:
-            return text[:start], title, tail[stop.start() :]
+            return text[:start], title, tail[end:]
 
 
 def _separate(b):

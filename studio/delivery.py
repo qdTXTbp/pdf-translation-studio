@@ -35,6 +35,10 @@ def saved_result(path, manifest):
         result["coverage_warning"] = (
             result.get("coverage_warning", "") + f"{len(unresolved)} 处来源待核实，请查看缺项和位置。"
         )
+    if kept := (manifest.get("inventory") or {}).get("retained_symbols"):
+        result["coverage_warning"] = (
+            result.get("coverage_warning", "") + f"{len(kept)} 处图中标记保留原样，OCR 读数待核。"
+        )
     return result
 
 
@@ -100,7 +104,7 @@ def snapshot(data, emit, stop):
             stop,
             skip_review=True,
             use_candidates=True,
-            continuation=data.get("continuation", settings.get("continuation", True)),
+            continuation=data.get("continuation", settings.get("continuation", False)),
         )
         if report["source"] != sha or digest(original, stop) != sha:
             raise ValueError("生成期间原件已变化，请重试。")

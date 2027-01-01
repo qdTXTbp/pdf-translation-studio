@@ -18,5 +18,26 @@
     "source": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/notosanssymbols2/OFL.txt",
     "sha256": "b118dd41337806a5d4797052c77caf3bd096aed783e5eb21b4d11154351e1ac0",
     "bytes": 4383
+  },
+  "StudioSerifSC-Book.ttf": {
+    "source": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/notoserifsc/NotoSerifSC%5Bwght%5D.ttf",
+    "sha256": "809d564b78e6a8ba312bca2843c0d9449e911d4e86d690191b7aa700b7ca12dd",
+    "bytes": 15006248,
+    "source_sha256": "050080d9255a86808f2945bffac582b31ef32bc36411ce29563b4961670c66f9",
+    "weight": 440,
+    "modified": "Static instance, family renamed to Studio Serif SC, distinct glyph IDs for Unicode aliases. fontTools 4.69.1."
+  },
+  "StudioSerifSC-Bold.ttf": {
+    "source": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/notoserifsc/NotoSerifSC%5Bwght%5D.ttf",
+    "sha256": "27d39f7a31d4981143121bafada19e53fef5d4edae19f2020867d77379a7b97a",
+    "bytes": 15004856,
+    "source_sha256": "050080d9255a86808f2945bffac582b31ef32bc36411ce29563b4961670c66f9",
+    "weight": 680,
+    "modified": "Static instance, family renamed to Studio Serif SC, distinct glyph IDs for Unicode aliases. fontTools 4.69.1."
+  },
+  "notoserifsc-OFL.txt": {
+    "source": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/notoserifsc/OFL.txt",
+    "sha256": "5e0da210fb04058a8c0087985d2d456b931c2579811a49655721d3cf0c36b6d6",
+    "bytes": 4350
   }
 }

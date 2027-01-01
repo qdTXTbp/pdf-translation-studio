@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QCheckBox, QFileDialog, QListWidget, QPlainTextEdi
 
 from . import store
 from .delivery import copy_set
-from .layout import DUALS, LAYOUTS
+from .layout import LAYOUTS, PAGE_LAYOUTS
 from .ui import Combo, Dialog, Elided, ask, button, entry, field, ib, label, line, role, row, warn
 from .viewer import Reader
 from .visibility import summary
@@ -50,18 +50,9 @@ class DirectExport(Dialog):
                 True,
             )
         )
-        self.mode = Combo(LAYOUTS, prefs.get("mode", "smart"))
-        self.pair = Combo(DUALS, prefs.get("dual", "repeat"))
-        self.pair.setEnabled(self.mode.value() == "reading")
-        self.mode.currentIndexChanged.connect(lambda: self.pair.setEnabled(self.mode.value() == "reading"))
-        lay.addLayout(row(field("排版方式", self.mode), field("双语方式", self.pair)))
-        self.continuation = QCheckBox("优先保留易读字号，拥挤段落另排续页")
-        self.continuation.setChecked(prefs.get("continuation", True))
-        self.continuation.setVisible(self.mode.value() == "smart")
-        self.mode.currentIndexChanged.connect(
-            lambda: self.continuation.setVisible(self.mode.value() == "smart")
-        )
-        lay.addWidget(self.continuation)
+        self.mode = Combo(PAGE_LAYOUTS, "strict" if prefs.get("mode") == "strict" else "smart")
+        lay.addLayout(field("原页排版", self.mode))
+        lay.addWidget(label("单语保持原页数。双语左原文、右译文，不增页。", "sub", True))
         self.candidates = QCheckBox("采用待确认的机器译文")
         self.candidates.setChecked(True)
         lay.addWidget(self.candidates)
@@ -109,8 +100,8 @@ class DirectExport(Dialog):
                     self.uid,
                     destination=dest,
                     mode=self.mode.value(),
-                    dual=self.pair.value(),
-                    continuation=self.continuation.isChecked(),
+                    dual="repeat",
+                    continuation=False,
                 ):
                     return
                 self.remember_choice()
@@ -122,8 +113,8 @@ class DirectExport(Dialog):
                     op="export",
                     job=self.uid,
                     mode=self.mode.value(),
-                    dual=self.pair.value(),
-                    continuation=self.continuation.isChecked(),
+                    dual="repeat",
+                    continuation=False,
                     skip_review=True,
                     use_candidates=self.candidates.isChecked(),
                     remember_review=self.always.isChecked(),
@@ -158,6 +149,8 @@ def gap_locations(manifest):
         collect(issue, "翻译")
     for issue in (manifest.get("inventory") or {}).get("unclassified", ()):
         collect(issue, "来源")
+    for issue in (manifest.get("inventory") or {}).get("retained_symbols", ()):
+        collect(issue, "原图")
     for fmt, out in manifest["outputs"].items():
         for issue in (out.get("coverage") or {}).get("details", ()):
             collect(issue, "单语" if fmt == "mono" else "双语")
@@ -344,16 +337,11 @@ class Editions(Dialog):
         self.dual = button("查看双语 PDF", lambda: self.view("dual"), "", "pages")
         lay.addLayout(row(self.mono, self.dual))
         lay.addWidget(line())
-        self.mode = Combo(LAYOUTS, self.value["settings"].get("mode", "smart"))
-        self.pair = Combo(DUALS, self.value["settings"].get("dual", "repeat"))
-        self.pair.setEnabled(self.mode.value() == "reading")
+        self.mode = Combo(
+            PAGE_LAYOUTS, "strict" if self.value["settings"].get("mode") == "strict" else "smart"
+        )
         self.mode.currentIndexChanged.connect(self.change)
-        self.pair.currentIndexChanged.connect(self.change)
-        lay.addLayout(row(field("当前修订的排版", self.mode), field("双语方式", self.pair)))
-        self.continuation = QCheckBox("优先保留易读字号，拥挤段落另排续页")
-        self.continuation.setChecked(self.value["settings"].get("continuation", True))
-        self.continuation.toggled.connect(self.change)
-        lay.addWidget(self.continuation)
+        lay.addLayout(field("原页排版", self.mode))
         self.explain = label("", "sub", True)
         lay.addWidget(self.explain)
         self.path = entry("选择成品保存目录", host.prefs.get("output", "") or str(Path.home() / "Documents"))
@@ -377,6 +365,7 @@ class Editions(Dialog):
                 and (
                     m.get("missing_items")
                     or (m.get("inventory") or {}).get("unclassified")
+                    or (m.get("inventory") or {}).get("retained_symbols")
                     or any((v.get("coverage") or {}).get("details") for v in m["outputs"].values())
                 )
             )
@@ -398,6 +387,8 @@ class Editions(Dialog):
                 msg += f"  ·  {len(m['missing'])} 段未译"
             if unknown := (m.get("inventory") or {}).get("unclassified"):
                 msg += f"  ·  {len(unknown)} 处来源待核实"
+            if kept := (m.get("inventory") or {}).get("retained_symbols"):
+                msg += f"  ·  {len(kept)} 处原图读数待核"
             if m.get("review_skipped"):
                 msg += (
                     f"  ·  未校对，{len(m['unresolved'])} 段待核查，已采用 {len(m['candidates_used'])} 条候选"
@@ -405,7 +396,11 @@ class Editions(Dialog):
             elif m["draft"]:
                 msg += f"  ·  {len(m['unresolved'])} 段待核查，{len(m['warnings'])} 项版面提示"
             if m.get("overflow_blocks"):
-                msg += f"  ·  {len(m['overflow_blocks'])} 段已另排续页"
+                msg += (
+                    f"  ·  {len(m['overflow_blocks'])} 段需在原页调整"
+                    if m.get("page_locked")
+                    else "  ·  历史版含增页，可重新试排"
+                )
             if om.get("coverage"):
                 msg += "\n" + summary(om["coverage"])
                 if od.get("coverage") != om["coverage"]:
@@ -418,10 +413,7 @@ class Editions(Dialog):
             role(
                 self.info, "warning" if m["draft"] or m.get("review_skipped") or not self.newest else "ready"
             )
-            self.mode.choose(m["mode"])
-            self.pair.choose(m["dual_mode"])
-            if m["mode"] == "smart":
-                self.continuation.setChecked(m.get("continuation", False))
+            self.mode.choose("strict" if m["mode"] == "strict" else "smart")
             self.ok.setText(
                 "保存未校对 PDF"
                 if m.get("review_skipped")
@@ -438,27 +430,20 @@ class Editions(Dialog):
             self.accept()
 
     def change(self, *_):
-        reading = self.mode.value() == "reading"
-        self.pair.setEnabled(reading)
-        self.continuation.setVisible(self.mode.value() == "smart")
         self.explain.setText(
-            {
-                "repeat": "译文增页时，在每张双语续页左边重复对应原页。",
-                "paragraph": "逐段对齐原译文，两侧根据较长一侧同步换页。",
-                "fixed": "双语优先原页对照，溢出的译文和图表标签另排续页。",
-            }[self.pair.value()]
-            if reading
-            else "正文续页可返回原段，双语版左侧重复对应原页。"
-            if self.mode.value() == "smart" and self.continuation.isChecked()
-            else "放不下的译文另排续页。重新试排只读取当前译稿，不发起翻译请求。"
+            "左原文、右译文，逐页对齐。原页无法容纳时保留原文并标出位置。重新试排不调用翻译服务。"
         )
-        m = self.manifest
-        if m:
+        if self.manifest:
+            m = self.manifest
             self.ok.setEnabled(
-                m["mode"] == self.mode.value()
-                and (not reading or m["dual_mode"] == self.pair.value())
-                and (m["mode"] != "smart" or m.get("continuation", False) == self.continuation.isChecked())
+                bool(m.get("page_locked") and m["mode"] == self.mode.value()) or self.value["readonly"]
             )
+            if not m.get("page_locked"):
+                self.explain.setText(
+                    "这是旧版试排。旧文件会保留，请重新试排生成同页译本。"
+                    if not self.value["readonly"]
+                    else "只读历史版本，保留当时版式。"
+                )
 
     def view(self, key):
         info = self.manifest["outputs"][key]
@@ -481,8 +466,8 @@ class Editions(Dialog):
                     op="export",
                     job=self.uid,
                     mode=self.mode.value(),
-                    dual=self.pair.value(),
-                    continuation=self.continuation.isChecked(),
+                    dual="repeat",
+                    continuation=False,
                 )
             )
         except ValueError as e:

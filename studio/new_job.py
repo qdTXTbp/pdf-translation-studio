@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 
 from . import credentials, settings, store, theme
 from .engines import PROVIDERS, options, remote, validate_endpoint
-from .layout import DUALS, LAYOUTS
+from .layout import LAYOUTS, PAGE_LAYOUTS
 from .pipeline import page_range
 from .quality import TARGETS
 from .resources import CATALOG, pretty, status
@@ -221,19 +221,17 @@ class Fields(QFrame):
         self.engine_note = label("", "sub", True)
         lay.addWidget(self.engine_note)
         self.genre = Combo(GENRES, prefs["genre"])
-        self.mode = Combo(LAYOUTS, prefs["mode"])
-        self.dual = Combo(DUALS, prefs["dual"])
-        self.dual_title = label("双语对照方式", "smalltitle")
-        self.dual.setAccessibleName("双语对照方式")
+        self.mode = Combo(PAGE_LAYOUTS, "strict" if prefs["mode"] == "strict" else "smart")
         lay.addLayout(row(field("文档类型", self.genre), field("排版策略", self.mode), gap=10))
         self.mode_tip = label("", "sub", True)
         lay.addWidget(self.mode_tip)
-        self.continuation = QCheckBox("优先保留易读字号，拥挤段落另排续页")
-        self.continuation.setChecked(prefs.get("continuation", True))
-        self.continuation.toggled.connect(self.sync)
-        lay.addWidget(self.continuation)
-        lay.addWidget(self.dual_title)
-        lay.addWidget(self.dual)
+        self.journal = QCheckBox("论文精排 · 双栏、横表和图签")
+        self.journal.setToolTip(
+            "英译中论文可在原页内调整分栏、转正表格并原位翻译图中标签。图线和数据优先保留。"
+        )
+        self.journal.setChecked(prefs.get("journal", True))
+        self.journal.toggled.connect(self.sync)
+        lay.addWidget(self.journal)
         lay.addWidget(line())
         self.choose = button("选择专业", self.pick, "flat", "terms")
         self.vocab = Elided("", "sub")
@@ -242,7 +240,7 @@ class Fields(QFrame):
         lay.addStretch()
         self.more = button("页码与文字识别", self.advanced, "flat", "settings")
         lay.addWidget(self.more)
-        for w in (self.source, self.target, self.mode, self.genre, self.dual):
+        for w in (self.source, self.target, self.mode, self.genre):
             w.currentIndexChanged.connect(self.sync)
         self.engine.currentIndexChanged.connect(self.engine_change)
         self.sync()
@@ -262,7 +260,15 @@ class Fields(QFrame):
     def apply_profile(self, *_):
         mode = self.profile.value()
         if mode != "custom":
-            key = "hy-7" if mode == "study" else "hy-18"
+            choices = (
+                ("hy-3-7-q8", "hy-3-7", "hy-7", "hy-3-18-q8", "hy-3-18", "hy-18")
+                if mode == "study"
+                else ("hy-3-18", "hy-18", "hy-3-18-q8")
+            )
+            key = next((k for k in choices if status(k) == "已安装"), choices[1])
+            if mode == "study":
+                self.genre.choose("学术论文")
+                self.journal.setChecked(True)
             if (
                 mode == "fast"
                 and status(key) != "已安装"
@@ -281,11 +287,17 @@ class Fields(QFrame):
         self.sync()
 
     def sync(self, *args):
-        for k in ("source", "target", "engine", "genre", "mode", "dual"):
+        for k in ("source", "target", "engine", "genre", "mode"):
             self.prefs[k] = getattr(self, k).value()
         self.prefs["profile"] = self.profile.value()
-        self.prefs["continuation"] = self.continuation.isChecked()
-        self.continuation.setVisible(self.mode.value() == "smart")
+        self.prefs["continuation"] = False
+        self.prefs["dual"] = "repeat"
+        self.prefs["journal"] = self.journal.isChecked()
+        self.journal.setVisible(
+            self.mode.value() == "smart"
+            and self.prefs["target"] == "zh"
+            and self.prefs["genre"] in ("学术论文", "自动识别")
+        )
         key = self.engine.value()
         if key in PROVIDERS:
             p = self.prefs["providers"][key]
@@ -295,6 +307,9 @@ class Fields(QFrame):
                 if remote({**p, "engine": key})
                 else "本机外部服务可能转发，需单独限速 · " + p["endpoint"]
             )
+            limit = self.prefs.get("call_limit", 0)
+            if limit:
+                note += f"。每份文档限 {limit} 次请求，含重试。达到上限会暂停，可在设置中调整。"
             self.engine_note.setText(msg + "  ·  " + note)
         else:
             state = status(key) if key in CATALOG else "已登记"
@@ -316,14 +331,11 @@ class Fields(QFrame):
                 if state in ("已安装", "已登记")
                 else state + "  ·  可在引擎中心下载或从本地安装。"
             )
-        reading = self.mode.value() == "reading"
-        self.dual.setVisible(reading)
-        self.dual_title.setVisible(reading)
         self.mode_tip.setText(
             {
-                "smart": "正文按栏调整。图表中的标签安全替换或另排译名对照。",
-                "strict": "优先保持原位置，放不下的译文附在原页之后。",
-                "reading": "按阅读顺序重新分页，允许为长译文增加续页。",
+                "smart": "单语保持原页数，双语左原文、右译文。"
+                + (" 轻量包适合初读，科研精读可选已安装的 Hy-MT3。" if key == "argos-en-zh" else ""),
+                "strict": "限定原文字框，放不下会提示，不增页。",
             }[self.mode.value()]
         )
         m = self.prefs["vocabulary"]
@@ -343,13 +355,15 @@ class Fields(QFrame):
 
     def refresh(self):
         self.engine.fill(options(), self.prefs["engine"])
-        with QSignalBlocker(self.continuation):
-            self.continuation.setChecked(self.prefs.get("continuation", True))
+        with QSignalBlocker(self.journal):
+            self.journal.setChecked(self.prefs.get("journal", True))
         with QSignalBlocker(self.profile):
             self.profile.choose(self.prefs["profile"])
-        for k in ("source", "target", "genre", "mode", "dual"):
+        for k in ("source", "target", "genre", "mode"):
             with QSignalBlocker(getattr(self, k)):
-                getattr(self, k).choose(self.prefs[k])
+                getattr(self, k).choose(
+                    "smart" if k == "mode" and self.prefs[k] == "reading" else self.prefs[k]
+                )
         self.sync()
 
 

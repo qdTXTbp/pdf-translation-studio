@@ -119,8 +119,11 @@ def context(record):
         hints = []
         if kind == "title":
             title = b["src"][:110]
+        if b.get("journal") and b.get("paper_title"):
+            hints.append("论文题名，保持完整，不附说明")
         elif title:
-            hints.append("章节　" + title)
+            if kind != "title":
+                hints.append("章节　" + title)
         if b.get("cell"):
             role = "表格"
             hints = [b.get("context", "")]

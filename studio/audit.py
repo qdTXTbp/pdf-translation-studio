@@ -48,7 +48,11 @@ def inspect(path, original, metadata, blocks, origins, mapping, paired, stop):
             aligned = (
                 abs(page.rect.width - source.rect.width - offset) < 0.02
                 and abs(page.rect.height - source.rect.height) < 0.02
-                and all(span["method"] in ("source", "replace", "anchor") for _, span in locations[i])
+                and all(
+                    span["method"] in ("source", "replace", "anchor")
+                    or span.get("journal_role") == "upright_table"
+                    for _, span in locations[i]
+                )
             )
             row["aligned"] = aligned
             protected = [
@@ -84,7 +88,10 @@ def inspect(path, original, metadata, blocks, origins, mapping, paired, stop):
                     if paired:
                         inner = (inner - (offset, 0, offset, 0)) * source.derotation_matrix
                     if block.get("art_label"):
-                        authorized.extend([*block["lines"], list(inner)])
+                        # Patch bounds and retained indices are in original page coordinates.
+                        authorized.extend([*span.get("cover_rects", block["lines"]), list(inner)])
+                        if span.get("retained_index"):
+                            protected.append((key, span["retained_index"]))
                     if block.get("inset"):
                         if not (fitz.Rect(block["inset"]) + (-1, -1, 1, 1)).contains(inner):
                             flag("译文超出扫描片段边界")

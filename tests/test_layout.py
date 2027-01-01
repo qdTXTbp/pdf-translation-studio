@@ -75,14 +75,16 @@ def test_strict_no_fit_is_explicit(tmp_path):
         with fitz.open(folder / (key + ".pdf")) as d:
             assert item["src"] in d[0].get_text()
             assert not any(list(p.annots()) for p in d)
-            assert (
-                manifest["outputs"][key]["coverage"]["visible"]
-                == manifest["outputs"][key]["coverage"]["expected"]
-            )
+            assert len(d) == 1
+            coverage = manifest["outputs"][key]["coverage"]
+            assert coverage["visible"] + 1 == coverage["expected"]
+            assert [gap["block"] for gap in coverage["details"]] == [item["id"]]
+            assert manifest["partial"] and manifest["draft"]
+            assert not d[0].search_for("保留全文的超长译文")
 
 
 @pytest.mark.parametrize("pair", ["repeat", "paragraph", "fixed"])
-def test_continuation_reaches_last_block(pair, tmp_path):
+def test_legacy_layout_preserves_complete_overflow_in_record_only(pair, tmp_path):
     src = document(tmp_path / "continuation.pdf")
     rec = populated(src)
     tail = rec["blocks"][-1]
@@ -96,11 +98,14 @@ def test_continuation_reaches_last_block(pair, tmp_path):
         with fitz.open(folder / (kind + ".pdf")) as pdf:
             assert len(pdf) == len(details["origins"])
             assert details["origins"][-1] == 1
-            assert len(pdf) > 2
-            assert "这就是最后一句。" in "".join(pdf[-1].get_text().split())
+            assert len(pdf) == 2 and details["origins"] == [0, 1]
+            assert "这就是最后一句。" not in "".join(pdf[-1].get_text().split())
+            assert tail["src"] in pdf[-1].get_text()
             assert not any(list(p.annots()) for p in pdf)
-            if kind == "dual" and pair in ("repeat", "fixed"):
-                assert tail["src"] in pdf[-1].get_text()
+            assert m["partial"] and m["page_locked"] and m["dual_mode"] == "repeat"
+            assert details["locations"][tail["id"]][0]["method"] == "overflow"
+            entry = next(i for i in m["inventory"]["items"] if i["block"] == tail["id"])
+            assert entry["translation"] == tail["text"] and tail["text"].endswith("这就是最后一句。")
 
 
 def test_mixed_ocr(tmp_path):
@@ -269,12 +274,15 @@ def test_multiple_cells_in_one_text_run(tmp_path):
     folder, m = render(path, r, tmp_path, 3)
     assert not m["warnings"]
     with fitz.open(folder / "mono.pdf") as out:
-        assert "Beta" in out[0].get_text() and not out[0].search_for("乙")
-        assert not any(list(p.annots()) for p in out)
-        assert all(t in out[1].get_text() for t in ("甲", "乙", "丙"))
-        entry = m["outputs"]["mono"]["locations"][r["blocks"][1]["id"]]
-        assert entry[0]["method"] == "legend" and entry[-1]["method"] == "anchor"
-        assert 180 < entry[-1]["rect"][0] < 300
+        assert len(out) == 1 and not any(list(p.annots()) for p in out)
+        assert all(t not in out[0].get_text() for t in ("Alpha", "Beta", "Gamma"))
+        for i, label in enumerate(("甲", "乙", "丙")):
+            window = fitz.Rect(60 + 120 * i, 65, 180 + 120 * i, 95)
+            assert label in out[0].get_textbox(window)
+            assert ("25", "31", "18")[i] in out[0].get_textbox(window + (0, 30, 0, 35))
+            entry = m["outputs"]["mono"]["locations"][r["blocks"][i]["id"]]
+            assert len(entry) == 1 and entry[0]["method"] == "replace"
+            assert window.contains(fitz.Rect(entry[0]["rect"]))
         assert m["coverage"]["expected"] == m["coverage"]["visible"] == 3
 
 
@@ -361,7 +369,7 @@ def test_rtl_is_not_reversed_or_counted_as_success(tmp_path, mode):
 @pytest.mark.parametrize(
     ("mode", "dual"), [("strict", "repeat"), ("smart", "repeat"), ("reading", "paragraph")]
 )
-def test_figure_label_translation_is_additive(tmp_path, mode, dual):
+def test_figure_label_on_original_plot_protects_lines(tmp_path, mode, dual):
     path = tmp_path / "figure.pdf"
     with fitz.open() as doc:
         p = doc.new_page()
@@ -379,14 +387,14 @@ def test_figure_label_translation_is_additive(tmp_path, mode, dual):
     for name, data in report["outputs"].items():
         with fitz.open(out / data["file"]) as pdf, fitz.open(path) as doc:
             p = pdf[0]
-            if mode == "reading":
-                assert "峰标记" in p.get_text()
-                continue
-            assert data["coverage"]["notes"] == 0
-            assert not any(list(page.annots()) for page in pdf)
-            assert any("峰标记" in page.get_text() for page in pdf)
+            assert len(pdf) == len(doc) == 1 and data["coverage"]["notes"] == 0
+            assert not list(p.annots())
             off = 0 if name == "mono" else doc[0].rect.width
-            assert (
-                doc[0].get_pixmap(clip=(70, 110, 530, 360)).samples
-                == p.get_pixmap(clip=(70 + off, 110, 530 + off, 360)).samples
-            )
+            r = fitz.Rect(block["rect"]) + (off, 0, off, 0)
+            assert "峰标记" in p.get_textbox(r + (-1, -2, 1, 2)) and "Peak label" not in p.get_textbox(r)
+            assert p.get_text().count("Peak label") == int(name == "dual")
+            for box in ((70, 110, 207, 360), (207, 173, 530, 360), (280, 110, 530, 173)):
+                assert (
+                    doc[0].get_pixmap(clip=box).samples
+                    == p.get_pixmap(clip=fitz.Rect(box) + (off, 0, off, 0)).samples
+                )

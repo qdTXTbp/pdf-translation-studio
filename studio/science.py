@@ -49,9 +49,13 @@ def sentences(s):
     # Do not count references to figures or author initials as omitted sentences.
     starts = [0]
     for m in re.finditer(r"[。！？]+|[.!?](?=\s+[A-ZÀ-Þ0-9]|\s*[\u3400-\u9fff])", s):
-        if m[0] == "." and re.search(
-            r"(?:\b(?i:figs?|eqs?|refs?|dr|prof|vol|no|et al|e\.g|i\.e)|\b[A-Z])$",
-            s[max(0, m.start() - 10) : m.start()],
+        if (
+            m[0] == "."
+            and not re.search(r"[°◦]\s*[CF]$", s[max(0, m.start() - 4) : m.start()])
+            and re.search(
+                r"(?:\b(?i:figs?|eqs?|refs?|dr|prof|vol|no|vs|et al|e\.g|i\.e)|\b[A-Z])$",
+                s[max(0, m.start() - 10) : m.start()],
+            )
         ):
             continue
         starts.append(m.end())
@@ -64,14 +68,14 @@ def anchors(s):
     groups = literals(s)
     s = PATTERN.sub(" ", s)
     tokens = [re.sub(r"\s+", "", m[0]) for m in CRYSTAL.finditer(s)]
-    sites = re.findall(r"(?<![A-Za-z])([A-Z]\d*)\s*[-‐ ]?\s*(?:sites?\b|位(?:点|置)?)", s)
+    sites = re.findall(r"(?<![A-Za-z])([A-Z][\d₀-₉]*)\s*[-‐ ]?\s*(?:sites?\b|位(?:点|置)?)", s)
     return {"实体与数值": values, "空间群或配合物": groups, "晶体符号、上下标或引文": tokens, "晶位": sites}
 
 
 TERMS = {
-    "拉曼": r"\braman\b|拉曼|拉姆[安恩]",
-    "X 射线衍射": r"\bxrd\b|\bx[\s‐-]?ray\s+diffraction\b|[xＸ][\s‐-]?(?:射线|光)衍射",
-    "红外": r"(?<![A-Za-z])(?:infrared|(?-i:IR)|ftir|ft-ir)(?![A-Za-z])|红外",
+    "拉曼": r"(?<![a-z0-9])raman(?![a-z0-9])|拉曼|拉姆[安恩]",
+    "X 射线衍射": r"(?<![a-z0-9])(?:xrd|x[\s‐-]?ray\s+diffraction)(?![a-z0-9])|[xＸ][\s‐-]?(?:射线|光)衍射",
+    "红外": r"(?<![A-Za-z])(?:infra[- ]?red|(?-i:(?:N|M|F)?IR)|ftir|ft-ir)(?![A-Za-z])|红外",
     "不确定度": r"\buncertaint(?:y|ies)\b|不确定[度性]|不確定[度性]",
 }
 DIRECTION_ANCHOR = re.compile(
@@ -116,6 +120,8 @@ _EXPLICIT_TREND = re.compile(
 
 
 def _negations(s):
+    if s.strip() == "否":
+        return 1
     s = re.sub(r"不[确確]定[度性]|不锈钢|无论|为数不多", "", s)
     # A paired Chinese construction expresses one "neither ... nor".
     s = re.sub(r"既不([^，。；]{1,50})[，,]?也不", r"不\1", s)
@@ -130,6 +136,73 @@ def _urls(s):
     return sorted(u.rstrip(".,);") for u in re.findall(r"https?://[a-zA-Z0-9_./%:\-?=+#&~]+", s, re.I))
 
 
+# "Loss of A and enhanced B band intensity" can be misread as two
+# opposite trends. Preserve the identities, the modifier and the direction.
+_SIGNAL = r"[A-Za-zΑ-Ωα-ω][A-Za-zΑ-Ωα-ω0-9₀-₉⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻+/‐–-]{0,19}"
+_PAIRED_DROP = re.compile(
+    rf"\b(?:depletion|loss|attenuation|reduction|decrease|decline|drop) (?:of|in) "
+    rf"(?P<a>{_SIGNAL}(?: {_SIGNAL}){{0,2}}) and enhanced "
+    rf"(?P<b>{_SIGNAL}(?: {_SIGNAL}){{0,2}}) (?:peak|band|line|signal) intensit(?:y|ies)\b"
+)
+_HOT = re.compile(r"\b(?:at (?:higher|elevated|high) temperatures?|(?:upon|on|with) heating)\b", re.I)
+
+
+def intensity_scope(src, txt):
+    """Return None for no match, an empty string for review, or a corroborated repair."""
+    if "and enhanced " not in src or "强度" not in txt:
+        return None
+    pairs = list(_PAIRED_DROP.finditer(src))
+    if len(pairs) != 1:
+        return None
+    pair = pairs[0]
+    a, b = pair["a"], pair["b"]
+    if a == b or not all(re.search("[A-ZΑ-Ω]", token) for token in (a, b)):
+        return None
+
+    def label(token):
+        return r"\s+".join(map(re.escape, token.split()))
+
+    pattern = re.compile(
+        rf"(?<![a-zA-Z0-9])(?P<head>{label(a)}\s*的?(?:减弱|降低|下降|衰减|耗尽|减少)\s*(?:以及|和|与|及)\s*)"
+        rf"(?P<feature>{label(b)}\s*(?:谱带|峰|谱线|信号)(?:的)?强度)(?:的)?(?:增强|升高|增大|上升|提高)"
+    )
+    found = list(pattern.finditer(txt))
+    if not found:
+        return None
+    if len(found) != 1 or not _HOT.match(src, pair.end() + 1):
+        return ""
+    if NEG.search(re.split(r"[.;!?]", src[: pair.start()])[-1]) or NEG.search(
+        re.split(r"[。；！？]", txt[: found[0].start()])[-1]
+    ):
+        return ""
+    # Only an earlier, unqualified observation about each named signal in
+    # the same conditions can resolve the scope. A heading alone cannot.
+    evidence = set()
+    for clause in re.split(r"[.;!?]", src[: pair.start()]):
+        if not _HOT.search(clause):
+            continue
+        for signal in (a, b):
+            name = rf"(?<![A-Za-z0-9]){re.escape(signal)}(?![A-Za-z0-9])"
+            if not re.search(name, clause):
+                continue
+            if NEG.search(clause) or re.search(
+                r"\b(?:may|might|could|possibly|whether|if|increase[ds]?|rose|gain(?:ed)?|unchanged)\b",
+                clause,
+                re.I,
+            ):
+                return ""
+            if re.search(
+                rf"(?:{name} (?:features?|bands?|peaks?|lines?|signals?) (?:also )?"
+                rf"(?:decrease[ds]?|decline[ds]?|drop(?:s|ped)?) in (?:integral |integrated )?intensity"
+                rf"|(?:lose|lost) (?:significant )?{name} (?:feature |band |peak |signal )?intensity)\b",
+                clause,
+            ):
+                evidence.add(signal)
+    if evidence != {a, b}:
+        return ""
+    return pattern.sub(lambda m: m["head"].rstrip() + "增强型 " + m["feature"] + "的降低", txt, count=1)
+
+
 def relations(src, txt):
     """Only flag a relation supported by lexical evidence on the source side."""
     result = []
@@ -137,6 +210,8 @@ def relations(src, txt):
         result.append("样品编号")
     if not re.search("[一-龥]", txt) or not re.search("[a-zA-Z]{3}", src):
         return result
+    if intensity_scope(src, txt) is not None:
+        result.append("并列谱带强度的变化方向")
     limits = (
         (
             r"\b(?:may|might|could|possibly|probably|perhaps|likely|seem[s]?|suggests?|appears? to)\b",

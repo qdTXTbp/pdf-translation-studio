@@ -137,5 +137,5 @@ def test_document_term_limited_to_supported_doi_and_printed_composition():
     locked = dict(b, locked=True, text="已有译法")
     figures.caption_terms([b, c, manual, locked], cfg, doi=doi)
     assert b["text"] == "含硫化合物" and "H₂S" in b["document_term"]["basis"]
-    assert c["text"] == "含硫化合物（原文 sulfonated compounds） (H₂S-C₁₃H₂₂S)"
+    assert c["text"] == "含硫化合物 (H₂S-C₁₃H₂₂S)"
     assert manual["text"] == "自选译法" and locked["text"] == "已有译法"

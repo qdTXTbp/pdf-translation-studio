@@ -63,9 +63,7 @@ def risk_dialog(parent, item):
     else:
         d.layout_box.addLayout(row((pages, 2), (view, 3)), 1)
     d.layout_box.addWidget(note)
-    d.layout_box.addWidget(
-        label("推荐智能保真。图表优先可选严格复刻，长译文可选阅读优先。扫描件先试译三页。", "sub", True)
-    )
+    d.layout_box.addWidget(label("每页译文对应一页原文。建议用同页保真，扫描件可先试译三页。", "sub", True))
     d.outer.addWidget(button("返回文献", d.accept, "primary"))
     d.exec()
 
@@ -243,7 +241,7 @@ def study_dialog(r):
     kind = Combo(structure.KINDS, old.get("kind", "text"), "区域类型")
     keep = QCheckBox("原样保留")
     keep.setChecked(bool(old.get("preserve") and not old.get("joined_to")))
-    hint = label("图表标签可单独修订。空间不足时另排对照，保留原图和数据。", "sub", True)
+    hint = label("图表标签可单独修订。无法安全放回原位时保留原图，并在缺项清单中提醒。", "sub", True)
 
     def lock_art(*_):
         locked = (kind.value() in ("figure", "cell") or old.get("inside_art", False)) and not old.get(

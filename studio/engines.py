@@ -24,7 +24,7 @@ PROVIDERS = {
     "ollama": ("Ollama", "http://127.0.0.1:11434/v1", ""),
     "lmstudio": ("LM Studio", "http://127.0.0.1:1234/v1", ""),
 }
-TEMPLATE_VERSION = 7
+TEMPLATE_VERSION = 9
 
 
 class BudgetExhausted(InterruptedError):
@@ -213,13 +213,19 @@ def _recover(s, objects):
     return re.sub(r"⟦F(\d+)⟧", lambda m: objects[int(m[1]) - 1], s)
 
 
-def _readable_output(output, objects, *, partial=False):
+def _readable_output(output, objects, *, partial=False, scientific=False):
     """Keep surrounding narration on a failed formula check. Never invent a missing object."""
     try:
         return _recover(output, objects)
     except ValueError:
         if not partial:
             raise
+        if scientific:
+            # A clause moved in Chinese. Restore only a one-to-one mapping.
+            # The ordinary formula/order checks still review the whole sentence.
+            tags = re.findall(r"⟦\s*F\s*(\d+)\s*⟧", output)
+            if sorted(tags) == sorted(map(str, range(1, len(objects) + 1))):
+                return re.sub(r"⟦\s*F\s*(\d+)\s*⟧", lambda m: objects[int(m[1]) - 1], output)
         # A malformed, reordered or missing formula cannot be assigned a safe
         # position. Keep the intact printed source next to this partial draft.
         cleaned = re.sub(r"⟦\s*F\s*\d+\s*⟧", "□", output)
@@ -284,10 +290,16 @@ class Engine(AbstractContextManager):
                 self.url = self.server.endpoint
                 self.auth = self.server.auth
                 self.model = "studio"
+            # A local CPU/GPU split can take longer than the HTTP service
+            # timeout. Do not enqueue the same in-flight generation three times.
+            timeout = 120
+            if self.server:
+                if self.settings["performance"] == "quiet":
+                    timeout = 600
+                elif self.settings.get("journal"):
+                    timeout = 360
             self.client = httpx.Client(
-                timeout=httpx.Timeout(
-                    600 if self.server and self.settings["performance"] == "quiet" else 120, connect=12
-                ),
+                timeout=httpx.Timeout(timeout, connect=12),
                 headers=_headers(self.auth),
                 trust_env=urlsplit(self.url).hostname not in LOCAL_HOSTS,
             )
@@ -332,8 +344,15 @@ class Engine(AbstractContextManager):
         return len(ids) + payload["max_tokens"] + 32 <= self.server.capacity
 
     def _chat(self, src, terms, retry, context):
+        from . import paper_text
+
         hy = self.key.startswith("hy-") or "hy-mt" in self.model.lower()
-        text, objects = (src, []) if hy or "⟦F" in src else _protect(src)
+        paper = paper_text.enabled(self.settings)
+        text, objects = (src, []) if hy or "⟦F" in src or (paper and retry) else _protect(src)
+        if paper and objects and all(len(s) <= 14 and is_chemical(s) for s in objects):
+            # Short species are part of the argument. Natural word order can
+            # legitimately reverse two clauses, so compare them after translation.
+            text, objects = src, []
         payload = dict(
             model=self.model,
             messages=_prompt(
@@ -342,6 +361,8 @@ class Engine(AbstractContextManager):
             temperature=0.2 if retry else 0.1,
             max_tokens=min(2048, max(160, round(len(src) * 2.4) + 80)),
         )
+        if paper:
+            payload["messages"] = paper_text.messages(text, terms, context, hy, retry, objects)
         if self.server:
             payload["cache_prompt"] = True
         if self.key.startswith("hy-3-"):
@@ -353,7 +374,7 @@ class Engine(AbstractContextManager):
                 repeat_penalty=1.0 if large else 1.05,
                 seed=42,
             )
-            if context and not context.startswith("【"):
+            if not paper and context and not context.startswith("【"):
                 payload["messages"][0]["content"] = (
                     "【背景信息】\n"
                     + context
@@ -429,12 +450,14 @@ class Engine(AbstractContextManager):
                     raise ValueError("服务返回了空译文。")
                 output = re.sub(r"^<think>[\s\S]*?</think>\s*", "", output.strip())
                 return (
-                    _readable_output(output, objects, partial=self.settings.get("prefer_complete", False))
+                    _readable_output(
+                        output, objects, partial=self.settings.get("prefer_complete", False), scientific=paper
+                    )
                     if objects
                     else output
                 )
             except httpx.HTTPError as e:
-                if attempt >= 2 and isinstance(e, httpx.TimeoutException):
+                if (attempt >= 2 or self.server) and isinstance(e, httpx.TimeoutException):
                     raise ValueError("服务响应超时，已保留断点。") from e
                 if attempt >= 2:
                     raise ValueError("当前引擎连接中断，可重新连接后继续此任务。") from e
@@ -445,8 +468,42 @@ class Engine(AbstractContextManager):
     def translate(self, source, terms=(), retry=False, context=""):
         if self.stop():
             raise InterruptedError()
+        from . import paper_text
+
+        if paper_text.enabled(self.settings) and self.settings.get("auto_fix", True) and terms:
+            from . import caption_index
+
+            indexed = caption_index.parse(source, terms)
+            if indexed:
+                head = indexed["prose"]
+                if not head:
+                    return indexed["labels"]
+                lead = self.translate(
+                    head, tuple((a, b) for a, b in terms if a.casefold() in head.casefold()), retry, context
+                )
+                if not lead or not lead.strip():
+                    raise ValueError("翻译结果为空")
+                return lead.rstrip() + " " + indexed["labels"]
         if self.pair:
             self.calls += 1
+            if (
+                not retry
+                and self.key == "argos-en-zh"
+                and paper_text.enabled(self.settings)
+                and self.settings.get("auto_fix", True)
+                and hasattr(self.pair, "alternatives")
+            ):
+                from .academic_pair import translate
+
+                self.local_fragments = []
+                return translate(self.pair, source, terms, context, fragments=self.local_fragments)
             return self.pair.run(source)
-        parts = [self._chat(t, terms, retry, context) for t in _chunks(source, 1050 if self.server else 1850)]
+
+        limit = 1050 if self.server else 1850
+        if paper_text.enabled(self.settings):
+            limit = 850 if self.server else 2600
+        chunks = _chunks(source, limit)
+        if paper_text.enabled(self.settings) and self.server:
+            chunks = paper_text.chunks(source, limit)
+        parts = [self._chat(t, terms, retry, context) for t in chunks]
         return ("" if self.target.startswith("zh") else " ").join(parts)

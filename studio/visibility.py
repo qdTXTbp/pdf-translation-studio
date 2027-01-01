@@ -38,6 +38,7 @@ def measure(pages, blocks, mapping, errors, target):
     for untranslated prose or for a caption on an otherwise graphical page.
     """
     failed = {key for key, _ in errors}
+    failed.update(blocks[k]["paper_segment"] for k in tuple(failed) if blocks.get(k, {}).get("paper_segment"))
     rows = defaultdict(list)
     legacy_notes = 0
     for key, b in blocks.items():
@@ -71,6 +72,8 @@ def measure(pages, blocks, mapping, errors, target):
             reason = "没有译文"
         elif not methods - {"anchor"}:
             reason = "缺少成品位置"
+        elif "overflow" in methods:
+            reason = "原页未能安全容纳完整译文，已保留原文，请在工作台调整"
         elif (
             not methods.intersection({"replace", "paragraph", "legend", "continuation", "table"})
             and "source" not in methods
@@ -91,7 +94,9 @@ def measure(pages, blocks, mapping, errors, target):
             and not methods.intersection({"continuation", "legend"})
             and not any(s.get("continued") and s["method"] != "source_continuation" for s in mapping[key])
         )
-        rows[p].append((key, reason, _body(b), sum(c.isalpha() for c in b["src"]), on_page))
+        rows[p].append(
+            (key, reason, _body(b), sum(c.isalpha() for c in b.get("paper_source", b["src"])), on_page)
+        )
 
     report = dict(
         expected=0,

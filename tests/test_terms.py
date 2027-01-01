@@ -88,7 +88,11 @@ def test_merge_and_undo():
 
 def test_modes_and_conflicts():
     libs = v.builtins()
-    assert len(libs) == 38 and sum(len(v["terms"]) for v in libs.values()) == 2119
+    assert len(libs) == 38 and sum(len(v["terms"]) for v in libs.values()) == 2745
+    minerals = [{"src": "Coexisting amphiboles, biotites and olivines."}]
+    v.Matcher(libs, "zh").assign(minerals, "auto")
+    for english, chinese in (("amphiboles", "角闪石"), ("biotites", "黑云母"), ("olivines", "橄榄石")):
+        assert [english, chinese] in minerals[0]["terms"]
     terms_211 = [t for t in libs["earth"]["terms"] if t["origin"] == "内置 · v2.1.1"]
     names = {t["source"].casefold(): t["target"] for t in terms_211}
     assert len(names) == len(terms_211) == 19

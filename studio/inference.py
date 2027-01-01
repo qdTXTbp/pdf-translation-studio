@@ -251,6 +251,24 @@ class Pair:
     def run(self, text):
         return self._decode(text)
 
+    def alternatives(self, text):
+        """Expose the existing four beams to the scholarly symbol check."""
+        if self.stop():
+            raise InterruptedError()
+        pieces = self.sp.encode(text, out_type=str)
+        if len(pieces) > 290 or not pieces:
+            return []
+        result = self.engine.translate_batch(
+            [pieces],
+            beam_size=4,
+            num_hypotheses=4,
+            max_decoding_length=512,
+            max_input_length=0,
+            disable_unk=False,
+            repetition_penalty=1.06,
+        )[0]
+        return ["".join(hyp).replace("▁", " ").strip() for hyp in result.hypotheses]
+
     def recover(self, text, terms):
         """Only on an incomplete result. Keep the normal decoder unchanged."""
         return self._decode(text, recover=True, terms=terms)

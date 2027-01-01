@@ -15,7 +15,7 @@ LITERAL = re.compile(
 )
 
 
-def mask(src, terms):
+def mask(src, terms, *, spans=()):
     """Keep terms and symbols intact without allowing the model to invent tags."""
     if TAG.search(src):
         return src, []
@@ -26,7 +26,7 @@ def mask(src, terms):
         if choices
         else None
     )
-    spans = []
+    spans = list(spans)
     for m in PROTECTED.finditer(src):
         if m["chemical"] and not is_chemical(m[0]):
             continue
@@ -76,7 +76,13 @@ def recover_unknown(block, engine, lang):
     engine.calls += 1
     terms = () if block.get("conflicts") else block["terms"]
     try:
-        fixed = pair.recover(block["src"], terms).strip()
+        journal = block.get("journal") and lang == "zh"
+        if journal:
+            from .academic_pair import heal_segments
+
+            fixed = heal_segments(pair, getattr(engine, "local_fragments", ()), earlier, terms)
+        else:
+            fixed = pair.recover(block["src"], terms).strip()
     except (ValueError, RuntimeError):
         return False
     from .export_policy import usable
@@ -97,7 +103,7 @@ def recover_unknown(block, engine, lang):
         reason="离线未知词或重复已重试，请对照原文",
         issues=list(dict.fromkeys(["离线重试，词语和符号需核对", *trial["issues"]])),
         retry_reason="离线未知词或重复",
-        force_flow=True,
+        force_flow=bool(block.get("force_flow")) if journal else True,
     )
     block.setdefault("auto", []).append([earlier, fixed, "离线未知词修复"])
     return True
@@ -108,9 +114,17 @@ def repair(block, engine, lang):
     if not (engine.pair or getattr(engine, "server", None)) or block.get("confirmed"):
         return
     mismatch = "术语不一致" in block["issues"] and not block.get("conflicts")
-    if not (block.get("pending") or mismatch and engine.pair):
+    if not (block.get("pending") or mismatch and (engine.pair or block.get("journal"))):
         return
-    terms = list(block["terms"]) if engine.pair and not block.get("conflicts") else []
+    if block.get("journal") and not engine.pair and len(block["src"]) > 460:
+        # Long prompts with many numbered placeholders often lose the original
+        # argument. Prefer a single sentence-aware retry with the raw evidence.
+        return
+    terms = (
+        list(block["terms"])
+        if (engine.pair or block.get("journal") and mismatch) and not block.get("conflicts")
+        else []
+    )
     terms.extend((name, name) for name in block.get("protected_names", []))
     terms.extend(block.get("mineral_terms", []))
     if lang == "zh" and "数值" in block.get("reason", ""):

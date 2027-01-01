@@ -133,6 +133,10 @@ def configure(record, settings):
         figures.classify(record, pages)
     if settings.get("genre", "自动识别") == "自动识别":
         settings["genre"] = detect_genre("\n".join(b["src"] for b in record["blocks"][:120]))
+    from . import paper_text
+
+    if not record.get("revising") and paper_text.enabled(settings):
+        paper_text.prepare(record, pages)
     for b in record["blocks"]:
         if b["page"] not in pages:
             b.update(preserve=True, text=b["src"], skip="页码范围外", issues=[])
@@ -152,6 +156,8 @@ def configure(record, settings):
         ):
             b.update(preserve=True, text=b["src"], skip="已有目标语")
         elif not b.get("preserve"):
+            if (spaced := paper_text.label_input(b)) != b["src"]:
+                b["label_input"] = spaced
             b["issues"] = diagnose(b, settings["target"])
     for i, p in enumerate(record["pages"]):
         if i not in pages:
@@ -193,6 +199,9 @@ def configure(record, settings):
 
     if settings["target"].startswith("zh"):
         record["protected_names"] = protect_names(record["blocks"], record.get("protected_names", []))
+    if record.get("journal") and not record.get("revising"):
+        paper_text.spectral_terms(record["blocks"], settings)
+        paper_text.apply(record, settings)
     record["recommendations"] = rec
     record["glossaries"] = {k: dict(name=libs[k]["name"], hash=fingerprint(libs[k]["terms"])) for k in used}
     settings["glossary_hash"] = fingerprint(record["glossaries"])
@@ -239,6 +248,7 @@ def _cache_key(b, settings):
         ]
         + [
             "science.complete.2",
+            b.get("journal"),
             b.get("cell"),
             b["src"],
             b["terms"],
@@ -337,7 +347,7 @@ def _translate(b, settings, engine):
     context = b.get("context", "")
     tried = False
     try:
-        raw = engine.translate(src, b["terms"], context=context)
+        raw = engine.translate(b.get("label_input", src), b["terms"], context=context)
     except ValueError as exc:
         if not (
             auto and complete and any(s in str(exc) for s in ("公式标记", "空译文", "结果为空", "长度限制"))
@@ -350,10 +360,18 @@ def _translate(b, settings, engine):
         raw = engine.translate(src, b["terms"], retry=True, context="")
     b["initial"] = raw
     b.pop("error", None)
+    if b.get("journal") and auto and lang == "zh":
+        from .paper_text import polish
+
+        raw = polish(b, raw)
     review_result(b, raw, lang, auto_fix=settings.get("auto_fix", True))
     if not auto:
         return
     repair(b, engine, lang)
+    if b.get("journal") and not tried and (b.get("pending") or "术语不一致" in b["issues"]):
+        from .paper_text import retry_for_science
+
+        tried = retry_for_science(b, engine, lang)
     if complete and not tried and recover_unknown(b, engine, lang):
         return
     if (
@@ -850,7 +868,7 @@ class JobRun:
             use_candidates=self.settings.get("use_candidates", False)
             if use_candidates is None
             else use_candidates,
-            continuation=self.settings.get("continuation", True)
+            continuation=self.settings.get("continuation", False)
             if continuation is None
             else bool(continuation),
         )

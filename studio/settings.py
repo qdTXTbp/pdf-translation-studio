@@ -18,7 +18,8 @@ def defaults():
         engine="argos-en-zh",
         mode="smart",
         dual="repeat",
-        continuation=True,
+        continuation=False,
+        journal=True,
         genre="自动识别",
         ocr="auto",
         source="auto",
@@ -117,11 +118,17 @@ def snapshot(prefs):
             )
         }
     )
-    data["continuation"] = bool(prefs.get("continuation", True))
+    # Every newly built edition is one sheet per source page.
+    data.update(continuation=False, dual="repeat", mode="strict" if data["mode"] == "strict" else "smart")
+    data["journal"] = prefs.get("journal", True) is True
     direct = prefs.get("always_use_machine") is True
     data.update(skip_review=direct, use_candidates=True, prefer_complete=True)
     if data["vocabulary"] == "manual":
         data["selected"] = list(prefs.get("manual", []))
+    elif data["vocabulary"] == "auto":
+        # Preserve the assisted profile but do not leak its exclusions into
+        # automatic figure labels or scientific disambiguation.
+        data.update(selected=[], excluded=[])
     if prefs["engine"] in PROVIDERS:
         data.update(prefs["providers"][prefs["engine"]])
     return data

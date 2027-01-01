@@ -67,7 +67,9 @@ def anchors(block, document):
     ]
 
 
-def unclassified(pages, groups):
+def unclassified(pages, groups, *, retained=None):
+    from .artwork import label_text
+
     result = []
     for i, meta in enumerate(pages):
         if meta.get("skip"):
@@ -84,7 +86,25 @@ def unclassified(pages, groups):
             if b.get("source_unverified") and not b.get("confirmed"):
                 add("来源文字未核实", b["rect"], b["id"])
             elif b.get("label_uncertain") and not b.get("confirmed"):
-                add("图内文字识别置信度较低", b["rect"], b["id"])
+                if (
+                    retained is not None
+                    and b.get("kind") == "figure"
+                    and b.get("legend_only")
+                    and b.get("ocr")
+                    and b.get("preserve")
+                    and b.get("text") == b.get("src")
+                    and not label_text(b)
+                ):
+                    retained.append(
+                        dict(
+                            page=i + 1,
+                            reason="图中数值或符号按原图保留，OCR 读数待核",
+                            rect=b["rect"],
+                            block=b["id"],
+                        )
+                    )
+                else:
+                    add("图内文字识别置信度较低", b["rect"], b["id"])
             elif b.get("reference_uncertain") and not b.get("confirmed"):
                 add("参考文献题名边界待核实", b["rect"], b["id"])
         if not groups.get(i) and (meta.get("scan") or meta.get("images") or meta.get("warnings")):
@@ -123,7 +143,7 @@ def ledger(report, blocks, pages, groups):
             and b.get("preserve")
             and not (b.get("source_unverified") or b.get("unsupported_language"))
         ):
-            fixed = b.get("risk") or "公式、数据或图形保真"
+            fixed = b.get("literal_reason") or b.get("risk") or "公式、数据或图形保真"
         entry = dict(
             block=key,
             page=p + 1,
@@ -143,6 +163,11 @@ def ledger(report, blocks, pages, groups):
             ]
         if b.get("joined_to"):
             entry["joined_to"] = b["joined_to"]
+        if b.get("paper_segment"):
+            entry["translation_owner"] = b["paper_segment"]
+            entry["printed_fragment"] = b["paper_source"]
+            if b.get("full_translation"):
+                entry["full_translation"] = b["full_translation"]
         if b.get("reference"):
             entry["reference"] = dict(
                 number=b["reference"]["number"],
@@ -160,6 +185,10 @@ def ledger(report, blocks, pages, groups):
             rows = b["source_rows"]
             if len(rows) > 1 or rows[0].get("detail") or rows[0]["text"] != b["src"]:
                 entry["label_evidence"] = rows
+        if index := b.get("numbered_labels"):
+            from . import caption_index
+
+            entry["numbered_labels"] = dict(items=index["items"], matched=caption_index.check(b, b["text"]))
         if b.get("document_term"):
             entry["document_term"] = b["document_term"]
         if b.get("unrenderable"):
@@ -176,10 +205,13 @@ def ledger(report, blocks, pages, groups):
         records.append(entry)
     from .figures import evidence
 
+    retained = []
+    unknown = unclassified(pages, groups, retained=retained)
     return dict(
-        version=2,
+        version=3,
         items=records,
-        unclassified=unclassified(pages, groups),
+        unclassified=unknown,
+        retained_symbols=retained,
         source_aliases=[row for page in pages for row in page.get("source_aliases", ())],
         **evidence(pages, blocks),
     )

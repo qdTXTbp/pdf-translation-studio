@@ -1,0 +1,195 @@
+{
+  "version": "2.1.2",
+  "system": "Windows x64",
+  "tests": {
+    "base_passed": 416,
+    "after_fixes_affected_scope_passed": 141,
+    "overlap": true
+  },
+  "acceptance": {
+    "source_pages": [
+      11,
+      33
+    ],
+    "output_formats": [
+      "same-page Chinese",
+      "left source and right Chinese"
+    ],
+    "output_files": 12,
+    "manually_certified": false,
+    "groups": [
+      {
+        "engine": "Hy-MT3 7B Q8",
+        "draft": true,
+        "cases": [
+          {
+            "pages": 11,
+            "onsite": 461,
+            "expected": 461,
+            "visible": 461,
+            "links": 31,
+            "labels": 108,
+            "candidates": 32,
+            "symbol_review": 20,
+            "small": 0,
+            "rotated": 2,
+            "images": 13,
+            "mapped": 1060,
+            "pixels": 2170600,
+            "changed": 0,
+            "term_hits": 229,
+            "term_eligible": 234,
+            "overlap": 39.7
+          },
+          {
+            "pages": 7,
+            "onsite": 77,
+            "expected": 77,
+            "visible": 77,
+            "links": 9,
+            "labels": 29,
+            "candidates": 5,
+            "symbol_review": 5,
+            "small": 1,
+            "rotated": 0,
+            "images": 6,
+            "mapped": 488,
+            "pixels": 2684862,
+            "changed": 0,
+            "term_hits": 115,
+            "term_eligible": 117,
+            "overlap": 47.76,
+            "selected_pages": [
+              1,
+              3,
+              8,
+              11,
+              21,
+              24,
+              25
+            ]
+          }
+        ]
+      },
+      {
+        "engine": "DeepSeek 缓存与本机题名复核",
+        "draft": true,
+        "cases": [
+          {
+            "pages": 11,
+            "onsite": 461,
+            "expected": 461,
+            "visible": 461,
+            "links": 31,
+            "labels": 108,
+            "candidates": 30,
+            "symbol_review": 20,
+            "small": 0,
+            "rotated": 2,
+            "images": 13,
+            "mapped": 1060,
+            "pixels": 2170600,
+            "changed": 0,
+            "term_hits": 229,
+            "term_eligible": 234,
+            "overlap": 40.5
+          },
+          {
+            "pages": 33,
+            "onsite": 481,
+            "expected": 481,
+            "visible": 481,
+            "links": 68,
+            "labels": 89,
+            "candidates": 40,
+            "symbol_review": 9,
+            "small": 5,
+            "rotated": 0,
+            "images": 19,
+            "mapped": 2179,
+            "pixels": 9075899,
+            "changed": 0,
+            "term_hits": 476,
+            "term_eligible": 499,
+            "overlap": 50.07
+          }
+        ]
+      },
+      {
+        "engine": "英中轻量包",
+        "draft": true,
+        "cases": [
+          {
+            "pages": 11,
+            "onsite": 461,
+            "expected": 461,
+            "visible": 461,
+            "links": 31,
+            "labels": 108,
+            "candidates": 26,
+            "symbol_review": 20,
+            "small": 0,
+            "rotated": 2,
+            "images": 13,
+            "mapped": 1060,
+            "pixels": 2170600,
+            "changed": 0,
+            "term_hits": 221,
+            "term_eligible": 234,
+            "overlap": 30.91
+          },
+          {
+            "pages": 33,
+            "onsite": 481,
+            "expected": 481,
+            "visible": 481,
+            "links": 68,
+            "labels": 89,
+            "candidates": 33,
+            "symbol_review": 9,
+            "small": 5,
+            "rotated": 0,
+            "images": 19,
+            "mapped": 2179,
+            "pixels": 9046728,
+            "changed": 0,
+            "term_hits": 481,
+            "term_eligible": 499,
+            "overlap": 34.66
+          }
+        ]
+      }
+    ],
+    "scope": "Hy-MT3 7B used 11 pages plus 7 selected pages. The other engines used two completed drafts. Per-page term occurrence and geometry do not measure semantic accuracy. Pixels exclude label and text windows. Small labels require inspection."
+  },
+  "distribution": {
+    "manifest_verified": true,
+    "matching_files": 509,
+    "portable_contents_verified": true,
+    "stage_offline": {
+      "mono": {
+        "visible": 6,
+        "pages": 1,
+        "chinese": 66
+      },
+      "dual": {
+        "visible": 6,
+        "pages": 1,
+        "chinese": 66
+      }
+    },
+    "upgrade_from": "2.1.1",
+    "upgrade_offline": {
+      "mono": {
+        "visible": 6,
+        "pages": 1,
+        "chinese": 66
+      },
+      "dual": {
+        "visible": 6,
+        "pages": 1,
+        "chinese": 66
+      }
+    }
+  }
+}

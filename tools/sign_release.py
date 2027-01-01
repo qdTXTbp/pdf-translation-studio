@@ -89,7 +89,7 @@ def sign(folder, version, tree=False):
         schema=2,
         channel="preview" if "-" in version else "stable",
         artifacts=artifacts,
-        notes="保留可读机译，支持按页补译、随时导出、图表译名对照和单语双语成品回读。",
+        notes="英中学术论文优先逐页对照，改进本机与在线翻译、跨栏语义、表格和文献题名排版。",
     )
     bundle = dict(
         signed=doc, key="release-1", signature=base64.b64encode(key.sign(canonical(doc))).decode("ascii")

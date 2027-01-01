@@ -10,10 +10,12 @@ import pymupdf as fitz
 from . import artwork, scientific_fonts
 from .documents import boxlist, coverage
 
+_SCRIPT = r"₀-₉⁰¹²³⁴-⁹"
+_WORD = rf"[A-Za-zÀ-ɏ0-9{_SCRIPT}]+(?:[⁺⁻]|(?<=[₀-₉A-Z])\+(?![A-Za-z0-9]))?"
 TOKEN = re.compile(
     r"[ \t]+|[（(【《「『“‘]?(?:"
-    r"[+\-−]?\d+(?:[.,]\d+)*(?:[%％°]|[ ]?(?:Å|μm|µm|mm|km|mL|kPa|MPa|°C)(?![A-Za-z]))"
-    r"|[A-Za-zÀ-ɏ0-9₀-₉⁰-⁹]+(?:[.,:/_'\-][A-Za-zÀ-ɏ0-9₀-₉]+)*(?:[⁺⁻]|(?<=[₀-₉A-Z])\+(?!\w))?"
+    r"[+\-−]?\d+(?:[.,]\d+)*(?:[%％]|[ ]?(?:Å|μm|µm|nm|mm|km|mL|kPa|MPa|GPa|°[CF]?|cm|K)(?![A-Za-z])[⁺⁻⁰¹²³⁴-⁹]*)"
+    rf"|{_WORD}(?:[.,:/_'\-–]{_WORD})*"
     r"|[^\n])[、，。？！：；”’】）》」』.,:;!?)%％]*"
 )
 CLOSING = frozenset("、，。？！：；”’】）》」』.,:;!?)]}%％")
@@ -61,7 +63,7 @@ def wrap(text, width, size):
     return lines
 
 
-def _wrap(text, width, size):
+def _wrap(text, width, size, measure=length):
     """Measure the same typeface used on the PDF. Break long identifiers losslessly."""
     limit = max(0.1, (width - 0.12) / size)
     lines = []
@@ -71,7 +73,7 @@ def _wrap(text, width, size):
         for token in TOKEN.findall(para):
             if not line and not token.strip():
                 continue
-            delta = length(token)
+            delta = measure(token)
             if used + delta <= limit:
                 line += token
                 used += delta
@@ -90,13 +92,13 @@ def _wrap(text, width, size):
                     line = line[:-1]
                 lines.append(line.rstrip())
                 line = tail
-                used = length(tail)
+                used = measure(tail)
             if used + delta <= limit:
                 line += token
                 used += delta
             else:
                 for char in token:
-                    adv = length(char)
+                    adv = measure(char)
                     if line and used + adv > limit:
                         lines.append(line.rstrip())
                         line = ""
@@ -337,7 +339,7 @@ def _replace(page, blocks, meta, strict):
         if not plan or danger:
             why = "原页含待处理密文标记" if protected else "区域重叠" if danger else "原区域容纳不下译文"
             if artwork.protected(b):
-                why = "图表保留原样，另附说明"
+                why = "此处翻译可能遮盖图表，请核查原位译区"
             base.update(method="overflow", reason=why)
             continue
         for cut, rect in covers:

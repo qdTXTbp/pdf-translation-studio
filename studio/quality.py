@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import Counter
+from functools import lru_cache
 
 from .crystal import CELL_CODE, PATTERN
 from .formula_bank import KNOWN, evidence
@@ -152,7 +153,7 @@ def unit_forms(s):
         # Continue validating quantities, units in table headings and compound units.
         # Citation initials and a plural suffix in a copyright line are not
         # unscaled energy or time units. Quantities above remain unaffected.
-        supplied = re.sub(r"(?i)\b(?:author|editor|holder)\(s\)", " ", supplied)
+        supplied = re.sub(r"(?i)\b(?:author|editor|holder|contributor)\(s\)", " ", supplied)
         supplied = re.sub(r"(?<![A-Za-z])[A-Z]\.(?=\s+[A-Z]|\s*[:：])", " ", supplied)
         supplied = re.sub(r"(?<![A-Za-z])(?:[a-z]\.){2,}(?![A-Za-z])", " ", supplied)
         units = [
@@ -176,7 +177,69 @@ def significant_formula(t):
     return not re.fullmatch(CHEM, t) or is_chemical(t)
 
 
+# Keep arithmetic signs in both directions even when a hyphen introduces a range elsewhere.
+_NUMBER = r"(?:\d+(?:\.\d+)?)"
+_SUBTRACTION = re.compile(
+    rf"(?<![\w.]){_NUMBER}\s*[-−]\s*[-−+]?{_NUMBER}\s*(?=[=≈<>≤≥])"
+    rf"|(?<=[=≈])\s*{_NUMBER}\s*[-−]\s*[-−+]?{_NUMBER}(?![\d.])"
+)
+
+
+def _numeric_forms(value):
+    # A range separator is distinct from a leading negative sign. In particular
+    # '−2.5' is not equivalent to '2.5', and '−2.5–−1.5' retains both signs.
+    value = re.sub(r"(?<=\d)\s*[～~–]\s*(?=[−+\-]?\d)", "~", value)
+    value = re.sub(r"(?<=\d)-(?=[\-−+]?\d)", "~", value)
+    value = re.sub(r"(?<=\d)\s*micron(?:s)?\b", " μm", value, flags=re.I)
+    value = re.sub(r"(?<![A-Za-z])(wt|vol|at)\.\s+%", r"\1.%", value)
+    return value.replace("◦C", "°C").replace("◦F", "°F")
+
+
+_CARDINAL = {
+    word: n
+    for n, word in enumerate(
+        "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
+    )
+}
+_TENS = dict(zip("twenty thirty forty fifty sixty seventy eighty ninety".split(), range(20, 100, 10)))
+_SMALL = "(?:" + "|".join(_CARDINAL) + ")"
+_TEN = "(?:" + "|".join(_TENS) + ")"
+_PAIR = rf"(?:{_TEN}(?:[- ]{_SMALL})?|{_SMALL})"
+_SPELLED = re.compile(rf"\b(?:{_SMALL} hundred(?:(?: and)? {_PAIR})?|{_PAIR})\b", re.I)
+
+
+def _spelled_numbers(value, original, compared):
+    """Accept an exact sequence with an English cardinal rendered as digits.
+
+    Keep every existing digit and its order. Do not excuse any substituted,
+    deleted or extra repeated measurements.
+    """
+    if len(compared) <= len(original) or not re.search("[a-zA-Z]", value):
+        return False
+    need = Counter(compared) - Counter(original)
+    if sum(need.values()) != len(compared) - len(original):
+        return False
+
+    def render(m):
+        n = 0
+        for word in m[0].lower().replace("-", " ").split():
+            if word == "hundred":
+                n *= 100
+            else:
+                n += _CARDINAL.get(word, _TENS.get(word, 0))
+        spelling = str(n)
+        if not need[spelling]:
+            return m[0]
+        need[spelling] -= 1
+        return spelling
+
+    new = _SPELLED.sub(render, value)
+    return new != value and not any(need.values()) and symbols(new)["数值"] == compared
+
+
 def symbols(s):
+    arithmetic = [re.sub(r"\s+", "", x[0].replace("−", "-")) for x in _SUBTRACTION.finditer(s)]
+    s = _numeric_forms(s).translate(str.maketrans("（）", "()"))
     normalized = unicodedata.normalize("NFC", s).translate(
         str.maketrans({"µ": "μ", "−": "-", "‑": "-", "–": "-", "－": "-", "＋": "+", "．": ".", "％": "%"})
     )
@@ -188,10 +251,11 @@ def symbols(s):
     # Hyphenated qualifiers are not subtractions (A-site, W-containing).
     # Site identities have their own bilingual check in science.anchors.
     formula_input = re.sub(
-        r"(?<![A-Za-z])([A-Z]\d*|[a-z]\d+)[-‐](?:sites?|containing|bearing|rich|poor|type|based|fold|axis|axes|phase|linked)\b",
+        r"(?<![A-Za-z])([A-Z][\d₀-₉]*|[a-z][\d₀-₉]+)[-‐](?:sites?|containing|bearing|rich|poor|type|based|fold|axis|axes|phase|linked)\b",
         r"\1 ",
         formula_input,
     )
+    formula_input = re.sub(r"(?<=\d)\s*μ(?=m(?![a-zA-Z]))", " u", formula_input)
     formula_input = re.sub(r"(?<=\d)\s+by\s+(?=\d)", "×", formula_input, flags=re.I)
     return {
         "数值": [
@@ -201,11 +265,26 @@ def symbols(s):
         "单位": unit_forms(normalized)[1],
         "公式": [re.sub(r"\s", "", t) for t in FORMULA.findall(formula_input) if significant_formula(t)]
         + [re.sub(r"\s", "", t) for t in EQUATION.findall(formula_input)]
-        + evidence(formula_input),
+        + evidence(formula_input)
+        + arithmetic,
     }
 
 
 _MONTHS = "January February March April May June July August September October November December".split()
+_DATE = re.compile(
+    r"\b(?:(\d{1,2})\s+(" + "|".join(_MONTHS) + r")|(" + "|".join(_MONTHS) + r")\s+(\d{1,2}),?)\s+(\d{4})\b",
+    re.I,
+)
+_CENTURIES = {
+    "sixteenth": 16,
+    "seventeenth": 17,
+    "eighteenth": 18,
+    "nineteenth": 19,
+    "twentieth": 20,
+    "twenty-first": 21,
+    "twenty-second": 22,
+}
+_CENTURY = re.compile(r"\b(" + "|".join(_CENTURIES) + r")\s+century\b", re.I)
 _IN_MONTH = re.compile(r"\b(?i:in|during|since|until|from|by)\s+(" + "|".join(_MONTHS) + r")\b")
 _ZH_MONTH = re.compile(r"(?<![\d.+\-−±])([1-9]|1[0-2])\s*月(?!份?度)")
 
@@ -214,6 +293,14 @@ def _calendar_pair(src, tgt):
     """Only align explicit calendar expressions. 'May' as a modal is not a date."""
 
     def pair(en, zh):
+        def ymd(m):
+            return int(m[5]), _MONTHS.index((m[2] or m[3]).title()) + 1, int(m[1] or m[4])
+
+        dates = [ymd(m) for m in _DATE.finditer(en)]
+        if dates and dates == [
+            tuple(map(int, row)) for row in re.findall(r"(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日", zh)
+        ]:
+            return _DATE.sub(lambda m: "{} 年 {} 月 {} 日".format(*ymd(m)), en)
         months = [_MONTHS.index(m[1]) + 1 for m in _IN_MONTH.finditer(en)]
         if not months or months != [int(m[1]) for m in _ZH_MONTH.finditer(zh)]:
             return None
@@ -227,6 +314,7 @@ def _calendar_pair(src, tgt):
 
 
 def measured_pairs(value):
+    value = _numeric_forms(value)
     value = WORD_UNIT.sub(lambda m: " " + ALIASES[m[1]], value.replace("−", "-").replace("µ", "μ"))
     values = []
     for m in NUM.finditer(value):
@@ -236,19 +324,61 @@ def measured_pairs(value):
     return values
 
 
+_LOCANT = re.compile(r"(?<![A-Za-z])(?:[nmtopNγδ]-[a-z(]|K-feldspar|[0-9]+-fluoro-[omp]-)")
+
+
+@lru_cache(maxsize=1)
+def _name_pairs():
+    """Only built-in, explicitly bilingual chemical names can explain an apparent equation."""
+    from .vocabulary import builtins
+
+    table = {}
+    libs = builtins()
+    for name in ("chemistry-plus", "earth"):
+        for term in libs.get(name, {}).get("terms", ()):
+            src, tgt = term["source"], term["target"]
+            if _LOCANT.search(src) and re.findall(r"\d+", src) == re.findall(r"\d+", tgt):
+                table.setdefault(src, set()).add(tgt)
+    names = {k: next(iter(v)) for k, v in table.items() if len(v) == 1}
+    choices = "|".join(map(re.escape, sorted(names, key=len, reverse=True))) or "(?!)"
+    return re.compile(r"(?<![A-Za-z0-9-])(?:" + choices + r")(?![A-Za-z0-9-])"), names
+
+
+def _named_equivalents(english, chinese):
+    # In '5-fluoro-m-xylene' m is a locant, not metres or a subtraction.
+    # Do not suppress any mismatch if a name, its multiplicity or its locant changed.
+    if not CJK.search(chinese) or not _LOCANT.search(english):
+        return english
+    pattern, table = _name_pairs()
+    occurrences = Counter(table[m[0]] for m in pattern.finditer(english))
+    return pattern.sub(
+        lambda m: table[m[0]] if chinese.count(table[m[0]]) == occurrences[table[m[0]]] else m[0],
+        english,
+    )
+
+
 def changes(src, tgt):
-    a, b = symbols(src), symbols(tgt)
-    if a["数值"] != b["数值"] and "月" in src + tgt:
+    source, target = _named_equivalents(src, tgt), _named_equivalents(tgt, src)
+    a, b = symbols(source), symbols(target)
+    if a["数值"] != b["数值"] and ("月" in src + tgt or "世纪" in src + tgt):
         left, right = _calendar_pair(src, tgt)
+        if "世纪" in tgt:
+            left = _CENTURY.sub(lambda m: str(_CENTURIES[m[1].lower()]) + "世纪", left)
+        if "世纪" in src:
+            right = _CENTURY.sub(lambda m: str(_CENTURIES[m[1].lower()]) + "世纪", right)
         if left != src:
             a["数值"] = symbols(left)["数值"]
         if right != tgt:
             b["数值"] = symbols(right)["数值"]
+    if _spelled_numbers(src, a["数值"], b["数值"]):
+        a["数值"] = b["数值"]
+    elif _spelled_numbers(tgt, b["数值"], a["数值"]):
+        b["数值"] = a["数值"]
     diff = [(k + "顺序" if Counter(a[k]) == Counter(b[k]) else k) for k in a if a[k] != b[k]]
-    if "单位" not in diff and unit_forms(src)[0] != unit_forms(tgt)[0]:
+    if "单位" not in diff and unit_forms(source)[0] != unit_forms(target)[0]:
         diff.append("单位译名")
     if len(a["单位"]) > 1 and Counter(a["单位"]) == Counter(b["单位"]):
-        if Counter(measured_pairs(src)) != Counter(measured_pairs(tgt)):
+        if Counter(measured_pairs(source)) != Counter(measured_pairs(target)):
             diff.append("数值与单位配对")
     if "□" in tgt and "□" not in src:
         diff.append("未识别词或公式标记")
@@ -340,6 +470,8 @@ def diagnose(block, target="zh"):
         warnings.append("疑似混入相邻单元格")
     if block.get("risk"):
         warnings.append(block["risk"])
+    if block.get("spelling_review"):
+        warnings.append(block["spelling_review"])
     if not txt.strip():
         return warnings + ["正文未译"]
     if norm(src) == norm(txt) and not block.get("confirmed"):
@@ -411,6 +543,11 @@ def review_result(block, raw, lang="zh", *, retry=False, auto_fix=True):
                     block.setdefault("auto", []).append([txt, fixed, "术语统一"])
                     txt = fixed
     ch = list(dict.fromkeys(ch + changes(src, txt)))
+    if block.get("numbered_labels"):
+        from . import caption_index
+
+        if not caption_index.check(block, txt):
+            ch.append("图注编号、名称或化学式对应关系")
     for name, translation in block.get("mineral_terms", []):
         if norm(translation) not in norm(txt):
             ch.append(f"矿物名 {name}")

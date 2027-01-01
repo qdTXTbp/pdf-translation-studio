@@ -1,4 +1,4 @@
-"""Rebuild PDF navigation after page composition, including links to continuation pages.
+"""Keep links and bookmarks on the same logical page after composition.
 
 MuPDF exposes link coordinates in display space and annotation geometry in
 unrotated page space. Our locations and text blocks use the latter convention.
@@ -6,7 +6,6 @@ unrotated page space. Our locations and text blocks use the latter convention.
 
 from __future__ import annotations
 
-from collections import defaultdict
 from urllib.parse import urlsplit
 
 import pymupdf as fitz
@@ -202,80 +201,14 @@ def spread_navigation(source, dest, origins, translations, stop):
                 continue
 
 
-def reading_navigation(source, dest, origins, groups, locations, column_width, stop, intact=None):
-    """Attach references to corresponding blocks and resolve destinations after pagination."""
-    first = {}
+def transfer_toc(source, out, origins):
+    by_page = {}
     for i, p in enumerate(origins):
-        first.setdefault(p, i)
-    intact = intact or {}
-    regions = defaultdict(list)
-    for p, blocks in groups.items():
-        for b in blocks:
-            for span in locations.get(b["id"], [])[:1]:
-                regions[p].append((fitz.Rect(b["rect"]), span["page"], fitz.Rect(span["rect"])))
-
-    def locate(p, box):
-        # Link rectangles can extend into the margins or across more than one line.
-        best, match = 0, None
-        for source_box, n, area in regions.get(p, ()):
-            overlap = (source_box & box).get_area()
-            if overlap > best:
-                best, match = overlap, (n, area)
-        if match:
-            return match
-        if not regions.get(p):
-            return None
-        point = box.tl
-        _, n, area = min(regions[p], key=lambda v: point.distance_to(v[0]))
-        return n, area
-
-    def destination(p, point):
-        if p not in first:
-            return None
-        if p in intact:
-            return first[p], point + fitz.Point(0 if offset else intact[p], 0)
-        point = point * source[p].derotation_matrix
-        if point.y > 20:
-            match = locate(p, fitz.Rect(point, point + fitz.Point(2, 2)))
-            if match:
-                return match[0], match[1].tl - fitz.Point(column_width if offset else 0, 0)
-        return first[p], fitz.Point(0 if offset else column_width, 0)
-
-    for p, src in enumerate(source):
-        if stop():
-            raise InterruptedError()
-        if p in intact:
-            page = dest[first[p]]
-            for offset in [0, intact[p]] if intact[p] else [0]:
-                move = fitz.Matrix(1, 0, 0, 1, intact[p] - offset, 0)
-                for link in src.get_links():
-                    try:
-                        _copy_link(page, link, link["from"] * move, destination)
-                    except (ValueError, RuntimeError, KeyError):
-                        continue
-                for a in src.annots():
-                    try:
-                        mat = src.rotation_matrix * move
-                        _copy_annotation(page, a, a.rect * mat, mat)
-                    except (ValueError, RuntimeError):
-                        continue
-            continue
-        for offset in [0, column_width] if column_width else [0]:
-            shift = (-offset, 0, -offset, 0)
-            for link in src.get_links():
-                try:
-                    match = locate(p, link["from"] * src.derotation_matrix)
-                    if match:
-                        _copy_link(dest[match[0]], link, match[1] + shift, destination)
-                except (ValueError, RuntimeError, KeyError):
-                    continue
-            for a in src.annots():
-                try:
-                    match = locate(p, a.rect)
-                    if match:
-                        area = match[1] + shift
-                        if a.type[0] in (fitz.PDF_ANNOT_TEXT, fitz.PDF_ANNOT_FREE_TEXT):
-                            area += (-22, 0, -22, 0)
-                        _copy_annotation(dest[match[0]], a, area)
-                except (ValueError, RuntimeError):
-                    continue
+        by_page.setdefault(p, i + 1)
+    toc = []
+    for level, title, p in source.get_toc():
+        target = by_page.get(p - 1)
+        if target:
+            toc.append([min(level, toc[-1][0] + 1 if toc else 1), title, target])
+    if toc:
+        out.set_toc(toc)
