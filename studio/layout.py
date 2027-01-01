@@ -10,14 +10,14 @@ from pathlib import Path
 
 import pymupdf as fitz
 
-from .annotations import spread_navigation
+from .annotations import add_destinations, link_printed_dois, spread_navigation, verify_navigation
 from .audit import inspect
 from .documents import boxlist
+from .export_policy import project
 from .flow import paginate, supplements, transfer_toc
 from .paths import digest, save
 from .performance import trim_pdf
-from .quality import needs_review
-from .typesetting import note_text, place_copy, replace
+from .typesetting import place_copy, replace
 from .visibility import measure
 
 LAYOUTS = {"smart": "智能保真", "strict": "严格原版复刻", "reading": "阅读体验优先"}
@@ -110,17 +110,13 @@ def _check(path, origins, mapping, blocks, stop, emit):
             visible = None
             if any(span.get("alpha", 255) == 0 for span in spans):
                 visible = [fitz.Rect(span["bbox"]) for span in spans if span.get("alpha", 255) > 0]
-            notes = [_normal(a.info.get("content", "")) for a in page.annots(types=[fitz.PDF_ANNOT_TEXT])]
             for key, span in pages[i]:
                 b = blocks[key]
                 rect = fitz.Rect(span["rect"])
                 if rect.is_empty or not rect.intersects(page.rect * page.derotation_matrix):
                     problems.append([key, "内容超出页边界"])
-                if span["method"] in ("note", "anchor"):
-                    if _normal(note_text(b)) not in notes:
-                        problems.append([key, "批注译文未能回读"])
-                elif (
-                    span["method"] in ("replace", "paragraph", "table", "continuation")
+                if (
+                    span["method"] in ("replace", "paragraph", "table", "continuation", "legend")
                     and b["src"] != b["text"]
                     and b["text"]
                 ):
@@ -161,6 +157,7 @@ def render(
     skip_review=False,
     use_candidates=False,
     continuation=False,
+    _reflow=(),
 ):
     """Build in a new directory. The caller publishes the resulting manifest atomically."""
     if mode not in LAYOUTS or dual not in DUALS:
@@ -169,26 +166,11 @@ def render(
         dual = "repeat"
     from . import artwork
 
-    record = artwork.for_output(record)
-    # Skipping is an edition choice. Never mark blocks confirmed or mutate a
-    # stored translation. A failed or missing translation cannot be bypassed.
-    incomplete = [b["id"] for b in record["blocks"] if needs_review(b) or not b.get("text")]
-    missing = [b["id"] for b in record["blocks"] if b.get("error") or not b.get("text", "").strip()]
-    skipped = bool(skip_review and not missing)
-    candidate_ids = []
-    blocks = []
-    for block in record["blocks"]:
-        if (
-            skipped
-            and use_candidates
-            and block.get("pending")
-            and not block.get("confirmed")
-            and not block.get("preserve")
-            and block["pending"].strip()
-        ):
-            block = {**block, "text": block["pending"]}
-            candidate_ids.append(block["id"])
-        blocks.append(block)
+    saved = record
+    record, decision = project(record, skip_review, use_candidates)
+    blocks = record["blocks"]
+    skipped = decision["review_skipped"]
+    incomplete = decision["unresolved"]
     dest = Path(folder)
     dest.mkdir(exist_ok=True, parents=True)
     token = uuid.uuid4().hex
@@ -208,23 +190,22 @@ def render(
             if b["id"] in index:
                 raise ValueError("段落编号重复。")
             index[b["id"]] = b
+            if b["id"] in _reflow:
+                b["force_flow"] = True
             groups[b["page"]].append(b)
         pages = []
         from .typesetting import supported
 
         for i, info in enumerate(record["pages"]):
             text = [b for b in groups[i] if b.get("text") and b["src"] != b["text"]]
-            if not info.get("skip") and any(
-                not supported(b["text"]) or (mode == "reading" and not supported(b["src"])) for b in text
-            ):
-                info = {
-                    **info,
-                    "original_only": True,
-                    "warnings": [
-                        *info["warnings"],
-                        "文字方向或字体无法可靠排版，本页保留原样，译文可在校对或文本导出中查看",
-                    ],
-                }
+            for b in text:
+                if not supported(b["text"]):
+                    b["unrenderable"] = b["text"]
+                    b["text"] = b["src"]
+                    info = dict(
+                        info,
+                        warnings=[*info.get("warnings", ()), "该段字体或文字方向暂不支持，译文已列入清单"],
+                    )
             pages.append(info)
         fixed_map = {}
         origins = list(range(len(src)))
@@ -238,22 +219,26 @@ def render(
                 replace(
                     page,
                     groups[i],
-                    pages[i],
+                    dict(pages[i], readable=mode == "smart" and continuation),
                     mode == "strict" if policy == "inherit" else policy == "strict",
                 )
             )
         mono, mono_pages, mono_map = fixed, origins, fixed_map
-        if mode == "smart" and continuation:
+        if mode != "reading" and any(v[0]["method"] == "overflow" for v in fixed_map.values()):
             mono_pages, mono_map = supplements(src, fixed, fixed_map, pages, groups, stop, emit)
         if mode == "reading":
             mono, mono_pages, mono_map = paginate(src, fixed, fixed_map, pages, groups, False, stop, emit)
             docs.append(mono)
+        add_destinations(mono, mono_map, index)
         if dual == "paragraph":
             both, dual_pages, dual_map = paginate(src, fixed, fixed_map, pages, groups, True, stop, emit)
+            add_destinations(both, dual_map, index)
         else:
-            right, dual_pages, right_map = (
-                (fixed, origins, fixed_map) if dual == "fixed" else (mono, mono_pages, mono_map)
-            )
+            right, dual_pages, right_map = mono, mono_pages, mono_map
+            if dual == "fixed":
+                right = fixed
+                dual_pages, right_map = supplements(src, fixed, fixed_map, pages, groups, stop, emit)
+                add_destinations(right, right_map, index)
             both, dual_map = _spread(src, right, dual_pages, right_map, stop, emit)
         docs.append(both)
         warnings = [
@@ -264,41 +249,33 @@ def render(
         for p, meta in enumerate(pages):
             for text in meta["warnings"]:
                 warnings.append({"page": p, "reason": text})
-        for key, spans in fixed_map.items():
-            if (
-                spans[0]["method"] == "note"
-                and mono_map[key][0]["method"] != "continuation"
-                and not index[key].get("note_only")
-                and (mode != "reading" or dual == "fixed")
-            ):
-                warnings.append(
-                    dict(page=index[key]["page"], block=key, reason=spans[0]["reason"] + "，译文见批注")
-                )
-        applied = set(candidate_ids)
+        applied = set(decision["candidates_used"])
         result = dict(
             protected_art=sum(artwork.protected(b) for b in blocks),
-            artwork_notes=[b["id"] for b in blocks if b.get("note_only")],
+            artwork_labels=[b["id"] for b in blocks if b.get("art_label")],
+            local_reflow=sorted(_reflow),
             continuation=bool(mode == "smart" and continuation),
-            overflow_blocks=[key for key, spans in mono_map.items() if spans[0]["method"] == "continuation"],
+            overflow_blocks=[
+                key
+                for key, spans in mono_map.items()
+                if any(t["method"] in ("legend", "continuation") for t in spans)
+            ],
             revision=rev,
             mode=mode,
             dual_mode=dual,
             source=digest(source),
-            unresolved=incomplete,
-            missing=missing,
-            review_skipped=skipped,
-            use_candidates=bool(skipped and use_candidates),
-            candidates_used=candidate_ids,
+            **decision,
             review_items=[
                 dict(
                     block=key,
                     page=index[key]["page"] + 1,
                     issues=index[key].get("issues", []),
+                    retry_failed=bool(index[key].get("delivery_error") or index[key].get("error")),
                     candidate_used=key in applied,
                 )
                 for key in incomplete
             ]
-            if skipped
+            if skipped or applied
             else [],
             warnings=warnings,
             outputs={},
@@ -311,7 +288,18 @@ def render(
             path = tmp / (name + ".pdf")
             emit(num, 2, "写出单语 PDF" if name == "mono" else "写出双语 PDF")
             trim_pdf(fitz, release=True)
+            printed = link_printed_dois(doc, lookup, index)
             _write(doc, path)
+            navigation = verify_navigation(src, path, stop, printed)
+            if (
+                navigation["broken_destinations"]
+                or navigation["missing_uris"]
+                or navigation["unexpected_uris"]
+                or not navigation["toc_ok"]
+            ):
+                warnings.append(
+                    dict(page=0, output=name, reason="书签、页内链接或文献网址与原件不符，请核对")
+                )
             issues = _check(path, seq, lookup, index, stop, emit)
             audit = inspect(
                 path, src, pages, index, seq, lookup, name == "dual" and dual != "paragraph", stop
@@ -333,18 +321,55 @@ def render(
                     warnings.append(dict(page=number - 1, reason=reason, output=name))
             result["outputs"][name] = dict(
                 file=path.name,
+                navigation=navigation,
                 audit=audit,
                 sha256=digest(path),
                 origins=seq,
                 locations=lookup,
                 coverage=check,
             )
+        if not _reflow:
+            retry = {
+                row["block"]
+                for out in result["outputs"].values()
+                for row in out["coverage"]["details"]
+                if row["reason"] == "译文回读异常"
+                and any(s["method"] == "replace" for s in out["locations"][row["block"]])
+            }
+            if retry:
+                emit(0, len(retry), "个别译区回读异常，改排可见续页")
+                for doc in reversed(docs):
+                    if not doc.is_closed:
+                        doc.close()
+                return render(
+                    source,
+                    saved,
+                    folder,
+                    rev,
+                    mode,
+                    dual,
+                    emit,
+                    stop,
+                    skip_review=skip_review,
+                    use_candidates=use_candidates,
+                    continuation=continuation,
+                    _reflow=retry,
+                )
         result["coverage"] = result["outputs"]["mono"]["coverage"]
+        from .inventory import ledger
+
+        result["inventory"] = ledger(result, index, pages, groups)
+        unknown = result["inventory"]["unclassified"]
+        if unknown:
+            warnings.extend({**item, "page": item["page"] - 1} for item in unknown)
+        if unknown or any(item["coverage"]["details"] for item in result["outputs"].values()):
+            result["partial"] = True
+            result["status"] = "部分已译" if decision["translated_count"] else "未翻译"
         result["coverage_alert"] = any(
             item["coverage"]["gaps"] or item["coverage"]["low"] for item in result["outputs"].values()
         )
         result["draft"] = bool(
-            missing
+            result["partial"]
             or any(row["issues"] for out in result["outputs"].values() for row in out["audit"])
             or result["coverage_alert"]
             or (not skipped and (incomplete or warnings))

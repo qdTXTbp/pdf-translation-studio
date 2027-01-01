@@ -66,6 +66,43 @@ def unmask(raw, values):
     return TAG.sub(lambda m: values[int(m[1]) - 1], raw)
 
 
+def recover_unknown(block, engine, lang):
+    earlier = block.get("pending") or block.get("text", "")
+    pair = getattr(engine, "pair", None)
+    if not (pair and hasattr(pair, "recover")) or block.get("confirmed") or block.get("locked"):
+        return False
+    if not ("<unk>" in earlier or re.search(r"(\S{3,45})\1{5,}", earlier)):
+        return False
+    engine.calls += 1
+    terms = () if block.get("conflicts") else block["terms"]
+    try:
+        fixed = pair.recover(block["src"], terms).strip()
+    except (ValueError, RuntimeError):
+        return False
+    from .export_policy import usable
+
+    if (
+        not usable(block["src"], fixed, lang)
+        or norm(fixed) == norm(earlier)
+        or re.search(r"(\S{3,45})\1{5,}", fixed)
+    ):
+        return False
+    # The pointer is an estimate. Keep source text and require independent
+    # checking even when the associated token is in the selected glossary.
+    trial = {**block, "text": ""}
+    review_result(trial, fixed, lang, auto_fix=False)
+    block.update(
+        text=block["src"],
+        pending=fixed,
+        reason="离线未知词或重复已重试，请对照原文",
+        issues=list(dict.fromkeys(["离线重试，词语和符号需核对", *trial["issues"]])),
+        retry_reason="离线未知词或重复",
+        force_flow=True,
+    )
+    block.setdefault("auto", []).append([earlier, fixed, "离线未知词修复"])
+    return True
+
+
 def repair(block, engine, lang):
     """A rejected retry must not change or discard the first model response."""
     if not (engine.pair or getattr(engine, "server", None)) or block.get("confirmed"):
@@ -112,7 +149,8 @@ def repair(block, engine, lang):
     if not candidate or changes(block["src"], candidate) or "<unk>" in candidate:
         return
     previous = block.get("pending") or block["text"]
-    if norm(candidate) == norm(previous) or len(candidate) < 0.55 * len(previous):
+    runaway = len(previous) > 3 * len(block["src"]) and re.search(r"(\S{3,45})\1{5,}", previous)
+    if norm(candidate) == norm(previous) or len(candidate) < 0.55 * len(previous) and not runaway:
         return
     trial = {**block, "text": "", "auto": []}
     review_result(trial, candidate, lang, auto_fix=False)

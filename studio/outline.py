@@ -77,6 +77,14 @@ def evidence(b):
         lines.append((label, row.get("text", ""), row.get("rect", [])))
         for g in row.get("unknown_glyphs", []):
             lines.append(("待核字形", f"{g['font']} · 偏移 {g['offset']}", g["rect"]))
+        for g in row.get("font_evidence", []):
+            lines.append(
+                (
+                    "字形还原",
+                    f"{g['symbol']} · {g['font']} · 字码 {g['code']} · 偏移 {g['offset']}",
+                    g["rect"],
+                )
+            )
     offset = 0
     parts = []
     for i, text in enumerate(sentences(b["src"]), 1):

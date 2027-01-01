@@ -123,7 +123,8 @@ class Palette(Dialog):
 class Window(QMainWindow):
     def __init__(self, prefs):
         super().__init__()
-        self.setWindowTitle("PDF 翻译工作台  ·  PDF Translation Studio")
+        preview = os.environ.get("PTS_QUALITY_PREVIEW") == "1"
+        self.setWindowTitle("PDF 翻译工作台  ·  " + ("翻译质量预览" if preview else "PDF Translation Studio"))
         self.setWindowIcon(QApplication.windowIcon())
         self.setAcceptDrops(True)
         self.prefs = prefs
@@ -167,7 +168,12 @@ class Window(QMainWindow):
         self.sidebar.setFixedWidth(213)
         intro = box(gap=1)
         intro.addWidget(label("PDF 翻译工作台", "title"))
-        intro.addWidget(label("Translation Studio", "micro"))
+        intro.addWidget(
+            label(
+                "翻译质量预览" if os.environ.get("PTS_QUALITY_PREVIEW") == "1" else "Translation Studio",
+                "micro",
+            )
+        )
         nav.addLayout(row(art("book", 40), intro, gap=9))
         nav.addSpacing(18)
         self.quick = button("快速操作   Ctrl K", self.command, "flat", "search")
@@ -188,7 +194,9 @@ class Window(QMainWindow):
             self.nav[key].setCheckable(True)
             nav.addWidget(self.nav[key])
         self.theme_btn = ib("moon", "切换明暗主题", self.toggle_theme)
-        self.version = label("  v" + VERSION, "micro")
+        self.version = label(
+            ("  预览 · 基于 v" if os.environ.get("PTS_QUALITY_PREVIEW") == "1" else "  v") + VERSION, "micro"
+        )
         nav.addLayout(row(self.version, None, self.theme_btn))
         main.addWidget(self.sidebar)
         surface = QWidget()
@@ -372,14 +380,32 @@ class Window(QMainWindow):
             self.toast(reply.get("message", "当前操作未完成。"), not reply.get("canceled"))
         elif data["op"] == "docx":
             self.toast("已保存双语阅读版至 " + reply["data"]["saved_docx"])
-        elif data["op"] == "export" and reply.get("data", {}).get("saved_to"):
+        elif data["op"] in ("export", "snapshot", "translate", "copy_saved") and reply.get("data", {}).get(
+            "saved_to"
+        ):
             path = Path(reply["data"]["saved_to"])
             self.prefs["output"] = str(path.parent)
             self.persist()
             warning = reply["data"].get("coverage_warning", "")
-            self.toast(warning + "已保存未校对的单语和双语 PDF 至 " + str(path), bool(warning))
-        elif data["op"] == "export" and reply.get("data", {}).get("save_error"):
+            status = reply["data"].get("status") or "未校对"
+            count = reply["data"].get("missing_count", 0)
+            detail = f"，{count} 段未译" if count else ""
+            self.toast(f"已保存（{status}{detail}） {path}  {warning}", bool(warning or count))
+        elif data["op"] in ("translate", "export") and reply.get("data", {}).get("save_error"):
+            from PySide6.QtWidgets import QFileDialog
+
             self.toast(reply["data"]["save_error"], True)
+            if edition := reply["data"].get("edition"):
+                folder = QFileDialog.getExistingDirectory(
+                    self, "另存位置不可写，选择新目录保存原试排版本", str(Path.home() / "Documents")
+                )
+                if folder:
+                    try:
+                        self.queue.append(
+                            dict(op="copy_saved", source_job=data["job"], edition=edition, save_to=folder)
+                        )
+                    except ValueError as exc:
+                        self.toast(str(exc), True)
         elif (
             data["op"] == "read"
             and self.current == "history"
@@ -435,7 +461,7 @@ class Window(QMainWindow):
         if not self.shutting and self.current == "review" and not self.pages["review"].can_leave():
             event.ignore()
             return
-        if self.queue.active:
+        if self.queue.active or self.queue.snapshot_run:
             event.ignore()
             if not self.shutting and ask(
                 self,

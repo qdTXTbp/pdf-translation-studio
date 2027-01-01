@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QHeaderView, QProgressBar, QStackedWidget, QWidget
 
 from . import library, recycle, store, theme
 from .engines import PROVIDERS, options, remote
-from .outputs import DirectExport, Editions
+from .outputs import DirectExport, Editions, save_progress
 from .paths import taskdir
 from .ui import (
     Combo,
@@ -80,7 +80,8 @@ class History(QWidget):
         self.stack.addWidget(full)
         self.query = entry("搜索题名、DOI、文件名、路径或 SHA")
         self.filter = Combo(
-            ["全部任务", "运行中", "待校对", "疑似漏译", "已完成", "可继续", "历史成品"], name="筛选任务"
+            ["全部任务", "运行中", "待校对", "待补译", "疑似漏译", "已完成", "可继续", "历史成品"],
+            name="筛选任务",
         )
         self.filter.setMaximumWidth(158)
         self.query.textChanged.connect(self.refresh)
@@ -104,7 +105,8 @@ class History(QWidget):
         body.addWidget(self.path)
         body.addWidget(self.detail)
         self.rescan = button("重新识别原件", self.rescan_job, "flat", "retry")
-        body.addLayout(row((self.alert, 1), self.rescan))
+        self.fill_gaps = button("仅补译缺项", lambda: self.retry_pages(missing=True), "flat", "retry")
+        body.addLayout(row((self.alert, 1), self.fill_gaps, self.rescan))
         self.more = ib("more", "其他任务操作", self.actions)
         self.remove_btn = button("删除任务", self.remove_task, "flat", "trash")
         self.remove_btn.setMinimumWidth(44)
@@ -202,7 +204,9 @@ class History(QWidget):
             job["display_state"] = job["state"]
             if self.in_trash or job["readonly"] or job["state"] not in ("已完成", "待校对", "已修订"):
                 continue
-            if "页面可见译文" not in job["message"] and store.legacy_scan(job["id"], job["revision"]):
+            if "段未译" in job["message"]:
+                job["display_state"] = "未翻译" if "未翻译 ·" in job["message"] else "部分已译"
+            elif "页面可见译文" not in job["message"] and store.legacy_scan(job["id"], job["revision"]):
                 job["display_state"] = "疑似漏译"
         old = self.current()
         count = len(values) if self.in_trash else recycle.count()
@@ -222,6 +226,11 @@ class History(QWidget):
             else f"{len(values)} 份文档   ·   "
             + str(sum(v["display_state"] in ("已修订", "待校对", "疑似漏译") for v in values))
             + " 份待校对"
+            + (
+                f"   ·   {missing} 份待补译"
+                if (missing := sum(v["display_state"] in ("部分已译", "未翻译") for v in values))
+                else ""
+            )
         )
         running = self.host.queue.active
         self.active.setVisible(bool(running))
@@ -234,8 +243,9 @@ class History(QWidget):
         f = self.filter.value()
         filters = {
             "运行中": store.BUSY | {"排队"},
-            "可继续": {"已暂停", "失败", "已中断"},
-            "待校对": {"待校对", "已修订", "疑似漏译"},
+            "待补译": {"部分已译", "未翻译"},
+            "可继续": {"已暂停", "失败", "已中断", "部分已译", "未翻译"},
+            "待校对": {"待校对", "已修订", "疑似漏译", "部分已译", "未翻译"},
         }
         self.jobs = [
             v
@@ -276,6 +286,7 @@ class History(QWidget):
     def inspect(self):
         j = self.current()
         self.alert.hide()
+        self.fill_gaps.hide()
         self.rescan.hide()
         self.adjust_actions()
         self.skip_btn.hide()
@@ -334,15 +345,23 @@ class History(QWidget):
         if s.get("call_limit"):
             detail += f" · 限额 {s['call_limit']} 次"
         self.detail.setText(detail if not j["readonly"] else "从旧版导入的只读成品。")
+        self.fill_gaps.setVisible(
+            bool(
+                j["revision"] and not busy and not j["readonly"] and (interrupted or "段未译" in j["message"])
+            )
+        )
         if interrupted:
             self.alert.setText(j["message"])
+            self.alert.show()
+        elif not busy and j["display_state"] in ("部分已译", "未翻译"):
+            self.alert.setText("已有内容可以保存。仅补译缺项会跳过人工修订和已有可用译文。")
             self.alert.show()
         elif not busy and j["display_state"] == "疑似漏译":
             self.alert.setText("旧版可能将扫描正文误判为插图。重新识别会新建任务，原记录保留。")
             self.alert.show()
             self.rescan.show()
         elif not busy and any(word in j["message"] for word in ("未见有效译文", "部分正文未显示译文")):
-            self.alert.setText("请在校对中检查保留原文的段落和批注。若漏识别扫描正文，可重新识别原件。")
+            self.alert.setText("请在校对中检查缺项和续页。若漏识别扫描正文，可重新识别原件。")
             self.alert.show()
             self.rescan.setVisible(bool(j["sha"]) and not j["readonly"])
         self.resume.setVisible(
@@ -352,15 +371,10 @@ class History(QWidget):
         self.resume.setAccessibleName("暂停" if busy else "继续")
         self.proof.setEnabled(not busy and (j["revision"] > 0 or bool(j["readonly"] and j["sha"])))
         self.export_btn.setEnabled(bool(j["revision"]) and not busy and not j["readonly"])
-        self.skip_btn.setVisible(
-            bool(
-                not busy
-                and j["revision"]
-                and (j["state"] in ("待校对", "已修订") or j["state"] == "已完成" and j["pending"])
-                and j["done"] == j["total"]
-                and not j["readonly"]
-            )
-        )
+        self.early = bool(busy or not j["revision"] or interrupted or j["done"] < j["total"])
+        self.skip_btn.setText("立即导出当前进度" if self.early else "跳过校对")
+        self.skip_btn.setVisible(not j["readonly"])
+        self.skip_btn.setEnabled(not self.host.queue.snapshot_run and not self.host.queue.after_pause)
 
     def proceed(self):
         j = self.current()
@@ -371,16 +385,22 @@ class History(QWidget):
             return
         self.enqueue_translation(j)
 
-    def enqueue_translation(self, j, failed=None):
+    def enqueue_translation(self, j, failed=None, *, missing=False):
         if j["settings"].get("engine") and remote(j["settings"]):
             if self.host.prefs["local_only"]:
                 self.host.toast("已启用仅本机翻译，无法恢复在线任务。请检查隐私设置。", True)
                 return
             if not ask(
                 self,
-                "重试失败段落？" if failed else "恢复在线翻译？",
-                (f"仅重试所选 {len(failed)} 页的失败段落。" if failed else "只继续所选的这一条任务。")
-                + "待译正文、图表外的标题与说明及命中术语将发送到以下服务，可能产生费用。\n"
+                "仅补译缺项？" if missing else "重试失败段落？" if failed else "恢复在线翻译？",
+                (
+                    f"仅补译所选 {len(failed)} 页的缺项。"
+                    if missing
+                    else f"仅重试所选 {len(failed)} 页的失败段落。"
+                    if failed
+                    else "只继续所选的这一条任务。"
+                )
+                + "待译文字、相关语境和命中术语将发送到以下服务，可能产生费用。\n"
                 + j["settings"]["endpoint"]
                 + "   ·   "
                 + j["settings"].get("model", ""),
@@ -390,10 +410,10 @@ class History(QWidget):
         self.host.notice.hide()
         item = dict(op="translate", job=j["id"])
         if failed:
-            item["failed_pages"] = sorted(failed)
+            item["missing_pages" if missing else "failed_pages"] = sorted(failed)
         self.host.queue.append(item)
 
-    def retry_pages(self):
+    def retry_pages(self, *, missing=False):
         from PySide6.QtWidgets import QInputDialog
 
         from .pipeline import page_range
@@ -401,25 +421,33 @@ class History(QWidget):
         j = self.current()
         if not j or self.in_trash or j["readonly"] or self.host.queue.busy(j["id"]):
             return
-        failed = store.failed_pages(j["id"])
+        failed = store.missing_pages(j["id"]) if missing else store.failed_pages(j["id"])
         if not failed:
-            self.host.toast("当前没有可重试的失败段落。尚未翻译的正文可用「继续」处理。")
+            self.host.toast(
+                "没有缺少可用译文的段落。来源不清请重新识别，显示异常请重新试排。"
+                if missing
+                else "当前没有可重试的失败段落。尚未翻译的正文可用「继续」处理。"
+            )
             return
         pages = ", ".join(str(n + 1) for n in list(failed)[:12])
         spec, ok = QInputDialog.getText(
             self,
-            "仅重试失败段落",
-            f"{len(failed)} 页共 {sum(failed.values())} 段失败  ·  页码 {pages}"
+            "仅补译缺项" if missing else "仅重试失败段落",
+            f"{len(failed)} 页共 {sum(failed.values())} 段{'缺少可用译文' if missing else '失败'}  ·  页码 {pages}"
             + (" …" if len(failed) > 12 else "")
-            + "\n输入页码，如 1-3,5。留空重试全部失败段，不改动已完成和未开始的段落。",
+            + (
+                "\n输入页码，如 1-3,5。留空补译所有缺项。跳过人工修订和已有完整译文。"
+                if missing
+                else "\n输入页码，如 1-3,5。留空重试全部失败段，不改动已完成和未开始的段落。"
+            ),
         )
         if not ok:
             return
         try:
             selected = set(failed).intersection(page_range(spec, j["page_count"]))
             if not selected:
-                raise ValueError("所选页没有可重试的失败段落。")
-            self.enqueue_translation(j, selected)
+                raise ValueError("所选页无可补译缺项。" if missing else "所选页没有可重试的失败段落。")
+            self.enqueue_translation(j, selected, missing=missing)
         except ValueError as exc:
             self.host.toast(str(exc), True)
 
@@ -448,8 +476,11 @@ class History(QWidget):
             Editions(self, self.host, j["id"]).exec()
 
     def skip_review(self):
-        if (j := self.current()) and not self.in_trash and not self.host.queue.busy(j["id"]):
-            DirectExport(self, self.host, j["id"]).exec()
+        if (j := self.current()) and not self.in_trash and not j["readonly"]:
+            if self.early:
+                save_progress(self, self.host, j["id"])
+            else:
+                DirectExport(self, self.host, j["id"]).exec()
 
     def eventFilter(self, obj, event):
         if (
@@ -487,7 +518,18 @@ class History(QWidget):
             self.more,
             [
                 ("查看任务原件", self.original, bool(j["sha"])),
+                ("立即导出当前进度", lambda: save_progress(self, self.host, j["id"]), not j["readonly"]),
+                (
+                    "跳过剩余翻译并导出",
+                    lambda: save_progress(self, self.host, j["id"], pause=True),
+                    not j["readonly"] and self.host.queue.busy(j["id"]),
+                ),
                 ("查看同一原件的所有译稿", lambda: self.query.setText(j["sha"]), bool(j["sha"])),
+                (
+                    "仅补译缺项…",
+                    lambda: self.retry_pages(missing=True),
+                    bool(j["revision"]) and not self.host.queue.busy(j["id"]) and not j["readonly"],
+                ),
                 (
                     "仅重试失败段落…",
                     self.retry_pages,
@@ -547,6 +589,8 @@ class History(QWidget):
 
     def delete_blocker(self, job):
         queue = self.host.queue
+        if queue.snapshot_run and queue.snapshot_run.data["source_job"] == job["id"]:
+            return "正在另存当前进度，请稍后再删除。"
         if queue.busy(job["id"]) or job["state"] in store.BUSY | {"排队"}:
             return "请先暂停此任务，待后台处理结束后再删除。"
         if queue.active and queue.active.data["op"] in ("migration", "backup"):

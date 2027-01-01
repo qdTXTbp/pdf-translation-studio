@@ -87,7 +87,8 @@ def test_skipping_does_not_disguise_missing_translations(tmp_path, monkeypatch):
     job = store.job(uid)
     m = store.products(uid)[1]
     assert job["state"] == "待校对" and job["done"] < job["total"]
-    assert m["missing"] and m["draft"] and not m["review_skipped"]
+    assert m["missing"] and m["draft"] and m["review_skipped"]
+    assert m["partial"] and m["status"] == "未翻译" and m["translated_count"] == 0
 
 
 def test_new_task_accepts_skip_for_current_batch_only(qtbot, tmp_path, monkeypatch):
@@ -129,7 +130,8 @@ def test_direct_export_latest_revision_with_stale_preview(qtbot, tmp_path, monke
     monkeypatch.setattr(w.queue, "append", queued.append)
 
     def submit(dialog):
-        assert not dialog.candidates.isChecked()
+        assert dialog.candidates.isChecked()
+        dialog.candidates.setChecked(False)
         dialog.path.setText(str(tmp_path))
         dialog.ok.click()
         return 1

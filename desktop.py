@@ -33,7 +33,12 @@ def gui():
     if os.name == "nt":
         import ctypes
 
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("PDFTranslationStudio.Desktop.2")
+        app_id = (
+            "PDFTranslationStudio.QualityPreview"
+            if os.environ.get("PTS_QUALITY_PREVIEW") == "1"
+            else "PDFTranslationStudio.Desktop.2"
+        )
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(app_id)
     from studio.desktop import run
 
     return run(sys.argv)

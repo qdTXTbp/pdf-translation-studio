@@ -46,12 +46,16 @@ def math_font(name):
     )
 
 
-def analyze(page):
+def analyze(page, *, raw=None):
+    from .font_evidence import resolve
     from .scans import invisible_text
 
-    native = page.get_text("dict", flags=FLAGS)
-    lines = [line for group in native["blocks"] for line in group.get("lines", [])]
-    text = "".join(s["text"] for line in lines for s in line["spans"])
+    if raw is None:
+        raw = page.get_text("rawdict", flags=FLAGS)
+    restored = resolve(page, raw) or 0
+    lines = [line for group in raw["blocks"] for line in group.get("lines", [])]
+    spans = [(s["font"], "".join(c["c"] for c in s["chars"])) for line in lines for s in line["spans"]]
+    text = "".join(t for _, t in spans)
     unknown = text.count("\ufffd")
     suspect = sum(unicodedata.category(c) in ("Co", "Cc", "Cs") and c not in "\r\n\t" for c in text)
     images = [fitz.Rect(i["bbox"]) for i in page.get_image_info() if i.get("bbox")]
@@ -59,7 +63,9 @@ def analyze(page):
     invisible = any(s.get("alpha", 255) == 0 for row in lines for s in row["spans"])
     hidden = bool(lines and (images or invisible) and invisible_text(page))
     witnesses = [
-        list(line["bbox"]) for line in lines if sum(len(s["text"].strip()) for s in line["spans"]) >= 4
+        list(line["bbox"])
+        for line in lines
+        if sum(bool(c["c"].strip()) for s in line["spans"] for c in s["chars"]) >= 4
     ]
     regions = [
         list(r)
@@ -73,15 +79,10 @@ def analyze(page):
     labels = []
     if unknown or suspect:
         labels.append("异常编码")
-    ambiguous = [s for row in lines for s in row["spans"] if undecoded(s["text"])]
-    restored = 0
-    if unknown and any(math_font(s["font"]) for s in ambiguous):
-        from .font_evidence import resolve
-
-        restored = resolve(page, page.get_text("rawdict", flags=FLAGS)) or 0
-        if restored:
-            labels.append("内嵌字形已还原")
-    symbols = bool(ambiguous) and all(math_font(s["font"]) for s in ambiguous)
+    ambiguous = [name for name, t in spans if undecoded(t)]
+    if restored:
+        labels.append("内嵌字形已还原")
+    symbols = bool(ambiguous) and all(math_font(name) for name in ambiguous)
     local = bool(ambiguous) and (
         symbols or (len(ambiguous) <= 12 and (unknown + suspect) * 5 < len(text.strip()))
     )

@@ -167,7 +167,7 @@ def test_inset_requires_language_instead_of_axis_ticks():
     )
 
 
-def test_comment_slots_do_not_cover_print_or_collide():
+def test_overflow_preserves_existing_annotation_without_adding_any():
     from studio.typesetting import replace
 
     with fitz.open() as doc:
@@ -180,8 +180,9 @@ def test_comment_slots_do_not_cover_print_or_collide():
             b.update(text="超长译文" * 60)
         mapping = replace(page, blocks, meta, True)
         assert len(mapping) == 2
-        assert all(v[0]["method"] == "note" for v in mapping.values())
+        assert all(v[0]["method"] == "overflow" for v in mapping.values())
         markers = [a.rect for a in page.annots()]
-        assert len(markers) == 3
+        assert len(markers) == 1
+        assert next(page.annots()).info["content"] == "Previous"
         assert all(not r.intersects(fitz.Rect(b["rect"])) for r in markers for b in blocks)
         assert all(not r.intersects(other) for i, r in enumerate(markers) for other in markers[i + 1 :])

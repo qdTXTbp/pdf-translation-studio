@@ -48,7 +48,7 @@ def inspect(path, original, metadata, blocks, origins, mapping, paired, stop):
             aligned = (
                 abs(page.rect.width - source.rect.width - offset) < 0.02
                 and abs(page.rect.height - source.rect.height) < 0.02
-                and all(span["method"] in ("source", "note", "replace", "anchor") for _, span in locations[i])
+                and all(span["method"] in ("source", "replace", "anchor") for _, span in locations[i])
             )
             row["aligned"] = aligned
             protected = [
@@ -60,11 +60,11 @@ def inspect(path, original, metadata, blocks, origins, mapping, paired, stop):
                 block = blocks[key]
                 box = fitz.Rect(span["rect"]) * page.rotation_matrix
                 method = span["method"]
-                if method in ("note", "source", "anchor"):
-                    if block.get("preserve") or method in ("note", "anchor"):
+                if method in ("source", "anchor"):
+                    if block.get("preserve") or method == "anchor":
                         protected.append((key, block["rect"]))
                     continue
-                if method not in ("paragraph", "replace", "table", "continuation"):
+                if method not in ("paragraph", "replace", "table", "continuation", "legend"):
                     continue
 
                 def flag(reason, k=key, target=issues):
@@ -83,6 +83,8 @@ def inspect(path, original, metadata, blocks, origins, mapping, paired, stop):
                     inner = fitz.Rect(span["rect"])
                     if paired:
                         inner = (inner - (offset, 0, offset, 0)) * source.derotation_matrix
+                    if block.get("art_label"):
+                        authorized.extend([*block["lines"], list(inner)])
                     if block.get("inset"):
                         if not (fitz.Rect(block["inset"]) + (-1, -1, 1, 1)).contains(inner):
                             flag("译文超出扫描片段边界")

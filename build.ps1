@@ -33,6 +33,8 @@ if (-not $Python) {
         Assert-ToolExit 'dependency install'
     }
 }
+$Version = (& $Python -X utf8 -c "from studio import VERSION; print(VERSION)")
+Assert-ToolExit 'version'
 if (-not $SkipTest) {
     & $Python -X utf8 -m pytest -q
     Assert-ToolExit 'tests'
@@ -44,12 +46,12 @@ Assert-ToolExit 'third party notices'
 & $Python -X utf8 -m PyInstaller --noconfirm packaging/studio.spec
 Assert-ToolExit 'PyInstaller'
 if ($SignUpdate) {
-    & $Python -X utf8 tools/sign_release.py --version 2.1.0 --tree --folder dist/PDFTranslationStudio
+    & $Python -X utf8 tools/sign_release.py --version $Version --tree --folder dist/PDFTranslationStudio
     Assert-ToolExit 'program signature'
 }
 $release = Join-Path $PSScriptRoot 'release'
 New-Item -Path $release -ItemType Directory -Force | Out-Null
-$name = 'PDFTranslationStudio-2.1.0-win-x64'
+$name = "PDFTranslationStudio-$Version-win-x64"
 $portable = Join-Path $release "$name-portable.zip"
 $artifacts = @($portable)
 & $Python -X utf8 tools/portable.py $portable
@@ -65,9 +67,9 @@ if (-not $SkipInstaller) {
     Assert-ToolExit 'installer'
     $artifacts += Join-Path $release "$name-setup.exe"
     if ($SignUpdate) {
-        & $Python -X utf8 tools/sign_release.py --version 2.1.0 --folder $release
+        & $Python -X utf8 tools/sign_release.py --version $Version --folder $release
         Assert-ToolExit 'update manifest'
-        $artifacts += Join-Path $release 'update-2.1.0.json'
+        $artifacts += Join-Path $release "update-$Version.json"
     }
 }
 $checks = foreach ($file in $artifacts) {

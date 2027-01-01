@@ -46,16 +46,26 @@ def joined(parts):
             if text and not (re.search(r"[\u3400-\u9fff]$", text) and re.match(r"[\u3400-\u9fff]", p))
             else ""
         )
-        if text.endswith("-") and re.search(r"(?:https?://|10\.\d{4,9}/)\S+-$", text, re.I):
-            gap = ""
-        elif text.endswith("-") and p[0].islower():
-            text = text[:-1]
+        if text.endswith(("-", "\u00ad")):
+            # A line-final soft hyphen is optional. Protect names, orbitals,
+            # identifier suffixes and pre-existing scientific compounds.
+            if text.endswith("\u00ad") or (
+                p[0].islower()
+                and re.search(r"[a-z]{2}-$", text)
+                and not re.search(r"(?:https?://|10\.\d{4,9}/)\S+-$", text, re.I)
+                and not re.search(
+                    r"\b(?:mixed|high|low|well|spin|iron|room|charge|temperature|non|two|three|cross|in|first|second|time|pressure)-$",
+                    text,
+                    re.I,
+                )
+            ):
+                text = text[:-1]
             gap = ""
         text += gap + p
     return text
 
 
-def _ocr(page, clip=None):
+def _ocr(page, clip=None, *, sideways=False, detail=False):
     performance.require_memory(512)
     import numpy as np
 
@@ -64,7 +74,11 @@ def _ocr(page, clip=None):
         from rapidocr_onnxruntime import RapidOCR
 
         _rapid = RapidOCR(intra_op_num_threads=performance.current().threads or 4, inter_op_num_threads=1)
-    sc = min(2.6, 2500 / max(page.rect.width, page.rect.height))
+    if detail and clip is not None:
+        tile = fitz.Rect(clip)
+        sc = min(4.2, 1200 / max(1, tile.width, tile.height))
+    else:
+        sc = min(2.6, 2500 / max(page.rect.width, page.rect.height))
     px = page.get_pixmap(
         matrix=fitz.Matrix(sc, sc),
         clip=fitz.Rect(clip) * page.rotation_matrix if clip is not None else None,
@@ -74,10 +88,15 @@ def _ocr(page, clip=None):
     )
     data = np.frombuffer(px.samples_mv, dtype=np.uint8).reshape(px.height, px.width, 3)[:, :, ::-1].copy()
     dx, dy = px.x, px.y
+    height = px.height
     del px
+    if sideways:
+        data = np.ascontiguousarray(np.rot90(data, -1))
     rows, _ = _rapid(data)
     lines = []
     for poly, txt, score in rows or []:
+        if sideways:
+            poly = [(y, height - x) for x, y in poly]
         xx, yy = zip(*poly)
         rect = fitz.Rect((min(xx) + dx) / sc, (min(yy) + dy) / sc, (max(xx) + dx) / sc, (max(yy) + dy) / sc)
         rect = rect * page.derotation_matrix
@@ -292,12 +311,13 @@ def _split_glyphs(line, cells):
         yield current
 
 
-def _text_lines(page, cells):
+def _text_lines(page, cells, raw=None):
     result = []
     from .font_evidence import resolve, scripts
 
-    raw = page.get_text("rawdict", flags=FLAGS)
-    resolve(page, raw)
+    if raw is None:
+        raw = page.get_text("rawdict", flags=FLAGS)
+        resolve(page, raw)
     for group in raw.get("blocks", []):
         if group.get("type") != 0:
             continue
@@ -306,7 +326,9 @@ def _text_lines(page, cells):
             for chars in _split_glyphs(line, cells):
                 main = max((s for _, s in chars), key=lambda s: len(s["chars"]))
                 box = combine(g["bbox"] for g, _ in chars)
-                src = "".join(g["c"] for g, s in chars).strip()
+                raw_line = "".join(g["c"] for g, s in chars)
+                leading = len(raw_line) - len(raw_line.lstrip())
+                src = raw_line.strip()
                 if not src:
                     continue
                 result.append(
@@ -316,17 +338,17 @@ def _text_lines(page, cells):
                         size=round(main["size"], 2),
                         color=main["color"],
                         scripts=[
-                            dict(offset=i, rect=boxlist(g["bbox"]), **g["script"])
+                            dict(offset=i - leading, rect=boxlist(g["bbox"]), **g["script"])
                             for i, (g, _) in enumerate(chars)
                             if "script" in g
                         ],
                         font_evidence=[
-                            dict(offset=i, rect=boxlist(g["bbox"]), **g["font_evidence"])
+                            dict(offset=i - leading, rect=boxlist(g["bbox"]), **g["font_evidence"])
                             for i, (g, _) in enumerate(chars)
                             if "font_evidence" in g
                         ],
                         unknown_glyphs=[
-                            dict(offset=i, font=s["font"], rect=boxlist(g["bbox"]))
+                            dict(offset=i - leading, font=s["font"], rect=boxlist(g["bbox"]))
                             for i, (g, s) in enumerate(chars)
                             if undecoded(g["c"])
                         ],
@@ -337,6 +359,7 @@ def _text_lines(page, cells):
                         bold=bool(main["flags"] & 16),
                         group=group.get("number", -1),
                         rot=abs(line["dir"][1]) > 0.1 or line["dir"][0] < 0,
+                        direction=list(line["dir"]),
                         rich=any(s["flags"] & 1 or "script" in g for g, s in chars),
                     )
                 )
@@ -380,16 +403,18 @@ def _prose_inset(extra):
     )
 
 
-def extract(page, ocr_mode="auto", *, cache=None, refresh=False):
+def extract(page, ocr_mode="auto", *, cache=None, refresh=False, include_labels=False, stop=lambda: False):
     """Return normalized blocks in unrotated PDF coordinates and page metadata."""
     from . import scans
 
-    evidence = analyze(page)
+    raw = page.get_text("rawdict", flags=FLAGS)
+    evidence = analyze(page, raw=raw)
     w, h = page.cropbox.width, page.cropbox.height
     image_rects = [list(x["bbox"]) for x in page.get_image_info() if x.get("bbox")]
     scanned = any(area(r) > 0.64 * w * h for r in image_rects)
     cells = _grid(page)
-    lines = _text_lines(page, cells)
+    lines = _text_lines(page, cells, raw)
+    del raw
     layered = bool(image_rects) and (evidence.hidden or scans.hidden_layer(lines, image_rects))
     unprinted = [v for v in lines if (v.get("hidden") and not layered) or v.get("mixed_hidden")]
     for line in unprinted:
@@ -415,6 +440,7 @@ def extract(page, ocr_mode="auto", *, cache=None, refresh=False):
         warns.append("含未核验的隐藏文字，未直接作为可译正文")
     partial = False
     protected_insets = []
+    sampled = {}
     if unreadable and not ocr:
         # A broken symbol font must not turn a reliable two-column page into a scan.
         for line in lines:
@@ -454,7 +480,10 @@ def extract(page, ocr_mode="auto", *, cache=None, refresh=False):
         if eligible:
             try:
                 for region in eligible:
+                    if stop():
+                        raise InterruptedError()
                     detected = recognize(page, _ocr, ocr_mode, cache, region, refresh)
+                    sampled[tuple(boxlist(region))] = detected
                     extra = [
                         v
                         for v in detected
@@ -470,7 +499,7 @@ def extract(page, ocr_mode="auto", *, cache=None, refresh=False):
                     elif extra:
                         protected_insets.append(boxlist(region))
                 if protected_insets:
-                    warns.append(f"{len(protected_insets)} 处图内标签或未确认扫描内容已保留，可框选识别")
+                    warns.append(f"{len(protected_insets)} 处图像已保留，请核对已识别的文字或框选识别")
             except InterruptedError:
                 raise
             except Exception as exc:
@@ -660,7 +689,11 @@ def extract(page, ocr_mode="auto", *, cache=None, refresh=False):
                     **({"scripts": v["scripts"]} if v.get("scripts") else {}),
                     **({"font_evidence": v["font_evidence"]} if v.get("font_evidence") else {}),
                     **({"fragments": v["fragments"]} if v.get("fragments") else {}),
-                    origin="hidden" if v.get("hidden") else "ocr" if v.get("ocr") else "pdf",
+                    origin="hidden"
+                    if v.get("hidden") or v.get("mixed_hidden")
+                    else "ocr"
+                    if v.get("ocr")
+                    else "pdf",
                 )
                 for v in rows
             ],
@@ -674,12 +707,18 @@ def extract(page, ocr_mode="auto", *, cache=None, refresh=False):
             issues=[risk] if risk else [],
             page=page.number,
             rotated=bool(a.get("rot")),
+            direction=a.get("direction", [1, 0]),
         )
         if a.get("inset"):
             item["inset"] = a["inset"]
         if a.get("cell"):
             item.update(cell=a["cell"], bound=a["bound"])
         blocks.append(item)
+    image_gaps = []
+    if include_labels and ocr_mode != "off" and not backdrop:
+        from .figures import image_labels
+
+        image_gaps = image_labels(page, blocks, image_rects, sampled, ocr_mode, cache, refresh, stop)
     blocks = _arrange(blocks, w, h)
     for j, b in enumerate(blocks):
         b["id"] = f"p{page.number + 1:05}-b{j + 1:05}-" + fingerprint([b["rect"], b["src"]])[:10]
@@ -693,8 +732,10 @@ def extract(page, ocr_mode="auto", *, cache=None, refresh=False):
         table_regions=[boxlist(r) for r in grids.values()],
         analysis=evidence.public(),
         unmapped=gaps,
+        image_gaps=image_gaps,
         strokes=strokes,
         protected_insets=protected_insets,
+        bitmaps=[boxlist(x) for x in image_rects],
         w=w,
         h=h,
         rot=page.rotation,
@@ -709,7 +750,16 @@ def extract(page, ocr_mode="auto", *, cache=None, refresh=False):
     return blocks, meta
 
 
-def parse(path, ocr_mode="auto", emit=lambda *args: None, stop=lambda: False, *, cache=None, spec=""):
+def parse(
+    path,
+    ocr_mode="auto",
+    emit=lambda *args: None,
+    stop=lambda: False,
+    *,
+    cache=None,
+    spec="",
+    include_labels=False,
+):
     blocks, pages = [], []
     with fitz.open(path) as doc:
         if doc.needs_pass:
@@ -723,7 +773,13 @@ def parse(path, ocr_mode="auto", emit=lambda *args: None, stop=lambda: False, *,
             if stop():
                 raise InterruptedError()
             emit(page.number, len(doc), "读取文字与表格")
-            b, meta = extract(page, ocr_mode if page.number in selected else "off", cache=cache)
+            b, meta = extract(
+                page,
+                ocr_mode if page.number in selected else "off",
+                cache=cache,
+                include_labels=include_labels,
+                stop=stop,
+            )
             blocks.extend(b)
             pages.append(meta)
             performance.trim_pdf(fitz, page.number)

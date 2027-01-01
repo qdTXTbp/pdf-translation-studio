@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from threading import Thread
 
 import pytest
@@ -128,6 +129,52 @@ def test_saved_draft_skip_uses_real_export_worker(qtbot, tmp_path, shared_profil
     assert after["state"] == "已完成" and before["calls"] == after["calls"]
     assert report["review_skipped"] and len(report["candidates_used"]) == 2
     assert not list((shared_profile / "cache").glob("*.request"))
+
+
+def test_always_skip_survives_batches_reopen_reflow_and_current_progress(
+    qtbot, tmp_path, shared_profile, api, monkeypatch
+):
+    from studio.outputs import save_progress
+
+    url, requests = api
+    destination = tmp_path / "自动另存"
+    destination.mkdir()
+    w = window(qtbot)
+    w.prefs["output"] = str(destination)
+    w.prefs["providers"]["openai"].update(endpoint=url, model="loopback")
+    w.home.fields.engine.choose("openai")
+    w.home.always.setChecked(True)
+    assert settings.preferences()["always_use_machine"]
+    monkeypatch.setattr(history_page.DirectExport, "exec", lambda *_: pytest.fail("unexpected review prompt"))
+    for n in range(2):
+        if n:
+            w.hide()
+            w = window(qtbot)
+            assert w.home.always.isChecked() and w.home.skip.isChecked()
+        path = short(tmp_path / f"article-{n}.pdf")
+        w.home.records = worker.inspect_files([str(path)])
+        w.home.refresh()
+        with qtbot.waitSignal(w.queue.completed, timeout=30000) as result:
+            w.home.run.click()
+        data, reply = result.args
+        assert reply["ok"] and "saved_to" in reply["data"], reply
+        uid = data["job"]
+        assert Path(reply["data"]["saved_to"]).parent == destination
+        assert store.products(uid)[1]["review_skipped"]
+        assert w.home.skip.isChecked()
+    count = len(requests)
+    revision = store.job(uid)["revision"]
+    with qtbot.waitSignal(w.queue.completed, timeout=25000) as result:
+        w.queue.append(dict(op="export", job=uid, mode="strict", dual="repeat"))
+    assert result.args[1]["ok"] and store.products(uid)[1]["review_skipped"]
+    before = store.job(uid)
+    with qtbot.waitSignal(w.queue.completed, timeout=25000) as result:
+        assert save_progress(w, w, uid, destination=str(destination))
+    assert result.args[1]["ok"] and result.args[1]["data"]["early_export"]
+    assert store.job(uid) == before and store.job(uid)["revision"] == revision
+    assert len(requests) == count and len(list(destination.glob("*/*.json"))) == 3
+    w.home.always.setChecked(False)
+    assert not settings.preferences()["always_use_machine"]
 
 
 def test_misconfigured_provider_returns_to_same_pdf(qtbot, tmp_path, monkeypatch):

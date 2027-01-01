@@ -131,6 +131,12 @@ class Preferences(QWidget):
         self.fix = QCheckBox("对普通漏译尝试补译，自动统一明确术语")
         self.fix.setChecked(self.p["auto_fix"])
         tl.addWidget(self.fix)
+        self.always = QCheckBox("总是跳过校对，直接采用机器译文")
+        self.always.setChecked(self.p.get("always_use_machine") is True)
+        tl.addWidget(self.always)
+        tl.addWidget(
+            label("新任务自动另存两份 PDF。保留人工修订，机器候选和未译内容在清单中标明。", "sub", True)
+        )
         tl.addWidget(label("保护科学数据始终开启。涉及数值、公式和单位的变更都需要确认。", "sub", True))
         self.qps = Combo(range(1, 13), self.p["qps"])
         self.qps.setAccessibleName("每秒请求上限")
@@ -281,7 +287,7 @@ class Preferences(QWidget):
         outer.addWidget(scroll(body))
         self.theme.currentIndexChanged.connect(self.appearance)
         self.scale.currentIndexChanged.connect(self.appearance)
-        for cb in [self.reduce, self.fix, self.mirror, self.local_only]:
+        for cb in [self.reduce, self.fix, self.mirror, self.local_only, self.always]:
             cb.toggled.connect(self.save)
         self.qps.currentIndexChanged.connect(self.save)
         self.cache.currentIndexChanged.connect(self.save)
@@ -354,6 +360,7 @@ class Preferences(QWidget):
             qps=self.qps.value(),
             mirror=self.mirror.isChecked(),
             auto_fix=self.fix.isChecked(),
+            always_use_machine=self.always.isChecked(),
             local_only=self.local_only.isChecked(),
             cache_mb=self.cache.value(),
         )
@@ -361,6 +368,9 @@ class Preferences(QWidget):
 
     def refresh(self):
         self.update_status()
+        self.always.blockSignals(True)
+        self.always.setChecked(self.p.get("always_use_machine") is True)
+        self.always.blockSignals(False)
         for w in (self.theme, self.scale, self.mirror, self.qps):
             w.blockSignals(True)
         self.theme.choose(self.p["theme"])

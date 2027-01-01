@@ -228,7 +228,7 @@ class Fields(QFrame):
         lay.addLayout(row(field("文档类型", self.genre), field("排版策略", self.mode), gap=10))
         self.mode_tip = label("", "sub", True)
         lay.addWidget(self.mode_tip)
-        self.continuation = QCheckBox("放不下的正文另排续页")
+        self.continuation = QCheckBox("优先保留易读字号，拥挤段落另排续页")
         self.continuation.setChecked(prefs.get("continuation", True))
         self.continuation.toggled.connect(self.sync)
         lay.addWidget(self.continuation)
@@ -321,8 +321,8 @@ class Fields(QFrame):
         self.dual_title.setVisible(reading)
         self.mode_tip.setText(
             {
-                "smart": "正文按原栏调整，图表内部文字保留原样。",
-                "strict": "优先保持原位置，放不下的译文随页批注。",
+                "smart": "正文按栏调整。图表中的标签安全替换或另排译名对照。",
+                "strict": "优先保持原位置，放不下的译文附在原页之后。",
                 "reading": "按阅读顺序重新分页，允许为长译文增加续页。",
             }[self.mode.value()]
         )
@@ -470,11 +470,14 @@ class Home(QWidget):
         self.contents.addWidget(self.drop, 1)
         self.checks, guard = frame("panel", pad=(20, 15, 20, 17), gap=9)
         guard.addLayout(row(label("质量与版面保护", "title"), None, label("分级校对", "badge")))
-        self.skip = QCheckBox("跳过人工校对，直接生成单语和双语 PDF")
+        self.always = QCheckBox("总是跳过校对，直接采用机器译文")
+        self.always.toggled.connect(self.remember_review)
+        guard.addWidget(self.always)
+        self.skip = QCheckBox("本批跳过人工校对，直接生成单语和双语 PDF")
         self.candidates = QCheckBox("采用待确认的机器译文（数字或公式可能有误）")
         self.review_note = label("", "sub", True)
         self.skip.toggled.connect(self.review_options)
-        self.review_options(False)
+        self.reset_review()
         guard.addWidget(self.skip)
         guard.addWidget(self.candidates)
         guard.addWidget(self.review_note)
@@ -511,14 +514,27 @@ class Home(QWidget):
             self.shortcut.setVisible(not narrow)
         self.cover.setVisible(self.width() >= 980 or 560 <= self.width() < 795)
 
+    def reset_review(self):
+        direct = self.host.prefs.get("always_use_machine") is True
+        self.always.blockSignals(True)
+        self.always.setChecked(direct)
+        self.always.blockSignals(False)
+        self.skip.setChecked(direct)
+        self.candidates.setChecked(direct)
+        self.review_options(direct)
+
+    def remember_review(self, enabled):
+        self.host.prefs["always_use_machine"] = enabled
+        self.host.persist()
+        self.reset_review()
+
     def review_options(self, direct):
         self.candidates.setVisible(direct)
-        if not direct:
-            self.candidates.setChecked(False)
+        self.candidates.setChecked(direct)
         self.review_note.setText(
-            "仍执行自动检测。默认保留有疑问的原文，未核查项随 PDF 写入清单，稍后仍可校对。"
+            "先检查并补译，再另存两份 PDF 和清单。人工修订优先。取消本批勾选可临时恢复人工校对。"
             if direct
-            else "普通漏译会尝试补译，明确的术语可自动统一。数字、单位和公式有变化时，先交由你确认。"
+            else "先补译缺项。草稿优先显示可用的机器候选，数字、单位和公式的风险会列入清单。"
         )
 
     def options_changed(self):
@@ -526,6 +542,8 @@ class Home(QWidget):
         self.select()
 
     def refresh(self):
+        if self.always.isChecked() != (self.host.prefs.get("always_use_machine") is True):
+            self.reset_review()
         self.fields.refresh()
         self._display()
 
@@ -720,6 +738,9 @@ class Home(QWidget):
         edit.pages = self.overrides.get(path, {}).get("pages", self.fields.pages)
         edit.sync()
         dialog.layout_box.addWidget(edit)
+        manual = QCheckBox("仅此文档人工校对")
+        manual.setChecked(self.overrides.get(path, {}).get("manual_review", False))
+        dialog.layout_box.addWidget(manual)
 
         def reset():
             self.overrides.pop(path, None)
@@ -727,7 +748,7 @@ class Home(QWidget):
 
         dialog.actions("仅应用到此文件", extra=button("随批次设置", reset, "flat"))
         if dialog.exec():
-            self.overrides[path] = dict(prefs=preferences, pages=edit.pages)
+            self.overrides[path] = dict(prefs=preferences, pages=edit.pages, manual_review=manual.isChecked())
         self._display(idx)
 
     def preflight(self):
@@ -744,7 +765,7 @@ class Home(QWidget):
         r = self.records[i]
         override = self.overrides.get(r["path"])
         data = settings.snapshot(override["prefs"]) if override else self.fields.data()
-        data.update(pages="", skip_review=False, use_candidates=False)
+        data.update(pages="", skip_review=False, use_candidates=True)
         key = store.create(r["path"], data)
         self.host.show_task(key)
         self.host.queue.append(dict(op="read", job=key))
@@ -765,10 +786,8 @@ class Home(QWidget):
                     data = self.fields.data()
                 if rec.get("rescan"):
                     data["ocr"] = "always"
-                data.update(
-                    skip_review=self.skip.isChecked(),
-                    use_candidates=self.skip.isChecked() and self.candidates.isChecked(),
-                )
+                direct = self.skip.isChecked() and not (override or {}).get("manual_review")
+                data.update(skip_review=direct, use_candidates=not direct or self.candidates.isChecked())
                 chosen = sorted(page_range(data["pages"], rec["pages"]))
                 if trial:
                     data["pages"] = ",".join(str(v + 1) for v in chosen[:3])
@@ -840,7 +859,7 @@ class Home(QWidget):
         if destinations and not ask(
             self,
             "确认向所选翻译服务发送文本",
-            "待译正文、图表外的标题与说明及命中术语将发送给以下服务，可能产生费用。\n\n"
+            "所选页的待译文字、图表标签、文献题名、相邻语境和命中术语将发送给以下服务，可能产生费用。\n\n"
             + "\n".join(sorted(destinations)),
             "继续翻译",
         ):
@@ -855,5 +874,5 @@ class Home(QWidget):
             return
         self.records.clear()
         self.overrides.clear()
-        self.skip.setChecked(False)
+        self.reset_review()
         self._display()

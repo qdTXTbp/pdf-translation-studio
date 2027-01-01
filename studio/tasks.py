@@ -71,7 +71,8 @@ class Process(QObject):
             return
         self.stopped = True
         request_path(self.ticket, "cancel").touch()
-        QTimer.singleShot(delay, self, self.kill)
+        if delay is not None:
+            QTimer.singleShot(delay, self, self.kill)
 
     def kill(self):
         if not self.ended and self.proc.state() != QProcess.ProcessState.NotRunning:
@@ -134,6 +135,47 @@ class Queue(QObject):
         # QObject.event() must remain callable when Qt attaches a child process.
         self.last_progress = {}
         self.shutting = False
+        self.snapshot_run = None
+        self.after_pause = None
+
+    def snapshot(self, data, *, pause=False):
+        """An isolated, read-only worker can run while the writer keeps translating."""
+        key = data["source_job"]
+        if self.shutting or self.snapshot_run or self.after_pause:
+            raise ValueError("已有进度正在另存，请稍候。")
+        if pause and self.busy(key):
+            if self.active and owner(self.active.data) == key:
+                if self.active.data["op"] != "translate":
+                    raise ValueError("当前正在执行其他操作，请选择立即导出当前进度。")
+                if store.request_stop(key, self.active.data["attempt"]):
+                    self.after_pause = data
+                    self.active.cancel(delay=None)
+                    self.changed.emit()
+                    return
+            else:
+                if not any(d.get("job") == key and d["op"] == "translate" for d in self.waiting):
+                    raise ValueError("当前任务未在翻译队列中。")
+                self.cancel(key)
+        self._snapshot(data)
+
+    def _snapshot(self, data):
+        self.snapshot_run = Process(data, self)
+        self.snapshot_run.done.connect(self._snapshot_done)
+        try:
+            self.snapshot_run.launch()
+        except (OSError, ValueError, RuntimeError):
+            self.snapshot_run.deleteLater()
+            self.snapshot_run = None
+            self.completed.emit(data, dict(ok=False, message="无法创建快照，请检查工作区可用空间。"))
+        self.changed.emit()
+
+    def _snapshot_done(self, result):
+        data = self.snapshot_run.data
+        self.snapshot_run = None
+        self.completed.emit(data, result)
+        self.changed.emit()
+        if not self.active and not self.waiting:
+            self.idle.emit()
 
     def busy(self, key):
         return bool(
@@ -154,7 +196,8 @@ class Queue(QObject):
         if self.active:
             return
         if self.shutting or not self.waiting:
-            self.idle.emit()
+            if not self.snapshot_run:
+                self.idle.emit()
             return
         data = self.waiting.popleft()
         if key := data.get("job"):
@@ -203,6 +246,9 @@ class Queue(QObject):
     def _complete(self, data, result):
         self.active = None
         self.last_progress = {}
+        if self.after_pause and not self.shutting:
+            request, self.after_pause = self.after_pause, None
+            self._snapshot(request)
         if result.get("pressure"):
             self.pause_compute()
         self.completed.emit(data, result)
@@ -252,11 +298,14 @@ class Queue(QObject):
 
     def stop_all(self):
         self.shutting = True
+        self.after_pause = None
+        if self.snapshot_run:
+            self.snapshot_run.cancel(delay=None)
         for item in self.waiting:
             if key := item.get("job"):
                 store.set_state(key, "已暂停", "已保存")
         self.waiting.clear()
         if self.active:
             self.active.cancel()
-        else:
+        elif not self.snapshot_run:
             self.idle.emit()

@@ -23,7 +23,8 @@ ELEMENTS = set(
     "Db Sg Bh Hs Mt Ds Rg Cn Nh Fl Mc Lv Ts Og".split()
 )
 ATOM = r"[A-Z][a-z]?[0-9₀-₉]*"
-CHEM = rf"(?<![A-Za-z])(?:{ATOM}|\((?:{ATOM})+\)[0-9₀-₉]*)+(?:·[0-9₀-₉]*(?:{ATOM})+)*(?:[⁰¹²³⁴⁵⁶⁷⁸⁹]*[⁺⁻])?(?![A-Za-z])"
+GROUP = rf"\((?:{ATOM})+(?:,(?:{ATOM})+)*\)[0-9₀-₉]*"
+CHEM = rf"(?<![A-Za-z])(?:{ATOM}|{GROUP})+(?:·(?:[0-9₀-₉]+|n)?(?:{ATOM})+)*(?:[⁰¹²³⁴⁵⁶⁷⁸⁹]*[⁺⁻])?(?![A-Za-z])"
 FORMULA = re.compile(
     rf"{CHEM}|[⁰¹²³⁴⁵⁶⁷⁸⁹₀-₉₊₋⁺⁻α-ωΑ-Ω∫∑√∞≠≤≥±×÷≈]|(?<![A-Za-z])[A-Za-z]\s*[\^_=]\s*[a-zA-Zα-ωΑ-Ω0-9+\-]+"
 )
@@ -225,6 +226,16 @@ def _calendar_pair(src, tgt):
     return src, tgt
 
 
+def measured_pairs(value):
+    value = WORD_UNIT.sub(lambda m: " " + ALIASES[m[1]], value.replace("−", "-").replace("µ", "μ"))
+    values = []
+    for m in NUM.finditer(value):
+        if unit := QUANTITY_UNIT.match(value, m.end()):
+            number = re.sub(r"\s+", "", m[0])
+            values.append((re.sub(r"^([+\-±]?)\.", r"\g<1>0.", number), unit[0].strip()))
+    return values
+
+
 def changes(src, tgt):
     a, b = symbols(src), symbols(tgt)
     if a["数值"] != b["数值"] and "月" in src + tgt:
@@ -236,6 +247,11 @@ def changes(src, tgt):
     diff = [(k + "顺序" if Counter(a[k]) == Counter(b[k]) else k) for k in a if a[k] != b[k]]
     if "单位" not in diff and unit_forms(src)[0] != unit_forms(tgt)[0]:
         diff.append("单位译名")
+    if len(a["单位"]) > 1 and Counter(a["单位"]) == Counter(b["单位"]):
+        if Counter(measured_pairs(src)) != Counter(measured_pairs(tgt)):
+            diff.append("数值与单位配对")
+    if "□" in tgt and "□" not in src:
+        diff.append("未识别词或公式标记")
     return diff + risks(src, tgt)
 
 
@@ -295,6 +311,26 @@ def keep(s):
     )
 
 
+def copied_sentences(source, text, target):
+    """Find entire unchanged sentences. A retained proper name alone is not a gap."""
+    if (
+        target not in ("zh", "zh-TW")
+        or not text
+        or not CJK.search(text)
+        or not re.search(r"[A-Za-z]{2,}", text)
+    ):
+        return []
+    original = {norm(s).rstrip(".。!?！？") for s in sentences(source)}
+    return [
+        s
+        for s in sentences(text)
+        if not CJK.search(s)
+        and len(re.findall(r"[A-Za-z]{2,}", s)) >= 4
+        and norm(s).rstrip(".。!?！？") in original
+        and not keep(s)
+    ]
+
+
 def diagnose(block, target="zh"):
     src, txt = block["src"], block.get("text", "")
     if block.get("preserve"):
@@ -319,6 +355,13 @@ def diagnose(block, target="zh"):
         warnings.append("疑似漏译")
     if target.startswith("zh") and re.search(r"[A-Za-z]{3,}", src) and len(src) > 20 and not CJK.search(txt):
         warnings.append("缺少中文")
+    if target.startswith("zh") and CJK.search(txt) and block.get("kind") != "references":
+        if copied_sentences(src, txt, target):
+            warnings.append("残留未译句")
+        for segment in re.findall(r"(?:[A-Za-z]{2,}[\s,]+){4,}[A-Za-z]{2,}", txt):
+            if segment.casefold() in src.casefold():
+                warnings.append("疑似英文残留")
+                break
     if "\ufffd" in txt or re.search(r"(\S{7,50})\1{3,}", txt):
         warnings.append("异常文本")
     if not block.get("confirmed"):
@@ -419,6 +462,7 @@ def for_delivery(record, stop=lambda: False):
             raise InterruptedError()
         if (
             b.get("confirmed")
+            or b.get("locked")
             or b.get("preserve")
             or b.get("skip")
             or b.get("error")

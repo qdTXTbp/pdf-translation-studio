@@ -6,6 +6,10 @@ from collections import Counter
 
 from .crystal import PATTERN, literals
 
+# A sample identifier can be different in a caption and the methods. Do not
+# "correct" it by majority voting. Compare each occurrence to its own source.
+SAMPLE_ID = re.compile(r"(?<![a-zA-Z0-9])[A-Z]{2,8}(?:[-‐])?\d{2,8}(?:[-‐]?[A-Z]\d?)?(?![a-zA-Z0-9])")
+
 ENTITY = re.compile(
     r"(?<![A-Za-z])([A-Z](?:[0-9]{1,3})?|[a-zα-ω])\s*(?:的?(?:厚度|压力|温度|长度|浓度|含量|质量|数值|值|宽度|峰位|直径|高度)|(?:thickness|pressure|temperature|length|mass|width)\s+)?(?:=|:|：|为|是|测得|was|is|at|has|gave|yielded|measured|showed)\s*([±+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[Ee][-+]?\d+)?)"
 )
@@ -18,7 +22,7 @@ NEG = re.compile(
 )
 DIRECTIONS = [
     r"\b(?:increase[ds]?|increasing|rose|rises?|rising|higher|larger|greater|exceeds?|above|stronger)\b|增加|增大|上升|提高|高于|大于|超过|升高|增强|更高|更大|更强",
-    r"\b(?:decrease[ds]?|decreasing|fell|falls?|falling|lower|smaller|less|below|reduced?|weaker)\b|减少|减小|下降|降低|低于|小于|减弱|更低|更小|更弱",
+    r"\b(?:decrease[ds]?|decreasing|decline[ds]?|declining|fell|falls?|falling|lower|smaller|less|below|reduced?|weaker)\b|减少|减小|下降|降低|低于|小于|减弱|更低|更小|更弱",
 ]
 LANG = {
     "en": "the a an in from with are is this was and as that of for by to on were between",
@@ -106,7 +110,7 @@ QUALIFIERS = (
 )
 _QUALIFIER_WORDS = re.compile("|".join(f"({en}|{zh})" for en, zh in QUALIFIERS), re.I)
 _EXPLICIT_TREND = re.compile(
-    r"\b(?:increas(?:e[ds]?|ing)|decreas(?:e[ds]?|ing)|rose|fell|stronger|weaker|higher than|lower than|greater than|less than)\b|增加|增大|上升|升高|减少|减小|下降|降低|高于|低于|更强|更弱",
+    r"\b(?:increas(?:e[ds]?|ing)|decreas(?:e[ds]?|ing)|declin(?:e[ds]?|ing)|rose|fell|stronger|weaker|higher than|lower than|greater than|less than)\b|增加|增大|上升|升高|减少|减小|下降|降低|高于|低于|更强|更弱",
     re.I,
 )
 
@@ -126,9 +130,65 @@ def _urls(s):
     return sorted(u.rstrip(".,);") for u in re.findall(r"https?://[a-zA-Z0-9_./%:\-?=+#&~]+", s, re.I))
 
 
+def relations(src, txt):
+    """Only flag a relation supported by lexical evidence on the source side."""
+    result = []
+    if Counter(SAMPLE_ID.findall(src)) != Counter(SAMPLE_ID.findall(txt)):
+        result.append("样品编号")
+    if not re.search("[一-龥]", txt) or not re.search("[a-zA-Z]{3}", src):
+        return result
+    limits = (
+        (
+            r"\b(?:may|might|could|possibly|probably|perhaps|likely|seem[s]?|suggests?|appears? to)\b",
+            r"可能|或许|也许|大概|或可|或为|可[能以]?|很有希望|似乎|看来|推测|提示|表明|倾向|不排除|也能",
+            "可能性",
+        ),
+        (
+            r"\b(?:no|not|without|never)\b[^.;]{0,145}\b(?:observ\w+|identifi\w+|detect\w+|found|seen|discern\w+|recogniz\w+)\b",
+            r"(?:没[有能]?|未|不|无[法]?|难以|不能).{0,22}(?:发现|查明|辨|观察|见|检测|检出|识别|找到|确定|显示|证实)",
+            "观察范围",
+        ),
+        (
+            r"\b(?:because|therefore|consequently|thus|due to|result(?:s|ed)? in|led to|caused by)\b",
+            r"因|故|由于|为此|所以|导致|引起|归因|使|从而|造成|可见|于是|所致|缘于",
+            "因果关系",
+        ),
+        (
+            r"\b(?:except(?:ing)?|apart from|with the exception of)\b",
+            r"除|例外|之外|仅|唯[一独]|只有",
+            "例外范围",
+        ),
+    )
+    for english, chinese, label in limits:
+        test = re.sub(r"\b(?:in|during|by|from|since|until)\s+May\b", "", src) if label == "可能性" else src
+        if re.search(english, test, re.I) and not re.search(chinese, txt):
+            result.append(label)
+    if re.search(r"\b(?:peak|maximum)\b", src, re.I) and re.search(r"\bintegrated intensit", src, re.I):
+        if not (re.search(r"峰[值高顶]?|最大", txt) and re.search(r"积分|峰面积", txt)):
+            result.append("峰高与积分强度")
+    if (
+        re.search(r"\b(?:all|each)\b", src, re.I)
+        and re.search(r"\b(?:except|exception)\b", src, re.I)
+        and re.search(r"\bsignificant", src, re.I)
+    ):
+        # The exception may qualify significance alone, not the sign of the trend.
+        if (
+            re.search(r"\b(?:all|each)\b[^.;]{0,105}\b(?:decreas\w+|declin\w+|fell|increas\w+)\b", src, re.I)
+            and re.search(r"(?:显著|明显|大幅)", txt)
+            and re.search(r"(?:除.{1,20}外|除了.{1,18})[^。；]{0,18}(?:降低|下降|增加|升高|减小)", txt)
+            and not re.search(
+                r"(?:均|都|全部|所有).{0,12}(?:降低|下降|增加|升高|减小)[，。；]", txt.split("除")[0]
+            )
+        ):
+            result.append("显著性的例外范围")
+        if not re.search(r"显著|明显|大幅", txt):
+            result.append("显著性")
+    return result
+
+
 def risks(src, txt):
     a, b = anchors(src), anchors(txt)
-    diff = [k for k in a if a[k] != b[k]]
+    diff = [k for k in a if a[k] != b[k]] + relations(src, txt)
     if _negations(src) != _negations(txt) and (
         re.search("[一-龥]", txt + src) or src.isascii() and txt.isascii()
     ):

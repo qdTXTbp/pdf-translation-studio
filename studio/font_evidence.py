@@ -6,11 +6,14 @@ execute font code or generalize a raw character code to other fonts.
 """
 
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
+from pathlib import Path
 
 import pymupdf as fitz
 
+from . import reviewed_glyphs
 from .analysis import FLAGS
+from .paths import digest
 
 _NAMES = {
     "MTMI": {"Delta1": "Δ", "Delta": "Δ", "Sigma1": "Σ", "Sigma": "Σ"},
@@ -86,6 +89,25 @@ def _spans(raw):
 
 def resolve(page, raw):
     """Return evidence on a private rawdict only, leaving the PDF untouched."""
+    restored = _declared_resolution(page, raw) or 0
+    if not any(
+        s["font"] == reviewed_glyphs.NAME and any(c["c"] == "\ufffd" for c in s["chars"]) for s in _spans(raw)
+    ):
+        return restored
+    try:
+        doc = page.parent
+        if doc.is_dirty or not doc.name or not Path(doc.name).is_file():
+            return restored
+        # Cache only on the open document, never on a reusable filename or a font name.
+        if not hasattr(doc, "_pts_review_sha"):
+            doc._pts_review_sha = digest(doc.name)
+        restored += reviewed_glyphs.apply_review(page, raw, doc._pts_review_sha, Counter())
+    except (AttributeError, ValueError, RuntimeError, TypeError, KeyError, IndexError, OSError):
+        pass
+    return restored
+
+
+def _declared_resolution(page, raw):
     suspect = [
         (span["font"], c)
         for span in _spans(raw)

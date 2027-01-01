@@ -48,7 +48,7 @@ def test_worker_reading_copy(tmp_path, monkeypatch):
         text = "".join(n.text or "" for n in tree.iter("{" + word.W + "}t"))
         for part in (
             "核对表头",
-            "图表批注",
+            "已确认",
             "<1> & 表格。",
             "∑𝑥ᵢ²",
             "Fe³⁺",
@@ -57,6 +57,7 @@ def test_worker_reading_copy(tmp_path, monkeypatch):
             "10.1234/fixture",
         ):
             assert part in text
+        assert "图表批注" not in text
         assert str(tmp_path) not in text and "STIX Two Math" in body.decode()
         assert all(x["id"] in text for x in store.record(key)["blocks"])
         assert len(list(tree.iter("{" + word.DRAW + "/main}blip"))) == len(doc)
@@ -72,7 +73,7 @@ def test_worker_reading_copy(tmp_path, monkeypatch):
             assert header[32:] == original[32:]
         assert not any(b"External" in z.read(x) for x in z.namelist() if x.endswith(".rels"))
     result = [json.loads(s) for s in library.exchange(key, tmp_path, "jsonl").read_text("utf8").splitlines()]
-    assert any(row["status"] == "图表批注" and "核对表头" in row["translation"] for row in result)
+    assert any(row["status"] == "已确认" and "核对表头" in row["translation"] for row in result)
 
 
 def test_word_no_partial_copy_on_cancel_stale_or_oversize(tmp_path, monkeypatch):

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 import os
+import re
 import secrets
 import socket
 import subprocess
@@ -194,6 +195,36 @@ class LocalServer:
             self.job = None
 
 
+def _unknown_source(pieces, weights, terms):
+    """Expand a pointer into a SentencePiece fragment to its original token."""
+    if not weights or len(pieces) != len(weights):
+        return "□"
+    j = max(range(len(weights)), key=weights.__getitem__)
+    fragment = pieces[j].lstrip("▁")
+    if weights[j] < 0.22 or not fragment:
+        return "□"
+    if fragment in ("Å", "·", "µ", "μ", "×", "°", "±", "−", "⊥", "⁺", "⁻", "∥"):
+        return fragment
+    left = j
+    while left and not pieces[left].startswith("▁") and pieces[left - 1].isalpha():
+        left -= 1
+    if (
+        left
+        and not pieces[left].startswith("▁")
+        and pieces[left - 1].startswith("▁")
+        and pieces[left - 1][1:].isalpha()
+    ):
+        left -= 1
+    right = j + 1
+    while right < len(pieces) and pieces[right].isalpha():
+        right += 1
+    word = "".join(pieces[left:right]).lstrip("▁")
+    if not re.fullmatch(r"[A-Za-zÀ-ž]{2,60}", word):
+        return "□"
+    translations = {v for k, v in terms if k.casefold() == word.casefold() and v}
+    return next(iter(translations)) if len(translations) == 1 else word
+
+
 class Pair:
     """The packaged OPUS models use SentencePiece and a CTranslate2 decoder."""
 
@@ -218,6 +249,13 @@ class Pair:
         self.target = target
 
     def run(self, text):
+        return self._decode(text)
+
+    def recover(self, text, terms):
+        """Only on an incomplete result. Keep the normal decoder unchanged."""
+        return self._decode(text, recover=True, terms=terms)
+
+    def _decode(self, text, recover=False, terms=()):
         pieces = self.sp.encode(text, out_type=str)
         group = []
         while pieces:
@@ -243,7 +281,17 @@ class Pair:
             max_decoding_length=512,
             max_input_length=0,
             disable_unk=False,
-            repetition_penalty=1.06,
+            repetition_penalty=1.10 if recover else 1.06,
+            no_repeat_ngram_size=5 if recover else 0,
+            return_attention=recover,
         )
-        lines = ["".join(result.hypotheses[0]).replace("▁", " ").strip() for result in out]
+        lines = []
+        for source, result in zip(group, out, strict=True):
+            tokens = list(result.hypotheses[0])
+            if recover:
+                attn = result.attention[0] if result.attention else []
+                for n, word in enumerate(tokens):
+                    if word == "<unk>":
+                        tokens[n] = _unknown_source(source, attn[n] if n < len(attn) else [], terms)
+            lines.append("".join(tokens).replace("▁", " ").strip())
         return ("" if self.target == "zh" else " ").join(lines)

@@ -7,11 +7,12 @@ from contextlib import ExitStack, contextmanager, nullcontext
 
 from . import artwork, performance, store
 from .documents import parse, release_ocr
-from .engines import TEMPLATE_VERSION, Engine
+from .engines import TEMPLATE_VERSION, BudgetExhausted, Engine
+from .export_policy import needs_translation, usable
 from .layout import render
-from .local_guard import repair
+from .local_guard import recover_unknown, repair
 from .paths import fingerprint, taskdir
-from .quality import CJK, changes, diagnose, for_delivery, norm, review_result
+from .quality import CJK, changes, copied_sentences, diagnose, for_delivery, norm, review_result
 from .resources import CATALOG, external_models
 from .vocabulary import Matcher, detect_genre, libraries
 
@@ -94,18 +95,56 @@ def context_for_tables(record):
             b["context"] = "\n".join(t for t in context if t)[:650]
 
 
+def _readable_part(b):
+    """Retain the printed line and translate its legible prose around a missing glyph."""
+    from .analysis import undecoded
+    from .quality import keep
+
+    if not b.get("source_unverified") or b.get("locked") or b.get("confirmed") or b.get("skip"):
+        return
+    rows = b.get("source_rows", ())
+    if not rows or any(row.get("origin") != "pdf" for row in rows) or not undecoded(b["src"]):
+        return
+    readable = "".join("□" if undecoded(c) else c for c in b["src"])
+    if (
+        keep(readable)
+        or b.get("kind") == "formula"
+        or not re.search(r"[^\W\d_]{3,}|[\u3400-\u9fff]{2,}", readable)
+    ):
+        return
+    b.update(
+        unverified_original=b["src"],
+        src=readable,
+        preserve=False,
+        text="",
+        force_flow=True,
+        risk="已译可读部分，□ 处原字待核",
+    )
+
+
 def configure(record, settings):
     artwork.mark(record)
     record["target"] = settings["target"]
     pages = page_range(settings.get("pages", ""), len(record["pages"]))
+    if settings.get("prefer_complete") and not record.get("revising"):
+        from . import figures, references
+
+        references.prepare(record, pages)
+        figures.classify(record, pages)
     if settings.get("genre", "自动识别") == "自动识别":
         settings["genre"] = detect_genre("\n".join(b["src"] for b in record["blocks"][:120]))
     for b in record["blocks"]:
         if b["page"] not in pages:
             b.update(preserve=True, text=b["src"], skip="页码范围外", issues=[])
-        elif artwork.protected(b) and not b.get("confirmed"):
-            b.update(preserve=True, text=b["src"])
-        elif (
+            continue
+        if settings.get("prefer_complete"):
+            _readable_part(b)
+        if artwork.protected(b) and not b.get("confirmed"):
+            if settings.get("prefer_complete") and not b.get("locked") and artwork.label_text(b):
+                artwork.allow_label(b)
+            else:
+                b.update(preserve=True, text=b["src"])
+        if (
             not b.get("preserve")
             and settings.get("source", "auto") == "auto"
             and settings["target"] == "zh"
@@ -122,11 +161,23 @@ def configure(record, settings):
             if b["preserve"]:
                 continue
             wrong = re.search(r"[ぁ-ヿ가-힣Ѐ-ӿ]", b["src"])
-            if wrong:
+            if wrong and settings.get("prefer_complete") and re.search(r"\b[A-Za-z]{3,}\b", b["src"]):
+                b["risk"] = "多语种混排，已尝试翻译可识别部分"
+            elif wrong:
                 b.update(
-                    preserve=True, text=b["src"], risk="语言包不支持此语种", issues=["语言包不支持此语种"]
+                    preserve=True,
+                    text=b["src"],
+                    risk="语言包不支持此语种",
+                    issues=["语言包不支持此语种"],
+                    unsupported_language=bool(settings.get("prefer_complete")),
                 )
     context_for_tables(record)
+    if settings.get("prefer_complete"):
+        from . import semantics
+
+        if not record.get("revising"):
+            semantics.connect(record)
+        semantics.context(record)
     libs = libraries()
     keys = settings.get("selected", [])
     mode = settings.get("vocabulary", "assist")
@@ -136,6 +187,8 @@ def configure(record, settings):
         libs = {k: v for k, v in libs.items() if k not in settings.get("excluded", [])}
     matcher = Matcher(libs, settings["target"], settings.get("source", "auto"))
     rec, used = matcher.assign(record["blocks"], mode, keys, settings.get("excluded", []))
+    if settings.get("prefer_complete") and not record.get("revising"):
+        figures.caption_terms(record["blocks"], settings, doi=record.get("doi"))
     from .science import protect_names
 
     if settings["target"].startswith("zh"):
@@ -185,11 +238,12 @@ def _cache_key(b, settings):
             )
         ]
         + [
-            "science210.6",
+            "science.complete.2",
             b.get("cell"),
             b["src"],
             b["terms"],
             b["kind"],
+            b.get("context_type"),
             b.get("context"),
             b.get("conflicts"),
             b.get("protected_names"),
@@ -199,34 +253,153 @@ def _cache_key(b, settings):
     )
 
 
+def _repair_sentence(b, lang, engine):
+    """Retry a single, unambiguously aligned sentence without regenerating its neighbours."""
+    from .science import sentences
+
+    if b.get("confirmed") or b.get("locked"):
+        return False
+    original = b["src"]
+    before = b.get("pending") or b.get("text", "")
+    if not usable(original, before, lang):
+        return False
+    src, values = sentences(original), sentences(before)
+    if len(src) != len(values) or not src:
+        return False
+    copied = set(copied_sentences(original, before, lang))
+    focus = (
+        "数值与单位配对",
+        "样品编号",
+        "实体与比较方向",
+        "比较方向",
+        "否定关系",
+        "否定关系或限定词",
+        "观察范围",
+        "可能性",
+        "显著性的例外范围",
+        "例外范围",
+        "因果关系",
+        "峰高与积分强度",
+    )
+    prior = set(changes(original, before))
+    if not copied and not prior.intersection(focus):
+        return False
+    offset = 0
+    for i, (source, previous) in enumerate(zip(src, values)):
+        start = before.index(previous, offset)
+        offset = start + len(previous)
+        if previous in copied:
+            if norm(source).rstrip(".。!?！？") != norm(previous).rstrip(".。!?！？"):
+                continue
+            issue = "残留未译句"
+        elif copied:
+            continue
+        else:
+            problems = set(changes(source, previous)) & prior
+            issue = next((w for w in focus if w in problems), "")
+        if not issue or (engine.pair and len(src) == 1):
+            continue
+        b["retry_reason"] = f"第 {i + 1} 句 · {issue}"
+        role = b.get("context_type") or "正文"
+        context = f"【{role}】\n核查并修正本句的{issue}，只返回本句译文。\n待核候选　{previous[:350]}"
+        try:
+            fixed = engine.translate(source, b["terms"], retry=True, context=context).strip()
+        except ValueError:
+            return True
+        if not usable(source, fixed, lang) or norm(fixed) == norm(previous):
+            return True
+        after = before[:start] + fixed + before[offset:]
+        problems = set(changes(original, after))
+        if (
+            issue in problems
+            or problems - prior
+            or len(copied_sentences(original, after, lang)) > len(copied)
+        ):
+            return True
+        trial = {**b, "auto": list(b.get("auto", [])), "text": ""}
+        review_result(trial, after, lang)
+        if "疑似漏译" in trial["issues"] or "异常文本" in trial["issues"]:
+            return True
+        trial["auto"].append([before, after, "逐句修复 · " + b["retry_reason"]])
+        for key in ("reason", "pending"):
+            b.pop(key, None)
+        b.update(trial)
+        return True
+    return False
+
+
 def _translate(b, settings, engine):
+    """One first attempt and a bounded repair. Keep useful responses even on failed retries."""
     src = b["src"]
     lang = settings["target"]
-    raw = engine.translate(src, b["terms"], context=b.get("context", ""))
-    if not raw.strip() and settings.get("auto_fix", True):
-        raw = engine.translate(src, b["terms"], retry=True)
+    auto = settings.get("auto_fix", True)
+    complete = settings.get("prefer_complete", False)
+    context = b.get("context", "")
+    tried = False
+    try:
+        raw = engine.translate(src, b["terms"], context=context)
+    except ValueError as exc:
+        if not (
+            auto and complete and any(s in str(exc) for s in ("公式标记", "空译文", "结果为空", "长度限制"))
+        ):
+            raise
+        raw = ""
+    if not raw.strip() and auto:
+        tried = True
+        b["retry_reason"] = "译文为空或标记、长度异常"
+        raw = engine.translate(src, b["terms"], retry=True, context="")
     b["initial"] = raw
     b.pop("error", None)
     review_result(b, raw, lang, auto_fix=settings.get("auto_fix", True))
-    if not settings.get("auto_fix", True):
+    if not auto:
         return
     repair(b, engine, lang)
-    if b.get("pending"):
+    if complete and not tried and recover_unknown(b, engine, lang):
         return
-    retry = ("原样返回", "缺少中文", "疑似漏译", "异常文本")
-    if not any(x in b["issues"] for x in retry):
+    if (
+        complete
+        and not tried
+        and (b.get("pending") or "残留未译句" in b["issues"])
+        and _repair_sentence(b, lang, engine)
+    ):
         return
+    retry = ("原样返回", "缺少中文", "疑似漏译", "异常文本", "疑似英文残留")
+    absent = complete and needs_translation(b, lang)
+    reason = next((x for x in retry if x in b["issues"]), "")
+    if tried or not (absent or reason) or (b.get("pending") and not absent):
+        return
+    if engine.pair and not absent:
+        return
+    b["retry_reason"] = reason or "没有可用译文"
+    # A deterministic offline pair needs a different input on its second pass.
     if engine.pair:
-        return
-    candidate = engine.translate(src, b["terms"], retry=True, context=b.get("context", ""))
+        from .science import sentences
+
+        pieces = sentences(src)
+        if len(pieces) <= 1:
+            return
+        values = [engine.translate(piece, b["terms"], retry=True) for piece in pieces[:8]]
+        if len(pieces) > 8:
+            values.append(engine.translate(" ".join(pieces[8:]), b["terms"], retry=True))
+        if not all(v.strip() for v in values):
+            return
+        candidate = ("" if lang.startswith("zh") else " ").join(values)
+    else:
+        candidate = engine.translate(src, b["terms"], retry=True, context=context)
     if not candidate.strip() or norm(candidate) == norm(raw):
         return
+    if complete and not usable(src, candidate, lang):
+        return
     test = {**b, "auto": list(b.get("auto", []))}
-    review_result(test, candidate, lang, retry=True)
+    if absent:
+        test["text"] = ""
+    review_result(test, candidate, lang, retry=not absent)
     if test.get("pending"):
         b.update(test)
-    elif not any(x in test["issues"] for x in retry) and not changes(raw, candidate):
+    elif absent or not any(x in test["issues"] for x in retry) and not changes(raw, candidate):
         test.setdefault("auto", []).append([raw, test["text"], "补译"])
+        b.pop("pending", None)
+        b.pop("reason", None)
         b.update(test)
 
 
@@ -383,6 +556,7 @@ class JobRun:
             self.stop,
             cache=(taskdir(self.key) / "ocr", value["sha"]),
             spec=self.settings.get("pages", ""),
+            include_labels=self.settings.get("prefer_complete", False),
         )
         release_ocr()
         self.emit(0, 1, "选择专业术语")
@@ -390,7 +564,11 @@ class JobRun:
         store.seed(self.key, record, self.settings, self.attempt)
         return record
 
-    def run(self, failed_pages=None):
+    def run(self, failed_pages=None, *, missing_pages=None):
+        if missing_pages is not None:
+            if failed_pages is not None:
+                raise ValueError("请只选择一种补译方式。")
+            failed_pages = missing_pages
         if failed_pages is not None:
             job = store.job(self.key)
             if (
@@ -400,17 +578,26 @@ class JobRun:
                 or not all(type(p) is int and 0 <= p < job["page_count"] for p in failed_pages)
             ):
                 raise ValueError("请选择有翻译失败记录的有效页码。")
-        with _warmup(store.job(self.key), self.stop) as startup:
-            blocks, rev = self._translate_document(startup, failed_pages)
+        try:
+            with _warmup(store.job(self.key), self.stop) as startup:
+                blocks, rev = self._translate_document(startup, failed_pages, missing_pages is not None)
+        except BudgetExhausted as exc:
+            if not self.settings.get("skip_review") or not store.job(self.key)["revision"]:
+                raise
+            folder, manifest = self.export()
+            store.set_state(
+                self.key, "已暂停", str(exc) + " · " + store.job(self.key)["message"], self.attempt
+            )
+            return folder, manifest
         if blocks is None:
             return
         self.second_pass(blocks, rev)
-        self.export(
+        return self.export(
             skip_review=self.settings.get("skip_review", False),
             use_candidates=self.settings.get("use_candidates", False),
         )
 
-    def _translate_document(self, startup, failed_pages=None):
+    def _translate_document(self, startup, failed_pages=None, only_missing=False):
         record = self.prepare()
         if not record:
             return None, None
@@ -422,20 +609,32 @@ class JobRun:
                 b
                 for b in blocks
                 if b["page"] in pages
-                and b.get("error")
-                and not artwork.protected(b)
+                and (needs_translation(b, self.settings["target"]) if only_missing else b.get("error"))
+                and not artwork.locked(b)
+                and not b.get("locked")
+                and not record["pages"][b["page"]].get("skip")
                 and not b.get("preserve")
                 and not b.get("confirmed")
             ]
             if not blocks:
-                raise ValueError("所选页已无需要重试的失败段落。")
+                raise ValueError(
+                    "所选页已无可补译缺项。" if only_missing else "所选页已无需要重试的失败段落。"
+                )
         work = [
             b
             for b in blocks
-            if not artwork.protected(b)
+            if not artwork.locked(b)
             and not b.get("preserve")
             and not b.get("confirmed")
-            and (not b["text"] or b.get("error"))
+            and not b.get("locked")
+            and not b.get("skip")
+            and (
+                only_missing
+                or not b["text"]
+                or b.get("error")
+                or self.settings.get("prefer_complete")
+                and needs_translation(b, self.settings["target"])
+            )
         ]
         rev = None
         if work and self.settings.get("tm_scope") in ("document", "global"):
@@ -514,6 +713,10 @@ class JobRun:
                                 cache[b["cache"]] = b["initial"]
                         if self.stop():
                             raise InterruptedError()
+                    except BudgetExhausted:
+                        if b.get("initial") or b.get("pending") or b.get("text"):
+                            store.checkpoint(self.key, b, rev, self.attempt, 0, 0)
+                        raise
                     except ValueError as exc:
                         b["error"] = str(exc)
                         b["issues"] = ["翻译失败"]
@@ -543,7 +746,8 @@ class JobRun:
         risks = [
             b
             for b in work
-            if not artwork.protected(b)
+            if not artwork.locked(b)
+            and not b.get("locked")
             and not b.get("confirmed")
             and not b.get("error")
             and not b.get("preserve")
@@ -592,8 +796,8 @@ class JobRun:
         b = next((b for b in record["blocks"] if b["id"] == bid), None)
         if not b:
             raise ValueError("找不到原文段落。")
-        if artwork.protected(b):
-            raise ValueError("图表和图片内的文字保留原样，可手动添加批注。")
+        if artwork.read_only(b) or b.get("locked"):
+            raise ValueError("图表数据或该项已锁定，保留原样。")
         self.phase("重译", "只重新翻译所选段落")
         with Engine(
             dict(self.settings, _job=self.key, _attempt=self.attempt), self.emit, self.stop
@@ -613,13 +817,22 @@ class JobRun:
             )
         self.export()
 
-    def export(self, mode=None, dual=None, *, skip_review=False, use_candidates=False, continuation=None):
+    def export(
+        self,
+        mode=None,
+        dual=None,
+        *,
+        skip_review=None,
+        use_candidates=None,
+        continuation=None,
+        remember_review=False,
+    ):
         self.phase("试排", "核对修订与来源")
         source = store.ensure_original(self.key, self.stop)
-        meta = store.job(self.key)
+        meta, saved = store.checkpoint_view(self.key)
         if meta["readonly"]:
             raise ValueError("旧版成品只读。")
-        record = for_delivery(store.record(self.key), self.stop)
+        record = for_delivery(saved, self.stop)
         record["target"] = self.settings["target"]
         mode = mode or self.settings.get("mode", "smart")
         dual = dual or self.settings.get("dual", "repeat")
@@ -633,14 +846,16 @@ class JobRun:
             dual,
             self.emit,
             self.stop,
-            skip_review=skip_review,
-            use_candidates=use_candidates,
+            skip_review=self.settings.get("skip_review", False) if skip_review is None else skip_review,
+            use_candidates=self.settings.get("use_candidates", False)
+            if use_candidates is None
+            else use_candidates,
             continuation=self.settings.get("continuation", True)
             if continuation is None
             else bool(continuation),
         )
         if self.stop():
             raise InterruptedError()
-        store.publish(self.key, folder, manifest, self.attempt)
+        store.publish(self.key, folder, manifest, self.attempt, remember_review=remember_review)
         self.emit(1, 1, "试排完成" if manifest["draft"] else "导出完成")
         return folder, manifest

@@ -70,6 +70,108 @@ def _copy_annotation(page, annot, rect, matrix=None):
     a.update()
 
 
+def add_destinations(out, mapping, blocks):
+    """Link preserved source locations to translated overflow without covering URI links."""
+    occupied = {}
+    for key, spans in mapping.items():
+        owner = blocks[key].get("joined_to")
+        anchors = spans if owner else [s for s in spans if s["method"] == "anchor"]
+        if not anchors:
+            continue
+        target = next(
+            (
+                s
+                for s in mapping.get(owner or key, ())
+                if s["method"] not in ("anchor", "source", "source_continuation", "graphic")
+            ),
+            None,
+        )
+        if not target:
+            continue
+        destination = fitz.Point(*target["rect"][:2]) * out[target["page"]].rotation_matrix
+        for span in anchors:
+            i = span["page"]
+            page = out[i]
+            if i not in occupied:
+                occupied[i] = [fitz.Rect(link["from"]) for link in page.get_links()]
+            rect = fitz.Rect(span["rect"]) * page.rotation_matrix
+            if rect.is_empty or any(rect.intersects(r) for r in occupied[i]):
+                continue
+            page.insert_link(
+                {"kind": fitz.LINK_GOTO, "from": rect, "page": target["page"], "to": destination}
+            )
+            occupied[i].append(rect)
+
+
+def link_printed_dois(doc, locations, blocks):
+    """Add only explicitly printed DOI destinations to the translated citation."""
+    from .references import printed_doi
+
+    expected = set()
+    occupied = {}
+    for key, b in blocks.items():
+        ref = b.get("reference")
+        if not ref or b.get("skip"):
+            continue
+        url = printed_doi(ref["suffix"])
+        if not url:
+            continue
+        expected.add(url)
+        for span in locations.get(key, ()):
+            if span["method"] in ("anchor", "source_continuation", "graphic"):
+                continue
+            page = doc[span["page"]]
+            if page.number not in occupied:
+                occupied[page.number] = [link["from"] for link in page.get_links()]
+            rect = fitz.Rect(span["rect"]) * page.rotation_matrix
+            if rect.is_empty or any(rect.intersects(r) for r in occupied[page.number]):
+                continue
+            page.insert_link({"kind": fitz.LINK_URI, "uri": url, "from": rect})
+            occupied[page.number].append(rect)
+            break
+    return expected
+
+
+def verify_navigation(source, output, stop, printed=()):
+    """Compare URI destinations, never open them. A repeated spread may duplicate a link."""
+    from collections import Counter
+
+    def scan(pdf):
+        links = Counter()
+        broken = []
+        for i, page in enumerate(pdf):
+            if stop():
+                raise InterruptedError()
+            for item in page.get_links():
+                if item["kind"] == fitz.LINK_URI:
+                    url = item.get("uri", "")
+                    if url.lower().startswith(("http://", "https://", "mailto:")):
+                        links[url] += 1
+                elif item["kind"] == fitz.LINK_GOTO and not 0 <= item.get("page", -1) < len(pdf):
+                    broken.append(i + 1)
+        return links, sorted(set(broken))
+
+    urls, _ = scan(source)
+    expected = source.get_toc()
+    with fitz.open(output) as pdf:
+        actual, broken = scan(pdf)
+        toc = pdf.get_toc()
+        valid = all(0 < p <= len(pdf) for _, _, p in toc)
+        titles = [r[1] for r in expected if r[2] > 0]
+    printed_only = set(printed) - set(urls)
+    urls.update(printed_only)
+    return dict(
+        expected=sum(urls.values()),
+        matched=sum((urls & actual).values()),
+        printed_dois=len(printed_only),
+        missing_uris=list((urls - actual).elements()),
+        unexpected_uris=sorted(set(actual) - set(urls)),
+        broken_destinations=broken,
+        bookmarks=len(toc),
+        toc_ok=valid and [r[1] for r in toc if r[2] > 0] == titles,
+    )
+
+
 def spread_navigation(source, dest, origins, translations, stop):
     """Place links on both sides. Repeated original pages link to the first occurrence."""
     first = {}

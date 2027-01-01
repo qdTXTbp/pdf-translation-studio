@@ -142,7 +142,7 @@ def test_page_label_does_not_hide_missing_caption():
 def test_no_content_scan_is_not_a_success_even_with_skip(tmp_path, monkeypatch):
     path = layered(tmp_path)
     # Simulate a page without a hidden or recognizable text layer.
-    monkeypatch.setattr(documents, "_text_lines", lambda page, cells: [])
+    monkeypatch.setattr(documents, "_text_lines", lambda page, cells, raw=None: [])
     monkeypatch.setattr(documents, "_ocr", lambda page: [])
     key = store.create(path, dict(engine="hy-18", target="zh", skip_review=True))
     pipeline.JobRun(key, store.start(key, "准备")).run()

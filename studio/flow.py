@@ -135,7 +135,13 @@ class Reader:
 
     def record(self, b, r, method, **meta):
         self.locations.setdefault(b["id"], []).append(
-            {"page": self.sheet.number, "rect": boxlist(r), "method": method, **meta}
+            {
+                "page": self.sheet.number,
+                "rect": boxlist(r),
+                "method": method,
+                "continued": self.sequence > 1,
+                **meta,
+            }
         )
 
     def paragraph(self, b):
@@ -143,9 +149,19 @@ class Reader:
         size = 16.0 if title else 10.5 if b["kind"] in ("caption", "cell") else 12.0
         step = size * 1.63
         txt = b["text"] or b["src"]
-        if b.get("note_only"):
-            txt = "图表批注 · " + b["src"] + "　" + txt
-        source = wrap(b["src"], WIDTH, size) if self.paired else []
+        legend = b.get("art_label") and txt != b["src"]
+        if legend and not self.paired:
+            txt = b["src"] + "　→　" + txt
+        if legend and b.get("panel") and not self.supplement:
+            txt = b["panel"] + "　" + txt
+        original = b["src"]
+        if ref := b.get("reference"):
+            original = ref["original"]
+            if self.supplement:
+                txt = f"[{ref['number']}]  " + b["src"] + "\n" + txt
+            else:
+                txt = ref["prefix"] + txt + ref["suffix"]
+        source = wrap(original, WIDTH, size) if self.paired else []
         target = wrap(txt, WIDTH, size)
         count = max(len(source), len(target))
         ix = 0
@@ -170,7 +186,7 @@ class Reader:
             self.record(
                 b,
                 (x, self.y, x + WIDTH, self.y + step * n_target if n_target else new_y),
-                "paragraph" if n_target else "source_continuation",
+                ("legend" if legend else "paragraph") if n_target else "source_continuation",
                 size=size,
             )
             self.y = new_y
@@ -192,16 +208,17 @@ class Reader:
         for col in range(self.columns):
             x = col * W + X + (WIDTH - ww) / 2
             dst = fitz.Rect(x, self.y, x + ww, self.y + hh)
-            doc = self.original if table or group or self.paired and col == 0 else self.fixed
+            changed = any(self.replaced[v["id"]][0]["method"] == "replace" for v in group)
+            doc = self.original if not changed or self.paired and col == 0 else self.fixed
             place_copy(self.sheet, dst, doc, self.index, clip=box)
         for b in group:
             current = self.replaced[b["id"]][0]
             part = (fitz.Rect(current["rect"]) * page.rotation_matrix) * view.torect(dst)
             extra = {"size": round(scale * current["size"], 3)} if current.get("size") else {}
-            self.record(b, part, "table" if table and current["method"] == "replace" else "graphic", **extra)
+            self.record(b, part, "table" if current["method"] == "replace" else "graphic", **extra)
         self.y += hh + 10
         for b in group:
-            if self.replaced[b["id"]][0]["method"] == "note":
+            if self.replaced[b["id"]][0]["method"] == "overflow":
                 self.paragraph(b)
 
     def append(self, i, meta, blocks):
@@ -266,22 +283,19 @@ def supplements(src, fixed, mapping, pages, groups, stop, emit):
         for number, b in enumerate(groups[i], 1):
             key = b["id"]
             first = dict(mapping[key][0], page=base)
-            if (
-                first["method"] != "note"
-                or meta.get("policy") == "strict"
-                or meta.get("original_only")
-                or meta.get("skip")
-                or b.get("rotated")
-                or b.get("preserve")
-                or artwork.protected(b)
-                or b.get("error")
-            ):
+            if first["method"] != "overflow":
                 reader.locations[key] = [first]
                 continue
             if not reader.sequence or reader.y + 74 > BOTTOM:
                 reader.new_sheet()
             marker = fitz.TextWriter(reader.sheet.rect)
             label = f"原第 {i + 1} 页  ·  第 {number} 段    /    返回原段"
+            if b.get("art_label"):
+                field = b.get("art_index", {})
+                where = " · ".join(str(v) for v in (field.get("row"), field.get("column")) if v)
+                if b.get("figure"):
+                    where = f"图 {b['figure']} " + b.get("panel", "")
+                label = f"图表译名 {number}   {where[:33]}    /    返回原第 {i + 1} 页"
             draw(marker, [label], X, reader.y, 9, 12)
             scientific_fonts.finish(marker, reader.sheet, color=RED)
             # Navigate to the original paragraph in this edition, including
@@ -298,7 +312,12 @@ def supplements(src, fixed, mapping, pages, groups, stop, emit):
             reader.y += 20
             reader.paragraph(b)
             for row in reader.locations[key]:
-                row.update(method="continuation", origin_rect=b["rect"], ordinal=number)
+                row.update(
+                    method="legend" if b.get("art_label") else "continuation",
+                    origin_rect=b["rect"],
+                    ordinal=number,
+                )
             first.update(method="anchor", ordinal=number)
             reader.locations[key].append(first)
+    transfer_toc(src, reader.doc, reader.origins)
     return reader.origins, reader.locations

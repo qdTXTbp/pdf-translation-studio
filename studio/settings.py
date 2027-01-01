@@ -29,6 +29,7 @@ def defaults():
         manual=[],
         qps=3,
         auto_fix=True,
+        always_use_machine=False,
         cache_mb=512,
         resource_cache="",
         local_only=False,
@@ -68,6 +69,7 @@ def preferences():
     from .performance import policy
 
     value["performance"] = policy(value["performance"]).name
+    value["always_use_machine"] = value["always_use_machine"] is True
     if PRIVATE:
         value.update(strict_offline=True, local_only=True, auto_check=False, auto_download=False)
     return value
@@ -116,6 +118,8 @@ def snapshot(prefs):
         }
     )
     data["continuation"] = bool(prefs.get("continuation", True))
+    direct = prefs.get("always_use_machine") is True
+    data.update(skip_review=direct, use_candidates=True, prefer_complete=True)
     if data["vocabulary"] == "manual":
         data["selected"] = list(prefs.get("manual", []))
     if prefs["engine"] in PROVIDERS:

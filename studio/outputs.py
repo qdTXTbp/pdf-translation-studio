@@ -5,7 +5,7 @@ from __future__ import annotations
 import datetime as dt
 from pathlib import Path
 
-from PySide6.QtWidgets import QCheckBox, QFileDialog
+from PySide6.QtWidgets import QCheckBox, QFileDialog, QListWidget, QPlainTextEdit
 
 from . import store
 from .delivery import copy_set
@@ -15,11 +15,28 @@ from .viewer import Reader
 from .visibility import summary
 
 
+def save_progress(parent, host, uid, *, pause=False, destination=None, **options):
+    dest = destination or host.prefs.get("output")
+    if not dest or not Path(dest).is_dir():
+        dest = QFileDialog.getExistingDirectory(parent, "保存当前进度", str(Path.home() / "Documents"))
+    if not dest:
+        return False
+    try:
+        host.queue.snapshot(
+            dict(op="snapshot", source_job=uid, save_to=str(Path(dest).resolve()), **options), pause=pause
+        )
+    except (OSError, ValueError) as exc:
+        warn(parent, exc)
+        return False
+    host.toast("正在暂停并另存，之后可以继续翻译。" if pause else "正在另存已保存的进度，不会重新翻译。")
+    return True
+
+
 class DirectExport(Dialog):
     """Create a separately labelled, unreviewed edition from the latest saved revision."""
 
     def __init__(self, parent, host, uid):
-        super().__init__(parent, "跳过校对，直接导出", 612, 545)
+        super().__init__(parent, "跳过校对，直接导出", 612, 612)
         self.host = host
         self.uid = uid
         value = store.job(uid)
@@ -38,7 +55,7 @@ class DirectExport(Dialog):
         self.pair.setEnabled(self.mode.value() == "reading")
         self.mode.currentIndexChanged.connect(lambda: self.pair.setEnabled(self.mode.value() == "reading"))
         lay.addLayout(row(field("排版方式", self.mode), field("双语方式", self.pair)))
-        self.continuation = QCheckBox("正文放不下时另排续页，双语版左侧重复原页")
+        self.continuation = QCheckBox("优先保留易读字号，拥挤段落另排续页")
         self.continuation.setChecked(prefs.get("continuation", True))
         self.continuation.setVisible(self.mode.value() == "smart")
         self.mode.currentIndexChanged.connect(
@@ -46,10 +63,15 @@ class DirectExport(Dialog):
         )
         lay.addWidget(self.continuation)
         self.candidates = QCheckBox("采用待确认的机器译文")
+        self.candidates.setChecked(True)
         lay.addWidget(self.candidates)
+        self.always = QCheckBox("总是跳过校对，直接采用机器译文")
+        self.always.setChecked(host.prefs.get("always_use_machine") is True)
+        self.always.toggled.connect(lambda yes: self.candidates.setChecked(True) if yes else None)
+        lay.addWidget(self.always)
         lay.addWidget(
             label(
-                "默认保留原文或当前译文。勾选后，数字、公式或单位可能与原文不同。人工确认过的段落保持不变。",
+                "优先保留人工修订。机器候选可能有数值、公式或单位错误，疑点见校对清单。",
                 "warning",
                 True,
             )
@@ -62,9 +84,9 @@ class DirectExport(Dialog):
             )
         )
         self.actions("直接保存两份 PDF", self.submit)
-        self.ok.setEnabled(
-            value["revision"] > 0 and value["done"] == value["total"] and not value["readonly"]
-        )
+        self.ok.setEnabled(not value["readonly"])
+        if not value["revision"]:
+            self.ok.setText("另存未翻译原件")
 
     def browse(self):
         path = QFileDialog.getExistingDirectory(self, "选择保存目录", self.path.text())
@@ -77,6 +99,23 @@ class DirectExport(Dialog):
             warn(self, "请先选择现有的保存目录。")
             return
         try:
+            value = store.job(self.uid)
+            if value["readonly"]:
+                raise ValueError("只读任务不可重排。")
+            if not value["revision"] or self.host.queue.busy(self.uid) or value["done"] < value["total"]:
+                if not save_progress(
+                    self,
+                    self.host,
+                    self.uid,
+                    destination=dest,
+                    mode=self.mode.value(),
+                    dual=self.pair.value(),
+                    continuation=self.continuation.isChecked(),
+                ):
+                    return
+                self.remember_choice()
+                self.accept()
+                return
             self.host.toast("正在本机生成未校对的单语和双语 PDF。")
             self.host.queue.append(
                 dict(
@@ -87,13 +126,193 @@ class DirectExport(Dialog):
                     continuation=self.continuation.isChecked(),
                     skip_review=True,
                     use_candidates=self.candidates.isChecked(),
+                    remember_review=self.always.isChecked(),
                     save_to=str(Path(dest).resolve()),
                 )
             )
+            self.remember_choice()
         except (ValueError, OSError) as exc:
             warn(self, exc)
             return
         self.accept()
+
+    def remember_choice(self):
+        self.host.prefs["always_use_machine"] = self.always.isChecked()
+        self.host.persist()
+
+
+def gap_locations(manifest):
+    """Combine source, translation and readback issues, preserving both file destinations."""
+    grouped = {}
+
+    def collect(item, kind):
+        key = (item["page"], item.get("block") or tuple(item.get("rect") or ()))
+        record = grouped.setdefault(
+            key, dict(page=item["page"], block=item.get("block"), reasons=[], targets={})
+        )
+        reason = kind + " · " + item["reason"]
+        if reason not in record["reasons"]:
+            record["reasons"].append(reason)
+
+    for issue in manifest.get("missing_items", ()):
+        collect(issue, "翻译")
+    for issue in (manifest.get("inventory") or {}).get("unclassified", ()):
+        collect(issue, "来源")
+    for fmt, out in manifest["outputs"].items():
+        for issue in (out.get("coverage") or {}).get("details", ()):
+            collect(issue, "单语" if fmt == "mono" else "双语")
+    displayed = {
+        v["block"]: v.get("translation", "") for v in (manifest.get("inventory") or {}).get("items", ())
+    }
+    for issue in grouped.values():
+        issue["translation"] = displayed.get(issue["block"], "")
+        for fmt, out in manifest["outputs"].items():
+            spans = out.get("locations", {}).get(issue["block"], ())
+            first = next((s["page"] for s in spans if s["method"] != "anchor"), None)
+            if first is None and issue["page"] - 1 in out["origins"]:
+                first = out["origins"].index(issue["page"] - 1)
+            issue["targets"][fmt] = first
+    return sorted(grouped.values(), key=lambda item: item["page"])
+
+
+class GapList(Dialog):
+    """Review an edition without silently switching to a newer draft or a different engine."""
+
+    def __init__(self, edition):
+        super().__init__(edition, "缺项和位置", 760, 660)
+        self.edition = edition
+        self.items = gap_locations(edition.manifest)
+        latest = edition.newest and not edition.value["readonly"]
+        self.rows = {}
+        self.retry_pages = {}
+        if latest:
+            self.rows = {b["id"]: b for b in store.record(edition.uid)["blocks"]}
+            self.retry_pages = store.missing_pages(edition.uid)
+        lay = self.layout_box
+        lay.addWidget(
+            label(
+                f"共 {len(self.items)} 项，按原页排列。选择一项查看原文、候选和两份成品位置。"
+                if latest
+                else "历史版本只读，显示本次保存的缺项和页面位置。",
+                "sub",
+                True,
+            )
+        )
+        self.list = QListWidget()
+        self.list.setAccessibleName("按原页排列的缺项")
+        self.list.setMinimumHeight(160)
+        self.list.addItems([f"原第 {i['page']} 页   ·   " + i["reasons"][0] for i in self.items])
+        lay.addWidget(self.list)
+        self.detail = QPlainTextEdit()
+        self.detail.setReadOnly(True)
+        self.detail.setAccessibleName("缺项原因、原文及当前机器译文")
+        self.detail.setMinimumHeight(150)
+        lay.addWidget(self.detail)
+        self.mono = button("定位单语版", lambda: self.locate("mono"))
+        self.dual = button("定位双语版", lambda: self.locate("dual"))
+        self.origin = button("查看原页", lambda: self.locate("original"))
+        lay.addLayout(row(self.origin, self.mono, self.dual))
+        self.retry = button("仅补译本页缺项", self.translate, "flat", "retry")
+        self.actions("定位校对" if latest else "关闭", self.open_editor, self.retry, "返回")
+        self.retry.setVisible(latest)
+        self.list.currentRowChanged.connect(self.select)
+        self.list.itemDoubleClicked.connect(lambda *_: self.open_editor())
+        if self.items:
+            self.list.setCurrentRow(0)
+
+    def select(self, n):
+        if n < 0:
+            return
+        item = self.items[n]
+        p = item["page"]
+        b = self.rows.get(item["block"], {})
+        reasons = {}
+        for text in item["reasons"]:
+            area, _, description = text.partition(" · ")
+            reasons.setdefault(description, []).append(area)
+        info = ["、".join(areas) + " · " + description for description, areas in reasons.items()]
+        if b:
+            info.extend(
+                [
+                    "",
+                    "原文　" + b["src"],
+                ]
+            )
+        if item["translation"]:
+            info.append("本次排入　" + item["translation"])
+        elif b:
+            info.append("现有译文　" + (b.get("text") if b.get("text") and b["text"] != b["src"] else "待译"))
+        if b.get("pending") and b["pending"] != item["translation"]:
+            info.append("待核候选　" + b["pending"])
+        self.detail.setPlainText("\n".join(info))
+        self.origin.setEnabled(store.original(self.edition.uid).is_file())
+        for fmt, widget, name in (("mono", self.mono, "单语"), ("dual", self.dual, "双语")):
+            target = item["targets"].get(fmt)
+            widget.setEnabled(target is not None)
+            widget.setText(f"{name}第 {target + 1} 页" if target is not None else name + "未定位")
+        count = self.retry_pages.get(p - 1, 0)
+        self.retry.setEnabled(bool(count) and not self.edition.host.queue.busy(self.edition.uid))
+        self.retry.setText(f"补译第 {p} 页的 {count} 项" if count else "本页无需重译")
+
+    def locate(self, fmt):
+        item = self.items[self.list.currentRow()]
+        if fmt == "original":
+            Reader(
+                self,
+                store.original(self.edition.uid),
+                "原文",
+                item["page"] - 1,
+                self.edition.value["page_count"],
+            ).exec()
+        else:
+            out = self.edition.manifest["outputs"][fmt]
+            Reader(
+                self,
+                self.edition.folder / (fmt + ".pdf"),
+                "单语译文" if fmt == "mono" else "双语对照",
+                item["targets"][fmt],
+                len(out["origins"]),
+            ).exec()
+
+    def open_editor(self):
+        edition = self.edition
+        if not self.rows:
+            self.accept()
+            return
+        item = self.items[self.list.currentRow()]
+        self.accept()
+        edition.accept()
+        edition.host.review_job(edition.uid)
+        editor = edition.host.get_page("review")
+        if editor.uid == edition.uid:
+            editor.filter.choose("all")
+            if item["block"] in editor.blocks:
+                editor.pick(item["block"])
+            else:
+                editor.jump(item["page"])
+
+    def translate(self):
+        edition = self.edition
+        number = self.items[self.list.currentRow()]["page"] - 1
+        job = store.job(edition.uid)
+        if (
+            job["revision"] != edition.manifest["revision"]
+            or edition.host.queue.busy(edition.uid)
+            or number not in self.retry_pages
+        ):
+            warn(self, ValueError("任务或缺项已变化，请返回任务队列刷新。"))
+            return
+        # Reuse the normal online confirmation, privacy and quota checks.
+        history = edition.host.get_page("history")
+        try:
+            history.enqueue_translation(job, {number}, missing=True)
+        except ValueError as exc:
+            warn(self, exc)
+            return
+        if edition.host.queue.busy(edition.uid):
+            self.accept()
+            edition.accept()
+            edition.host.show_task(edition.uid)
 
 
 class Editions(Dialog):
@@ -119,7 +338,8 @@ class Editions(Dialog):
         self.info = label("", "sub", True)
         lay.addWidget(self.info)
         self.direct = button("跳过校对，导出最新修订", self.skip_review, "link", "download")
-        lay.addWidget(self.direct)
+        self.gaps = button("缺项和位置", lambda: GapList(self).exec(), "flat")
+        lay.addLayout(row(self.direct, None, self.gaps))
         self.mono = button("查看单语 PDF", lambda: self.view("mono"), "", "new")
         self.dual = button("查看双语 PDF", lambda: self.view("dual"), "", "pages")
         lay.addLayout(row(self.mono, self.dual))
@@ -130,7 +350,7 @@ class Editions(Dialog):
         self.mode.currentIndexChanged.connect(self.change)
         self.pair.currentIndexChanged.connect(self.change)
         lay.addLayout(row(field("当前修订的排版", self.mode), field("双语方式", self.pair)))
-        self.continuation = QCheckBox("放不下的正文另排续页")
+        self.continuation = QCheckBox("优先保留易读字号，拥挤段落另排续页")
         self.continuation.setChecked(self.value["settings"].get("continuation", True))
         self.continuation.toggled.connect(self.change)
         lay.addWidget(self.continuation)
@@ -151,10 +371,20 @@ class Editions(Dialog):
         self.mono.setEnabled(bool(m))
         self.dual.setEnabled(bool(m))
         self.ok.setEnabled(bool(m))
+        self.gaps.setVisible(
+            bool(
+                m
+                and (
+                    m.get("missing_items")
+                    or (m.get("inventory") or {}).get("unclassified")
+                    or any((v.get("coverage") or {}).get("details") for v in m["outputs"].values())
+                )
+            )
+        )
         self.direct.setVisible(
             bool(
                 self.value["revision"]
-                and self.value["done"] == self.value["total"]
+                and not self.value["readonly"]
                 and (
                     not m or m["draft"] or m.get("review_skipped") or m["revision"] != self.value["revision"]
                 )
@@ -164,6 +394,10 @@ class Editions(Dialog):
             self.newest = m["revision"] == self.value["revision"]
             om, od = m["outputs"]["mono"], m["outputs"]["dual"]
             msg = f"单语 {len(om['origins'])} 页  ·  双语 {len(od['origins'])} 页"
+            if m.get("missing"):
+                msg += f"  ·  {len(m['missing'])} 段未译"
+            if unknown := (m.get("inventory") or {}).get("unclassified"):
+                msg += f"  ·  {len(unknown)} 处来源待核实"
             if m.get("review_skipped"):
                 msg += (
                     f"  ·  未校对，{len(m['unresolved'])} 段待核查，已采用 {len(m['candidates_used'])} 条候选"
@@ -211,12 +445,12 @@ class Editions(Dialog):
             {
                 "repeat": "译文增页时，在每张双语续页左边重复对应原页。",
                 "paragraph": "逐段对齐原译文，两侧根据较长一侧同步换页。",
-                "fixed": "单语文件可增页，双语保持每张原页对应一张译页。",
+                "fixed": "双语优先原页对照，溢出的译文和图表标签另排续页。",
             }[self.pair.value()]
             if reading
             else "正文续页可返回原段，双语版左侧重复对应原页。"
             if self.mode.value() == "smart" and self.continuation.isChecked()
-            else "与原文逐页对应。重新试排只读取当前译稿，不发起翻译请求。"
+            else "放不下的译文另排续页。重新试排只读取当前译稿，不发起翻译请求。"
         )
         m = self.manifest
         if m:
@@ -265,11 +499,15 @@ class Editions(Dialog):
             self, "保存旧修订？", "所选版本未包含最新的编辑。要取得最新内容，请先重新试排。", "保存旧修订"
         ):
             return
-        if m["draft"] and not ask(
-            self,
-            "仅保存待校对草稿？",
-            "仍有待核查项，未确认的候选值不会自动写入。文件名将标记待校对。",
-            "保存草稿",
+        if (
+            m["draft"]
+            and not m.get("review_skipped")
+            and not ask(
+                self,
+                "仅保存待校对草稿？",
+                "仍有待核查项，已用的候选译文和风险列在清单中。文件名将标记待校对。",
+                "保存草稿",
+            )
         ):
             return
         try:

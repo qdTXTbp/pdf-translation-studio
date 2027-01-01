@@ -195,7 +195,7 @@ def _body(job, meta, rows, memo, sizes):
     if link:
         yield _p(link, "Source")
     yield _p(
-        "各节先列原页影像，再列可编辑摘录。图表内部保持原文，批注单列。图像可供对照，精确排版和公式以原始 PDF 为准。"
+        "各节先列原页影像，再列可编辑摘录。图表标签按原页列出，原始数据保留。图像可供对照，精确排版和公式以原始 PDF 为准。"
     )
     yield _p(
         "摘录标明原页码、段落编号和状态。待确认的候选未写入译文，保留原文及未译段落不计为翻译成功。", "Source"
@@ -213,9 +213,7 @@ def _body(job, meta, rows, memo, sizes):
                 continue
             yield _p(f"第 {i} 页    {row['id']}    {state}", "Meta")
             yield _p(row["source"], "Source")
-            if state == "图表批注":
-                yield _p(row["translation"], "Note")
-            elif state != "保留" and row["translation"] and row["translation"] != row["source"]:
+            if state != "保留" and row["translation"] and row["translation"] != row["source"]:
                 yield _p(row["translation"])
         for note in notes[i]:
             yield _p(f"研究笔记    第 {i} 页    {note['bid'] or ''}", "Meta")

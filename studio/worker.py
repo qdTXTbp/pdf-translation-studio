@@ -159,6 +159,22 @@ def execute(data, emit, stop):
         return preview(data)
     if op == "inspect":
         return inspect_files(data["paths"], data["target"], emit, stop)
+    if op == "snapshot":
+        from .delivery import snapshot
+
+        return snapshot(data, emit, stop)
+    if op == "copy_saved":
+        from . import store
+        from .delivery import copy_set, saved_result
+
+        uid = data["source_job"]
+        edition = data["edition"]
+        if edition not in {row["name"] for row in store.editions(uid)}:
+            raise ValueError("找不到原试排版本，请刷新任务列表。")
+        folder, manifest = store.products(uid, edition)
+        if not manifest:
+            raise ValueError("试排版本缺少清单，请重新试排。")
+        return saved_result(copy_set(store.job(uid), folder, manifest, data["save_to"]), manifest)
     if op == "docx":
         from .word_reading import export
 
@@ -183,40 +199,56 @@ def execute(data, emit, stop):
         from .pipeline import JobRun
 
         t = JobRun(data["job"], data["attempt"], emit, stop)
+        products = None
         if op == "read":
             from . import store
 
             t.prepare()
             store.set_state(data["job"], "已暂停", "仅阅读 · 可继续翻译", data["attempt"])
         elif op == "translate":
-            if "failed_pages" in data:
-                t.run(failed_pages=data["failed_pages"])
+            if "missing_pages" in data:
+                products = t.run(missing_pages=data["missing_pages"])
+            elif "failed_pages" in data:
+                products = t.run(failed_pages=data["failed_pages"])
             else:
-                t.run()
+                products = t.run()
         elif op == "export":
-            folder, manifest = t.export(
+            products = t.export(
                 data["mode"],
                 data["dual"],
-                skip_review=data.get("skip_review", False),
-                use_candidates=data.get("use_candidates", False),
+                skip_review=data.get("skip_review"),
+                use_candidates=data.get("use_candidates"),
                 continuation=data.get("continuation"),
+                remember_review=data.get("remember_review", False),
             )
-            if data.get("save_to"):
-                from . import store
-                from .delivery import copy_set
-
-                if not manifest.get("review_skipped"):
-                    return {"save_error": "部分段落尚未翻译，已保留草稿，请继续翻译后导出。"}
-                try:
-                    path = copy_set(store.job(data["job"]), folder, manifest, data["save_to"])
-                except (ValueError, OSError):
-                    return {"save_error": "排版已完成，另存失败。请在「预览与导出」中选择可写目录重试。"}
-                result = {"saved_to": str(path)}
-                if manifest.get("coverage_alert"):
-                    result["coverage_warning"] = "部分页面缺少可见译文，请检查校对清单。"
-                return result
         else:
             t.translate_one(data["bid"], data["rev"])
+        if products and products[1].get("review_skipped"):
+            from . import store
+            from .delivery import copy_set, saved_result
+
+            folder, manifest = products
+            destination = data.get("save_to")
+            if not destination and op == "translate" and not PRIVATE:
+                destination = (read(HOME / "settings.json", {}) or {}).get("output")
+                if not destination:
+                    destination = HOME / "导出"
+                    try:
+                        destination.mkdir(exist_ok=True)
+                    except OSError:
+                        return {
+                            "edition": folder.name,
+                            "save_error": "成品已保留。请在「预览与导出」中改选可写目录另存。",
+                        }
+            if destination:
+                try:
+                    path = copy_set(store.job(data["job"]), folder, manifest, destination)
+                except (ValueError, OSError):
+                    return {
+                        "edition": folder.name,
+                        "save_error": "排版已完成，另存失败。请在「预览与导出」中选择可写目录重试。",
+                    }
+                return saved_result(path, manifest)
         return {}
     if op == "hardware":
         from .resources import hardware
@@ -318,6 +350,8 @@ def main(ticket):
             "translate",
             "retry",
             "export",
+            "snapshot",
+            "copy_saved",
             "docx",
             "structure",
             "inference",

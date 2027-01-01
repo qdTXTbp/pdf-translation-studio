@@ -7,7 +7,7 @@ from copy import deepcopy
 
 import pymupdf as fitz
 
-from . import documents, store
+from . import documents, inventory, store
 from .paths import taskdir
 
 KINDS = {
@@ -50,6 +50,15 @@ def write_page(conn, key, snapshot, rev):
     conn.execute(
         "INSERT OR REPLACE INTO page_versions VALUES(?,?,?)", (key, page, store.encode(snapshot["meta"]))
     )
+    # A seam may span two pages. Undo restores only its members on other
+    # pages, leaving all unrelated translations and their revisions intact.
+    for block in snapshot.get("related", []):
+        changed = conn.execute(
+            "UPDATE blocks SET data=?,translated=?,flag=? WHERE job=? AND bid=?",
+            (store.encode(block), *store._flags(block), key, block["id"]),
+        )
+        if changed.rowcount != 1:
+            raise ValueError("合译来源已变化，请先刷新。")
     stats = conn.execute(
         "SELECT count(*),total(translated),total(flag) FROM blocks WHERE job=?", (key,)
     ).fetchone()
@@ -85,6 +94,15 @@ def reset(block, src, preserve=False):
             "cell",
             "backdrop",
             "source_rows",
+            "direction",
+            "legend_only",
+            "figure",
+            "inside_art",
+            "caption",
+            "art_index",
+            "art_label",
+            "previous_ids",
+            "coverage_id",
         )
     }
     fresh.update(
@@ -96,6 +114,69 @@ def reset(block, src, preserve=False):
         terms=[],
     )
     return fresh
+
+
+def without_recovery(block):
+    """Preview an undo at the exact evidence offsets. Refuse to guess after a source edit."""
+    rows = block.get("source_rows", [])
+    if not rows or not any(r.get("font_evidence") for r in rows):
+        return ""
+    original = documents.joined(r["text"] for r in rows)
+    if not block["src"].startswith(original):
+        return ""
+    restored = []
+    for row in rows:
+        letters = list(row["text"])
+        for glyph in row.get("font_evidence", []):
+            offset = glyph["offset"]
+            if not 0 <= offset < len(letters) or letters[offset] != glyph["symbol"]:
+                return ""
+            letters[offset] = "\ufffd"
+        restored.append("".join(letters))
+    return documents.joined(restored) + block["src"][len(original) :]
+
+
+def _repair_seams(rec, old, new):
+    """Keep both halves addressable after OCR or an edit changes a block id."""
+    members = {b["id"]: b for b in rec["blocks"]}
+    here = {b["id"]: b for b in new["blocks"]}
+    prior = {b["id"]: b for b in old["blocks"]}
+    removed = prior.keys() - here.keys()
+    owners = {prior[k].get("joined_to") or k for k in removed}
+    for owner in owners:
+        head = members.get(owner)
+        if not head or not head.get("segments"):
+            continue
+        successor = next((b for b in here.values() if b.get("replaces_head") == owner), None)
+        for part in head["segments"]:
+            key = part["block"]
+            if key in removed or key not in members:
+                continue
+            if key in here:
+                block = here[key]
+            else:
+                old.setdefault("related", []).append(members[key])
+                block = deepcopy(members[key])
+                new.setdefault("related", []).append(block)
+            if successor:
+                block["joined_to"] = successor["id"]
+                continue
+            if key == owner and (block.get("text") or block.get("pending")):
+                new["meta"].setdefault("conflicts", []).append(
+                    dict(
+                        id=key,
+                        src=block["src"],
+                        text=block.get("pending") or block["text"],
+                        confirmed=block.get("confirmed", False),
+                    )
+                )
+            # Requeue the original physical parts, never send the tail twice.
+            plain = reset(block, part["src"])
+            plain["id"] = key
+            block.clear()
+            block.update(plain)
+        if successor:
+            successor.pop("replaces_head", None)
 
 
 def revise(
@@ -130,7 +211,12 @@ def revise(
         path = store.ensure_original(key, stop)
         with fitz.open(path) as pdf:
             fresh, meta = documents.extract(
-                pdf[page], "always", cache=(taskdir(key) / "ocr", job["sha"]), refresh=True
+                pdf[page],
+                "always",
+                cache=(taskdir(key) / "ocr", job["sha"]),
+                refresh=True,
+                include_labels=job["settings"].get("prefer_complete", False),
+                stop=stop,
             )
         if (
             not fresh
@@ -204,6 +290,15 @@ def revise(
             if kind not in KINDS or bool(b.get("cell")) != (kind == "cell"):
                 raise ValueError("请保留原有单元格边界。")
             rows[pos] = reset({**b, "kind": kind}, src, preserve)
+            if documents.undecoded(src) and not preserve:
+                rows[pos].update(source_unverified=True, risk="字形尚未核实", preserve=True, text=src)
+            if b.get("segments"):
+                rows[pos].update(segments=deepcopy(b["segments"]), replaces_head=b["id"])
+                rows[pos]["segments"][0]["block"] = rows[pos]["id"]
+            if b.get("reference") and kind == "references":
+                rows[pos].update(reference=b["reference"], force_flow=True)
+            if preserve:
+                rows[pos]["locked"] = True
         elif action == "反转栏序":
             group = b.get("column_group")
             if not group:
@@ -275,7 +370,10 @@ def revise(
     if action in ("框选识别", "重新识别", "合并下段", "拆分", "更正原文"):
         from .pipeline import configure
 
+        _repair_seams(rec, old, new)
+        inventory.map_revision(old, new, job["sha"], action)
         draft = {
+            "revising": True,
             "pages": rec["pages"],
             "blocks": deepcopy(rows),
             "protected_names": rec.get("protected_names", []),

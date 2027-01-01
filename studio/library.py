@@ -361,16 +361,18 @@ def export_tmx(path, items):
 
 def reading_data(key):
     job = store.job(key)
+    from .export_policy import project
+
     rec = for_delivery(store.record(key))
+    rec["target"] = job["settings"].get("target")
+    rec, _ = project(rec, job["settings"].get("skip_review"), job["settings"].get("use_candidates"))
     title, doi, link = metadata(job, rec)
     rows = [
         dict(
             page=b["page"] + 1,
             id=b["id"],
             kind=b["kind"],
-            status="图表批注"
-            if b.get("note_only")
-            else "保留"
+            status="保留"
             if b["preserve"] or b.get("skip")
             else "待确认"
             if b.get("pending")

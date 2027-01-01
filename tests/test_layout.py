@@ -68,13 +68,17 @@ def test_strict_no_fit_is_explicit(tmp_path):
     src = short(tmp_path / "strict.pdf")
     record = populated(src)
     item = record["blocks"][0]
-    accept(item, "保留全文的译文批注" * 150)
+    accept(item, "保留全文的超长译文" * 150)
     folder, manifest = render(src, record, tmp_path, 12, mode="strict")
-    assert manifest["draft"] and manifest["warnings"][0]["block"] == item["id"]
+    assert item["id"] in manifest["overflow_blocks"]
     for key in ("mono", "dual"):
         with fitz.open(folder / (key + ".pdf")) as d:
             assert item["src"] in d[0].get_text()
-            assert item["text"] in [a.info["content"] for a in d[0].annots()]
+            assert not any(list(p.annots()) for p in d)
+            assert (
+                manifest["outputs"][key]["coverage"]["visible"]
+                == manifest["outputs"][key]["coverage"]["expected"]
+            )
 
 
 @pytest.mark.parametrize("pair", ["repeat", "paragraph", "fixed"])
@@ -92,14 +96,11 @@ def test_continuation_reaches_last_block(pair, tmp_path):
         with fitz.open(folder / (kind + ".pdf")) as pdf:
             assert len(pdf) == len(details["origins"])
             assert details["origins"][-1] == 1
-            if kind == "dual" and pair == "fixed":
-                assert len(pdf) == 2
-                assert tail["text"] in [a.info["content"] for a in pdf[-1].annots()]
-            else:
-                assert len(pdf) > 2
-                assert "这就是最后一句。" in "".join(pdf[-1].get_text().split())
-                if kind == "dual" and pair == "repeat":
-                    assert tail["src"] in pdf[-1].get_text()
+            assert len(pdf) > 2
+            assert "这就是最后一句。" in "".join(pdf[-1].get_text().split())
+            assert not any(list(p.annots()) for p in pdf)
+            if kind == "dual" and pair in ("repeat", "fixed"):
+                assert tail["src"] in pdf[-1].get_text()
 
 
 def test_mixed_ocr(tmp_path):
@@ -268,12 +269,13 @@ def test_multiple_cells_in_one_text_run(tmp_path):
     folder, m = render(path, r, tmp_path, 3)
     assert not m["warnings"]
     with fitz.open(folder / "mono.pdf") as out:
-        # v2.1.0 keeps data cells intact. An explicit edit is a margin comment.
         assert "Beta" in out[0].get_text() and not out[0].search_for("乙")
-        assert {a.info["content"] for a in out[0].annots()} == {"Alpha\n甲", "Beta\n乙", "Gamma\n丙"}
-        anchor = m["outputs"]["mono"]["locations"][r["blocks"][1]["id"]][0]
-        assert anchor["method"] == "note" and 180 < anchor["rect"][0] < 300
-        assert m["coverage"]["expected"] == 0 and m["coverage"]["artwork_notes"] == 3
+        assert not any(list(p.annots()) for p in out)
+        assert all(t in out[1].get_text() for t in ("甲", "乙", "丙"))
+        entry = m["outputs"]["mono"]["locations"][r["blocks"][1]["id"]]
+        assert entry[0]["method"] == "legend" and entry[-1]["method"] == "anchor"
+        assert 180 < entry[-1]["rect"][0] < 300
+        assert m["coverage"]["expected"] == m["coverage"]["visible"] == 3
 
 
 @pytest.mark.parametrize(
@@ -380,9 +382,9 @@ def test_figure_label_translation_is_additive(tmp_path, mode, dual):
             if mode == "reading":
                 assert "峰标记" in p.get_text()
                 continue
-            assert data["coverage"]["notes"] == 1
-            notes = [a.info["content"].splitlines() for a in p.annots()]
-            assert ["Peak label", "峰标记"] in notes
+            assert data["coverage"]["notes"] == 0
+            assert not any(list(page.annots()) for page in pdf)
+            assert any("峰标记" in page.get_text() for page in pdf)
             off = 0 if name == "mono" else doc[0].rect.width
             assert (
                 doc[0].get_pixmap(clip=(70, 110, 530, 360)).samples

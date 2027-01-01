@@ -144,6 +144,7 @@ def _safe(settings):
         "auto_fix",
         "skip_review",
         "use_candidates",
+        "prefer_complete",
         "context",
         "quality",
         "engine_version",
@@ -289,6 +290,24 @@ def _flags(b):
     return done, int(needs_review(b))
 
 
+def missing_pages(key):
+    from collections import Counter
+
+    from .export_policy import needs_translation
+
+    job, doc = checkpoint_view(key)
+    return dict(
+        sorted(
+            Counter(
+                b["page"]
+                for b in doc["blocks"]
+                if not doc["pages"][b["page"]].get("skip")
+                and needs_translation(b, job["settings"].get("target"))
+            ).items()
+        )
+    )
+
+
 def failed_pages(key):
     """Page -> number of retryable failures. Never treat an untouched block as a retry."""
     with db() as c:
@@ -297,9 +316,11 @@ def failed_pages(key):
                 """SELECT json_extract(data,'$.page'), count(*) FROM blocks
              WHERE job=? AND translated=0 AND flag=1
              AND length(json_extract(data,'$.error'))>0
-             AND json_extract(data,'$.kind') NOT IN ('cell','figure')
+             AND (coalesce(json_extract(data,'$.art_label'),0)=1
+                  OR (json_extract(data,'$.kind') NOT IN ('cell','figure')
              AND json_extract(data,'$.cell') IS NULL
-             AND coalesce(json_extract(data,'$.inside_art'),0)=0
+             AND coalesce(json_extract(data,'$.inside_art'),0)=0))
+             AND coalesce(json_extract(data,'$.locked'),0)=0
              AND coalesce(json_extract(data,'$.confirmed'),0)=0
              AND coalesce(json_extract(data,'$.preserve'),0)=0
              GROUP BY 1 ORDER BY 1""",
@@ -333,16 +354,29 @@ def seed(key, record, settings, attempt):
 
 
 def record(key):
+    return checkpoint_view(key)[1]
+
+
+def checkpoint_view(key, *, allow_empty=False):
+    """Read committed job metadata, page revisions and blocks from one SQLite snapshot."""
+    with db() as c:
+        c.execute("BEGIN")
+        _active(c, key)
+        meta = _object(c.execute("SELECT * FROM jobs WHERE id=?", (key,)).fetchone())
+        if not meta["revision"] and allow_empty:
+            return meta, None
+        return meta, _record_in(c, key)
+
+
+def _record_in(c, key):
     obj = read(taskdir(key) / "document.json")
     if not obj:
         raise ValueError("任务尚未解析。")
-    with db() as c:
-        c.execute("BEGIN")
-        for p, data in c.execute("SELECT page,meta FROM page_versions WHERE job=?", (key,)):
-            obj["pages"][p] = json.loads(data)
-        obj["blocks"] = [
-            json.loads(b[0]) for b in c.execute("SELECT data FROM blocks WHERE job=? ORDER BY pos", (key,))
-        ]
+    for p, data in c.execute("SELECT page,meta FROM page_versions WHERE job=?", (key,)):
+        obj["pages"][p] = json.loads(data)
+    obj["blocks"] = [
+        json.loads(b[0]) for b in c.execute("SELECT data FROM blocks WHERE job=? ORDER BY pos", (key,))
+    ]
     return obj
 
 
@@ -450,7 +484,7 @@ def edit(key, bid, action, text="", *, expected=None, calls=0, tokens=0, attempt
                 raise ValueError("没有自动修复记录。")
             original, _, reason = auto.pop()
             b.pop("confirmed", None)
-            if reason == "本机保留数值与术语重译":
+            if reason in ("本机保留数值与术语重译", "离线未知词修复") or reason.startswith("逐句修复"):
                 b["text"] = ""
                 review_result(b, original, value["settings"]["target"], auto_fix=False)
             else:
@@ -522,18 +556,22 @@ def history(key, bid):
         ]
 
 
-def publish(key, folder, manifest, attempt):
+def publish(key, folder, manifest, attempt, *, remember_review=False):
     version = manifest["revision"]
     settings = job(key)["settings"]
     settings.update(mode=manifest["mode"], dual=manifest["dual_mode"])
+    if remember_review and manifest.get("review_skipped"):
+        settings.update(skip_review=True, use_candidates=True)
     count = len(manifest["unresolved"])
     warnings = len(manifest["warnings"])
     state = "待校对" if manifest["draft"] else "已完成"
     msg = f"{count} 段待核查 · {warnings} 项版面提示" if manifest["draft"] else "单语与双语 PDF 均通过回读"
     if manifest.get("review_skipped"):
         msg = f"已跳过人工校对 · {count} 段待核查 · {warnings} 项版面提示"
-    elif manifest.get("missing"):
-        msg = f"{len(manifest['missing'])} 段翻译未完成，点击「继续」重试"
+    if manifest.get("missing"):
+        msg = f"{manifest.get('status', '部分已译')} · {len(manifest['missing'])} 段未译 · " + msg
+    if uncertain := (manifest.get("inventory") or {}).get("unclassified"):
+        msg += f" · {len(uncertain)} 处来源待核实"
     if check := manifest.get("coverage"):
         msg = summary(check) + " · " + msg
         if manifest.get("coverage_alert") and not (check["gaps"] or check["low"]):

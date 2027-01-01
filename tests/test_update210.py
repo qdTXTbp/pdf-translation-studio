@@ -6,8 +6,11 @@ import httpx
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from studio import settings, updater, updates
+from studio import VERSION, settings, updater, updates
 from studio.paths import read, save
+
+MAJOR, MINOR, PATCH = updates.version(VERSION)[:3]
+NEXT = f"{MAJOR}.{MINOR}.{PATCH + 1}"
 
 
 @pytest.fixture()
@@ -18,7 +21,7 @@ def signing(monkeypatch, tmp_path):
     monkeypatch.setattr(updates, "STATE", tmp_path / "cache" / "state.json")
     monkeypatch.setattr(updater, "RECEIPT", tmp_path / "txn.json")
 
-    def sign(v="2.1.1", payload=b"verified", **extra):
+    def sign(v=NEXT, payload=b"verified", **extra):
         data = dict(
             version=v,
             product="PDFTranslationStudio",
@@ -46,6 +49,8 @@ def signing(monkeypatch, tmp_path):
 
 def test_channels(signing):
     updates.verify_manifest(signing())
+    with pytest.raises(ValueError):
+        updates.verify_manifest(signing(VERSION))
     preview = signing("2.2.0-beta.2")
     updates.verify_manifest(preview, "preview")
     with pytest.raises(ValueError):
@@ -96,7 +101,8 @@ def test_discover(signing):
         return httpx.Response(200, json=signing("2.3.0-rc.2" if "rc" in req.url.path else "2.1.1"))
 
     with httpx.Client(transport=httpx.MockTransport(fetch)) as client:
-        assert updates.discover(client, "stable")["signed"]["version"] == "2.1.1"
+        assert updates.discover(client, "stable", "2.1.0")["signed"]["version"] == "2.1.1"
+        assert updates.discover(client, "stable", "2.1.1") is None
         assert updates.discover(client, "preview")["signed"]["version"] == "2.3.0-rc.2"
         assert updates.discover(client, "preview", "5.0.0") is None
 
@@ -122,7 +128,7 @@ def test_interrupted_and_resume(tmp_path, monkeypatch, signing):
     doc = signing(payload=data)
     spec = doc["signed"]["artifacts"]["portable"]
     updates.CACHE.mkdir()
-    dest = updates.CACHE / updates.artifact("2.1.1", "portable")[0]
+    dest = updates.CACHE / updates.artifact(doc["signed"]["version"], "portable")[0]
     dest.with_suffix(".partial").write_bytes(data[:6000])
     save(
         dest.with_suffix(".resume"),

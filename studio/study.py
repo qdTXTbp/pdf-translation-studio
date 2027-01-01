@@ -231,13 +231,24 @@ def study_dialog(r):
     text = QPlainTextEdit(old.get("src", ""))
     text.setAccessibleName("更正原文或 OCR")
     edit.addWidget(text, 1)
+    if raw := structure.without_recovery(old):
+        edit.addLayout(
+            row(
+                button("预览撤销字形还原", lambda: text.setPlainText(raw)),
+                button("恢复现有原文", lambda: text.setPlainText(old["src"])),
+                None,
+            )
+        )
+        edit.addWidget(label("缺字以 � 显示。可对照原页更正后保存，保存前不会改变译稿。", "sub", True))
     kind = Combo(structure.KINDS, old.get("kind", "text"), "区域类型")
     keep = QCheckBox("原样保留")
-    keep.setChecked(old.get("preserve", False))
-    hint = label("图表和图片内部文字保留原样，不送译。可在修订区添加独立批注。", "sub", True)
+    keep.setChecked(bool(old.get("preserve") and not old.get("joined_to")))
+    hint = label("图表标签可单独修订。空间不足时另排对照，保留原图和数据。", "sub", True)
 
     def lock_art(*_):
-        locked = kind.value() in ("figure", "cell") or old.get("inside_art", False)
+        locked = (kind.value() in ("figure", "cell") or old.get("inside_art", False)) and not old.get(
+            "art_label"
+        )
         hint.setVisible(locked)
         keep.setEnabled(not locked)
         if locked:
